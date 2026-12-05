@@ -1,0 +1,13 @@
+name = "tradegate"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "dist"
+
+# database_id is filled in after `wrangler d1 create tradegate` (see README).
+[[d1_databases]]
+binding = "DB"
+database_name = "tradegate"
+database_id = "REPLACE_AFTER_D1_CREATE"
+migrations_dir = "migrations"
+
+# The repo is public, so ACCESS_TEAM_DOMAIN, ACCESS_AUD and ALLOWED_EMAIL are set as
+# Pages secrets (`wrangler pages secret put NAME`), never committed here. See README.
