@@ -1,10 +1,15 @@
 import { liveQuery } from 'dexie';
+import { ArrowDownRight, ArrowUpRight, Check, ListChecks, PictureInPicture2, RotateCcw, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
+import { usePairs } from '../lib/settings';
 import { clearConflict, saveTrade, syncStatus } from '../lib/sync';
+import { trackDocument } from '../lib/theme';
+import { ThemeToggle } from '../app/Shell';
+import { SyncPill } from './SyncPill';
 import {
-  EXIT_REASONS, PAIRS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, rr,
+  EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, rr,
   toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
 } from '../lib/trade';
 import { validateRuleSet, type RuleSet } from '../shared/ruleset';
@@ -59,17 +64,17 @@ const CAN_PIP = !IS_DESKTOP && !!pipApi;
 
 function copyStyles(to: Document) {
   for (const sheet of document.styleSheets) {
-    try {
-      const style = to.createElement('style');
-      style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
-      to.head.append(style);
-    } catch {
-      if (!sheet.href) continue;
+    if (sheet.href) {
+      // Link (not inline) so relative font URLs resolve against the stylesheet, not the PiP document.
       const link = to.createElement('link');
       link.rel = 'stylesheet';
       link.href = sheet.href;
       to.head.append(link);
+      continue;
     }
+    const style = to.createElement('style');
+    style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
+    to.head.append(style);
   }
 }
 
@@ -80,14 +85,17 @@ export function Overlay() {
     const w = await pipApi!.requestWindow({ width: 340, height: 520 });
     copyStyles(w.document);
     w.document.title = 'TradeGate';
-    w.addEventListener('pagehide', () => setPipWin(null));
+    const untrack = trackDocument(w.document);
+    w.addEventListener('pagehide', () => { untrack(); setPipWin(null); });
     setPipWin(w);
   };
   if (pipWin) {
     return (
       <>
-        <div className="ov">
-          <div className="banner warn">The overlay is popped out. <button className="link" onClick={() => pipWin.close()}>Bring back</button></div>
+        <div className="ov ov-away">
+          <PictureInPicture2 className="icon" aria-hidden />
+          <p>The checklist is in the pop-out window.</p>
+          <button className="btn btn-primary" onClick={() => pipWin.close()}>Bring back</button>
         </div>
         {createPortal(<OverlayPanel win={pipWin} pip={{ label: 'Back', onClick: () => pipWin.close() }} />, pipWin.document.body)}
       </>
@@ -98,6 +106,7 @@ export function Overlay() {
 
 function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick: () => void } | null }) {
   const rs = useRules();
+  const pairs = usePairs();
   const status = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
   const active = useLive(
     () => db.trades.filter((t) => t.state !== 'LOGGED' && !t.deleted_at).toArray()
@@ -106,7 +115,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   ) ?? [];
   const [selId, setSelId] = useState<string | null>(null); // null = most recent active; 'new' = setup
   const trade = selId === 'new' ? undefined : active.find((t) => t.id === selId) ?? active[0];
-  const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction }>({ mode: 'LIVE', pair: 'XAUUSD', direction: 'long' });
+  const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction }>({ mode: 'LIVE', pair: '', direction: 'long' });
+  const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
   const logged = useLive(
     () => db.trades.where('[mode+logged_at]').between([mode, ''], [mode, '￿']).filter((t) => !t.deleted_at).toArray(),
@@ -156,7 +166,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
   const start = () => run(async () => {
     if (!rs) throw new Error('rules not loaded yet: connect once');
-    const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, now: now() }, rs));
+    const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, pair: setupPair, now: now() }, rs));
     setSelId(t.id);
   });
   const patchSetup = (p: Partial<typeof setup>) => {
@@ -193,7 +203,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const reset = () => {
     setError('');
     setConfirmOverride(null);
-    if (!trade) return setSetup({ mode: 'LIVE', pair: 'XAUUSD', direction: 'long' });
+    if (!trade) return setSetup({ mode: 'LIVE', pair: '', direction: 'long' });
     if (!preOpen && !armedReset) return setArmedReset(true); // an open/closed trade needs a second click
     setArmedReset(false);
     void run(async () => {
@@ -259,17 +269,24 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   return (
     <div className="ov">
       <header className="ov-h">
-        <strong>TradeGate</strong>
-        <SyncPill s={status} />
-        {pip && <button className="btn-ghost" onClick={pip.onClick} title={pip.label === 'Back' ? 'Return to the browser tab' : 'Pop out: floats above MT5'}>{pip.label}</button>}
-        <button className={`btn-ghost${armedReset ? ' danger' : ''}`} onClick={reset} title="Reset (Esc)">
-          {armedReset ? 'Confirm reset' : 'Reset'}
-        </button>
+        <span className="ov-brand"><span className="logo-mark" aria-hidden><ListChecks className="icon" /></span>TradeGate</span>
+        <SyncPill />
+        <div className="ov-actions">
+          {pip && (
+            <button className="btn btn-sm" onClick={pip.onClick} title={pip.label === 'Back' ? 'Return to the browser tab' : 'Pop out: floats above MT5'}>
+              <PictureInPicture2 className="icon" aria-hidden />{pip.label}
+            </button>
+          )}
+          <ThemeToggle compact />
+          <button className={`btn btn-sm${armedReset ? ' btn-danger' : ''}`} onClick={reset} title="Reset (Esc)">
+            <RotateCcw className="icon" aria-hidden />{armedReset ? 'Confirm reset' : 'Reset'}
+          </button>
+        </div>
       </header>
 
       {status.conflict && (
         <div className="banner warn" role="status">
-          {status.conflict} <button className="link" onClick={clearConflict}>Dismiss</button>
+          {status.conflict} <button className="btn btn-sm" onClick={clearConflict}>Dismiss</button>
         </div>
       )}
 
@@ -279,7 +296,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
         <nav className="tabs" aria-label="Active trades">
           {active.map((t) => (
             <button key={t.id} aria-pressed={t.id === trade?.id} onClick={() => setSelId(t.id)}>
-              {t.pair} {t.direction === 'long' ? '▲' : '▼'} <span className="muted">{t.state.toLowerCase()}</span>
+              {t.direction === 'long' ? <ArrowUpRight className="icon ok" aria-label="long" /> : <ArrowDownRight className="icon bad" aria-label="short" />}{t.pair} <span className="muted">{t.state.toLowerCase()}</span>
             </button>
           ))}
           <button aria-pressed={!trade} onClick={() => setSelId('new')}>+ New</button>
@@ -289,23 +306,23 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       {!rs && <div className="banner warn">Rules not loaded. Connect to the internet once to cache them.</div>}
 
       <main className="ov-b">
-        {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}` : `${setup.pair} · ${setup.direction} · ${setup.mode}`, !trade || preOpen, (
+        {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}` : `${setupPair} · ${setup.direction} · ${setup.mode}`, !trade || preOpen, (
           <>
-            <Seg label="Pair" options={PAIRS} value={trade?.pair ?? setup.pair} onPick={(pair) => patchSetup({ pair })} />
+            <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} />
             <Seg label="Direction" options={['long', 'short'] as const} value={trade?.direction ?? setup.direction} onPick={(direction) => patchSetup({ direction })} />
             <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={trade?.mode ?? setup.mode} onPick={(m) => patchSetup({ mode: m })} />
-            {!trade && <button className="btn-primary" onClick={start} disabled={!rs}>Start checklist <kbd>Enter</kbd></button>}
+            {!trade && <button className="btn btn-primary go" onClick={start} disabled={!rs}>Start checklist <kbd>Enter</kbd></button>}
           </>
         ))}
 
-        {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className="ok">Tradeable</span>) : '', !!trade && preOpen, (
+        {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className="badge ok"><Check className="icon" aria-hidden />Tradeable</span>) : '', !!trade && preOpen, (
           <ul className="rules">
             {entryRules.map((r, i) => {
               const on = !!trade?.entry_ticked.includes(r.id);
               return (
                 <li key={r.id}>
                   <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} title={r.text}>
-                    <span className="box" aria-hidden>{on ? '✓' : ''}</span>
+                    <span className="box" aria-hidden>{on && <Check className="icon" strokeWidth={3} />}</span>
                     <span className="rule-l">{r.label}</span>
                     <kbd>{i + 1}</kbd>
                   </button>
@@ -328,15 +345,15 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             </p>
             {confirmOverride ? (
               <div className="override" role="alertdialog" aria-label="Override confirmation">
-                <p><strong>Not tradeable.</strong> Taking it logs a violation of:</p>
+                <p><ShieldAlert className="icon" aria-hidden /> <strong>Not tradeable.</strong> Taking it logs a violation of:</p>
                 <ul>{confirmOverride.map((id) => <li key={id}>{id}: {rs?.rules.find((r) => r.id === id)?.label}</li>)}</ul>
                 <div className="row">
-                  <button className="btn-danger" onClick={() => doOpen(true)}>Take anyway <kbd>Enter</kbd></button>
-                  <button className="btn-ghost" onClick={() => setConfirmOverride(null)}>Cancel <kbd>Esc</kbd></button>
+                  <button className="btn btn-danger go" onClick={() => doOpen(true)}>Take anyway <kbd>Enter</kbd></button>
+                  <button className="btn" onClick={() => setConfirmOverride(null)}>Cancel <kbd>Esc</kbd></button>
                 </div>
               </div>
             ) : (
-              <button className={missing.length ? 'btn-warn' : 'btn-primary'} onClick={() => doOpen(false)}>
+              <button className={`btn go ${missing.length ? 'btn-warn' : 'btn-primary'}`} onClick={() => doOpen(false)}>
                 Open trade <kbd>Enter</kbd>
               </button>
             )}
@@ -376,7 +393,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             </label>
             <label className="field"><span>Notes</span><textarea rows={2} value={ex.notes} onChange={(e) => setEx({ ...ex, notes: e.target.value })} /></label>
             <Field label="Screenshot URL" value={ex.url} onChange={(url) => setEx({ ...ex, url })} type="url" />
-            <button className="btn-primary" onClick={doClose}>Close trade <kbd>Enter</kbd></button>
+            <button className="btn btn-primary go" onClick={doClose}>Close trade <kbd>Enter</kbd></button>
           </>
         ))}
 
@@ -388,7 +405,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
                 ? <span className="bad"> · Violation: {trade.broken_rules.join(', ')}</span>
                 : <span className="ok"> · Rules followed</span>}
             </p>
-            <button className="btn-primary" onClick={doLog}>Log trade <kbd>Enter</kbd></button>
+            <button className="btn btn-primary go" onClick={doLog}>Log trade <kbd>Enter</kbd></button>
           </>
         ))}
 
@@ -396,19 +413,6 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       </main>
     </div>
   );
-}
-
-function SyncPill({ s }: { s: ReturnType<typeof syncStatus.get> }) {
-  const q = s.pending ? ` · ${s.pending} queued` : '';
-  const [label, cls] =
-    s.state === 'offline' ? [`Offline${q}`, 'warn']
-    : s.state === 'auth' ? [`Sign in again${q}`, 'warn']
-    : s.state === 'error' ? [`Sync error${q}`, 'bad']
-    : s.pending || s.state === 'syncing' ? [`Saving${q}`, 'muted']
-    : ['Synced', 'ok'];
-  return s.state === 'auth'
-    ? <button className={`pill ${cls}`} onClick={() => location.reload()} title="Access session expired: reload to sign in. Queued trades are kept.">{label}</button>
-    : <span className={`pill ${cls}`} title={s.message} role="status">{label}</span>;
 }
 
 function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {

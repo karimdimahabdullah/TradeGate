@@ -1,0 +1,124 @@
+/* TradeGate design tokens — light by default, dark via [data-theme='dark'].
+   Direction: calm light SaaS (reference: useclubstack.com) — slate neutrals, one blue accent,
+   semantic green/red for results, Funnel Display / Funnel Sans / DM Mono. */
+@import '@fontsource/funnel-display/latin-500.css';
+@import '@fontsource/funnel-display/latin-600.css';
+@import '@fontsource/funnel-sans/latin-400.css';
+@import '@fontsource/funnel-sans/latin-500.css';
+@import '@fontsource/funnel-sans/latin-600.css';
+@import '@fontsource/dm-mono/latin-400.css';
+@import '@fontsource/dm-mono/latin-500.css';
+
+:root {
+  --font-display: 'Funnel Display', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Funnel Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, Consolas, monospace;
+
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b; /* 4.7:1 on white */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-text: #1d4ed8;
+  --on-accent: #ffffff;
+  --gain: #059669; /* fills, large numbers */
+  --gain-text: #047857; /* small text, 5.5:1 */
+  --gain-soft: #ecfdf5;
+  --gain-muted: #a7f3d0;
+  --loss: #dc2626;
+  --loss-text: #b91c1c;
+  --loss-soft: #fef2f2;
+  --warn: #d97706;
+  --warn-text: #b45309;
+  --warn-soft: #fffbeb;
+  --ring: #2563eb;
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-md: 0 4px 16px rgb(15 23 42 / 0.08);
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-2: #1a2333;
+  --border: #243044;
+  --border-strong: #334155;
+  --text: #f1f5f9;
+  --text-2: #a5b4c8;
+  --text-3: #8391a7; /* 5.3:1 on surface */
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgb(59 130 246 / 0.14);
+  --accent-text: #93c5fd;
+  --on-accent: #ffffff;
+  --gain: #10b981;
+  --gain-text: #34d399;
+  --gain-soft: rgb(16 185 129 / 0.14);
+  --gain-muted: rgb(16 185 129 / 0.45);
+  --loss: #ef4444;
+  --loss-text: #f87171;
+  --loss-soft: rgb(239 68 68 / 0.14);
+  --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --warn-soft: rgb(245 158 11 / 0.14);
+  --ring: #60a5fa;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 14px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-3); }
+.ok { color: var(--gain-text); }
+.bad { color: var(--loss-text); }
+svg.icon { width: 16px; height: 16px; flex: none; }
+
+/* Shared controls */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-4);
+  border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 500; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-danger { background: var(--loss); border-color: var(--loss); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: var(--loss-text); }
+.btn-sm { min-height: 30px; padding: 0 var(--space-3); font-size: 13px; }
+.btn-icon { min-height: 32px; width: 32px; padding: 0; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--surface-2); color: var(--text-2); }
+.badge.ok { background: var(--gain-soft); color: var(--gain-text); }
+.badge.bad { background: var(--loss-soft); color: var(--loss-text); }
+.badge.warn { background: var(--warn-soft); color: var(--warn-text); }
+.badge.accent { background: var(--accent-soft); color: var(--accent-text); }
+kbd { font: 11px/1 var(--font-mono); color: inherit; opacity: 0.7; border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.field input, .field textarea { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: 14px; font-weight: 400; }
+.field input:focus, .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .badge, .field input { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
+}

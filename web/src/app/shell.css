@@ -1,0 +1,55 @@
+.shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100dvh; }
+.side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: var(--space-5);
+  padding: var(--space-5) var(--space-4); background: var(--surface); border-right: 1px solid var(--border); }
+.logo { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none;
+  font: 600 18px/1 var(--font-display); letter-spacing: -0.02em; padding: 0 var(--space-2); }
+.logo-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: #fff; }
+.side nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-label { margin: 0 0 6px; padding: 0 var(--space-3); font-size: 12px; font-weight: 500; color: var(--text-3); }
+.nav-item { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 var(--space-3); border-radius: var(--radius);
+  color: var(--text-2); text-decoration: none; font-weight: 500; background: none; border: 0; width: 100%; text-align: left; }
+.nav-item:hover { background: var(--surface-2); color: var(--text); }
+.nav-item[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.side-foot .pill { align-self: flex-start; margin-left: var(--space-3); }
+
+.page { padding: var(--space-6); max-width: 1280px; width: 100%; }
+.page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
+.page-h h1 { font-size: 30px; line-height: 1.15; }
+.page-h p { margin: 6px 0 0; }
+.page-actions { display: flex; gap: var(--space-2); }
+
+.empty-state { padding: var(--space-6); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.empty-state h2 { font-size: 18px; }
+.empty-state p { margin: 0; max-width: 46ch; }
+.empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-text); margin-bottom: var(--space-2); }
+.empty-icon .icon { width: 20px; height: 20px; }
+
+.stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.panel { padding: var(--space-5); }
+.panel h2 { font-size: 18px; margin-bottom: 4px; }
+.panel > p { margin: 0 0 var(--space-4); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px 0 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface-2); font: 500 13px/1 var(--font-mono); }
+.chip button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; border: 0; background: none; color: var(--text-3); }
+.chip button:hover { background: var(--loss-soft); color: var(--loss-text); }
+.row { display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap; }
+.row .field { flex: 1 1 160px; }
+.form-msg { margin: var(--space-2) 0 0; font-size: 13px; }
+.rules-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rules-table th { text-align: left; font-weight: 500; color: var(--text-3); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.rules-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.rules-table tr:last-child td { border-bottom: 0; }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-right: 0; border-bottom: 1px solid var(--border); }
+  .side nav { flex-direction: row; overflow-x: auto; flex: 1 1 100%; min-width: 0; order: 3; }
+  .nav-label { display: none; }
+  .nav-item { width: auto; white-space: nowrap; }
+  .side-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; padding: 0; border: 0; }
+  .side-foot .nav-item span { display: none; }
+  .page { padding: var(--space-4); }
+  .page-h h1 { font-size: 24px; }
+}
