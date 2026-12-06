@@ -3,7 +3,8 @@ import './lib/theme'; // applies the saved theme before first paint
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { DashboardPage, JournalPage, SettingsPage } from './app/pages';
+import { DashboardPage } from './app/dashboard/Dashboard';
+import { JournalPage, SettingsPage } from './app/pages';
 import { TradesPage } from './app/TradesPage';
 import { startSync } from './lib/sync';
 import { Overlay } from './overlay/Overlay';
