@@ -353,7 +353,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
                 );
               })}
             </ul>
-            <p className="hint">X5 is marked Broken automatically if the trade was held past Friday 21:00 UTC.</p>
+            <p className="hint">X5 is marked Broken automatically if the trade was held past Friday 22:00 UTC.</p>
             <Seg label="Exit reason" options={EXIT_REASONS} value={ex.reason} onPick={pickReason} />
             <div className="grid2">
               <Field label="Exit price" value={ex.price} onChange={(price) => setEx({ ...ex, price })} />

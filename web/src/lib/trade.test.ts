@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from '../shared/rules.json';
 import { validateRuleSet } from '../shared/ruleset';
 import {
-  closeTrade, editTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, rr, toggleEntry,
+  closeTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, rr, toggleEntry,
   type Trade,
 } from './trade';
 
@@ -90,10 +90,11 @@ describe('openTrade', () => {
   });
 });
 
-describe('heldOverWeekend (Friday close = 21:00 UTC)', () => {
+describe('heldOverWeekend (Friday close = 22:00 UTC, user decision)', () => {
   test.each([
-    ['2026-12-07T10:00:00Z', '2026-12-11T20:59:00Z', false], // Mon → Fri before close
-    ['2026-12-07T10:00:00Z', '2026-12-11T21:00:00Z', true], // at the close
+    ['2026-12-07T10:00:00Z', '2026-12-11T21:30:00Z', false], // after the old 21:00 close: now fine
+    ['2026-12-07T10:00:00Z', '2026-12-11T21:59:00Z', false], // Mon → Fri before close
+    ['2026-12-07T10:00:00Z', '2026-12-11T22:00:00Z', true], // at the close
     ['2026-12-11T20:00:00Z', '2026-12-14T08:00:00Z', true], // Fri → Mon
     ['2026-12-12T09:00:00Z', '2026-12-13T09:00:00Z', false], // opened on Saturday (BTC), closed Sunday
   ])('%s → %s = %s', (o, c, want) => expect(heldOverWeekend(o, c)).toBe(want));
@@ -143,46 +144,6 @@ describe('closeTrade', () => {
     expect(() => close(opened(), { exit_reason: 'vibes' })).toThrow(/exit reason/);
     expect(() => close(opened(), { closed_at: '2026-12-01T00:00:00.000Z' })).toThrow(/before/);
     expect(() => close(ticked())).toThrow(/cannot close/);
-  });
-});
-
-describe('editTrade (closed/logged trades; entry checklist stays as recorded)', () => {
-  const logged = () => logTrade(closeTrade(opened(), { exit_price: 2020, closed_at: '2026-12-08T10:00:00.000Z', exit_reason: 'trailed stop', marks: { X1: 'followed' } }, rs), '2026-12-08T10:01:00.000Z');
-
-  test('changing the exit price recomputes R; state and logged_at stay', () => {
-    const e = editTrade(logged(), { exit_price: 2030 }, rs);
-    expect(e).toMatchObject({ state: 'LOGGED', logged_at: '2026-12-08T10:01:00.000Z', exit_price: 2030, result_r: 3 });
-  });
-
-  test('changing the stop loss recomputes R and is validated', () => {
-    expect(editTrade(logged(), { sl: 1995 }, rs).result_r).toBe(4);
-    expect(() => editTrade(logged(), { sl: 2001 }, rs)).toThrow(/stop loss/i);
-  });
-
-  test('exit marks can be corrected; entry override violations are kept', () => {
-    const o = logTrade(closeTrade(openTrade(ticked(ALL_ENTRY.slice(1)), details, rs, T0, { override: true }),
-      { exit_price: 2020, closed_at: '2026-12-08T10:00:00.000Z', exit_reason: 'trailed stop', marks: { X1: 'followed' } }, rs), T0);
-    const e = editTrade(o, { marks: { X1: 'broken', X2: 'followed' } }, rs);
-    expect(e.broken_rules).toEqual(['E1', 'X1']);
-    expect(e.exit_ticked).toEqual(['X2']);
-  });
-
-  test('without new marks, the recorded ones are kept', () => {
-    const e = editTrade(logged(), { notes: 'reviewed' }, rs);
-    expect(e.exit_ticked).toEqual(['X1']);
-    expect(e.notes).toBe('reviewed');
-  });
-
-  test('moving the exit time past the Friday close auto-flags X5', () => {
-    expect(editTrade(logged(), { closed_at: '2026-12-14T08:00:00.000Z' }, rs).broken_rules).toEqual(['X5']);
-  });
-
-  test('a new TP does not rewrite the entry checklist (honest record)', () => {
-    expect(editTrade(logged(), { tp: 2005 }, rs).entry_ticked).toContain('E7');
-  });
-
-  test('only CLOSED or LOGGED trades are edited here', () => {
-    expect(() => editTrade(opened(), { notes: 'x' }, rs)).toThrow(/cannot edit/);
   });
 });
 

@@ -1,14 +1,14 @@
-import { ArrowDownRight, ArrowUpRight, Pencil, RotateCcw, Table2, Trash2, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Eye, RotateCcw, Table2, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
-import { fmtR, num, toLocalInput } from '../lib/format';
+import { fmtR } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks, loggedInOrder, type Summary } from '../lib/metrics';
 import { saveTrade } from '../lib/sync';
-import { EXIT_REASONS, editTrade, enabledRules, isViolation, type ExitMark, type Mode, type Trade } from '../lib/trade';
+import { enabledRules, isViolation, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
 import { BacktestActions } from './BacktestTools';
-import { Field, SampleBoxes, Seg } from './controls';
+import { SampleBoxes, Seg } from './controls';
 import { Placeholder, Shell } from './Shell';
 import './trades.css';
 
@@ -43,7 +43,7 @@ export function TradesPage() {
         <div className="stack">
           <section className="card panel" aria-labelledby="grid-h">
             <h2 id="grid-h">20-trade sample grid</h2>
-            <p className="muted">Green: rules followed and won. Light green: followed, lost or breakeven. Red: a rule was broken. Click a box to edit that trade.</p>
+            <p className="muted">Green: rules followed and won. Light green: followed, lost or breakeven. Red: a rule was broken. Click a box to view that trade.</p>
             <div className="blocks">
               {[...sample].reverse().map((b) => (
                 <article key={b.number} className="block">
@@ -64,7 +64,7 @@ export function TradesPage() {
             <div className="table-wrap">
               <table className="log">
                 <thead>
-                  <tr><th>#</th><th>Closed</th><th>Pair</th><th className="r">Entry</th><th className="r">SL</th><th className="r">Exit</th><th className="r">Result</th><th>Rules</th><th>Exit reason</th><th><span className="sr">Edit</span></th></tr>
+                  <tr><th>#</th><th>Closed</th><th>Pair</th><th className="r">Entry</th><th className="r">SL</th><th className="r">Exit</th><th className="r">Result</th><th>Rules</th><th>Exit reason</th><th><span className="sr">View</span></th></tr>
                 </thead>
                 <tbody>
                   {logged.map((t, i) => ({ t, n: i + 1 })).reverse().slice(0, shown).map(({ t, n }) => (
@@ -83,7 +83,7 @@ export function TradesPage() {
                       <td className={`num r ${(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{fmtR(t.result_r)}</td>
                       <td>{isViolation(t) ? <span className="badge bad">Broke {t.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}</td>
                       <td className="muted">{t.exit_reason}</td>
-                      <td><button className="btn btn-icon btn-sm" aria-label={`Edit ${t.pair} trade #${n}`} onClick={(e) => { e.stopPropagation(); setEditing(t); }}><Pencil className="icon" /></button></td>
+                      <td><button className="btn btn-icon btn-sm" aria-label={`View ${t.pair} trade #${n}`} onClick={(e) => { e.stopPropagation(); setEditing(t); }}><Eye className="icon" /></button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -116,7 +116,7 @@ export function TradesPage() {
         </section>
       )}
 
-      {live && rs && <EditDrawer trade={live} rs={rs} onClose={() => setEditing(null)} />}
+      {live && rs && <TradeDrawer trade={live} rs={rs} onClose={() => setEditing(null)} />}
     </Shell>
   );
 }
@@ -132,51 +132,31 @@ function Stats({ s }: { s: Summary }) {
   );
 }
 
-const str = (v: number | null) => (v == null ? '' : String(v));
-
-function EditDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onClose: () => void }) {
+/** Logged trades are a record, not a draft: read-only (user decision 2026-12-06). Only Delete (restorable for 30 days). */
+function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onClose: () => void }) {
   const exitRules = enabledRules(rs, 'exit');
   const entryRules = enabledRules(rs, 'entry');
-  const initialMarks = (): Record<string, ExitMark> => Object.fromEntries(exitRules.map((r) => [
-    r.id, t.exit_ticked.includes(r.id) ? 'followed' : t.broken_rules.includes(r.id) ? 'broken' : 'na',
-  ]));
-  const [f, setF] = useState({
-    entry: str(t.entry_price), sl: str(t.sl), tp: str(t.tp), risk: str(t.risk_pct), exit: str(t.exit_price),
-    time: t.closed_at ? toLocalInput(t.closed_at) : '', reason: t.exit_reason ?? '', pnl: str(t.pnl), notes: t.notes ?? '', url: t.screenshot_url ?? '',
-  });
-  const [marks, setMarks] = useState(initialMarks);
-  const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
   const [armDelete, setArmDelete] = useState(false);
-  const first = useRef<HTMLInputElement>(null);
-  const set = (k: keyof typeof f) => (v: string) => { setF({ ...f, [k]: v }); setSaved(false); };
+  const closeBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    first.current?.focus();
+    closeBtn.current?.focus();
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);
   }, [onClose]);
 
-  const save = async () => {
-    setError('');
-    try {
-      const next = editTrade(t, {
-        entry_price: num(f.entry, 'Entry', true), sl: num(f.sl, 'Stop loss', true), tp: num(f.tp, 'Take profit'), risk_pct: num(f.risk, 'Risk %'),
-        exit_price: num(f.exit, 'Exit price', true), closed_at: f.time ? new Date(f.time).toISOString() : t.closed_at,
-        exit_reason: f.reason, pnl: num(f.pnl, 'P&L'), notes: f.notes.trim() || null, screenshot_url: f.url.trim() || null, marks,
-      }, rs);
-      await saveTrade(next);
-      setSaved(true);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
   const remove = async () => {
     if (!armDelete) return setArmDelete(true);
     await saveTrade({ ...t, deleted_at: new Date().toISOString() });
     onClose();
   };
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
+  const mark = (id: string) => (t.exit_ticked.includes(id) ? 'followed' : t.broken_rules.includes(id) ? 'broken' : 'na');
+  const rows: [string, string | number | null][] = [
+    ['Entry', t.entry_price], ['Stop loss', t.sl], ['Take profit', t.tp], ['Risk %', t.risk_pct],
+    ['Exit price', t.exit_price], ['P&L', t.pnl], ['Opened', when(t.opened_at)], ['Closed', when(t.closed_at)], ['Exit reason', t.exit_reason],
+  ];
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
@@ -184,44 +164,32 @@ function EditDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onCl
         <header className="drawer-h">
           <div>
             <h2 id="drawer-h">{t.pair} {t.direction} · <span className={(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}>{fmtR(t.result_r)}</span></h2>
-            <p className="muted">{t.mode} · opened {date(t.opened_at)} · rules v{t.rules_version}</p>
+            <p className="muted">{t.mode} · opened {date(t.opened_at)} · rules v{t.rules_version} · read-only record</p>
           </div>
-          <button className="btn btn-icon" aria-label="Close" onClick={onClose}><X className="icon" /></button>
+          <button ref={closeBtn} className="btn btn-icon" aria-label="Close" onClick={onClose}><X className="icon" /></button>
         </header>
 
         <div className="drawer-b">
-          <div className="grid2">
-            <Field label="Entry" value={f.entry} onChange={set('entry')} inputRef={first} />
-            <Field label="Stop loss" value={f.sl} onChange={set('sl')} />
-            <Field label="Take profit" value={f.tp} onChange={set('tp')} />
-            <Field label="Risk %" value={f.risk} onChange={set('risk')} />
-            <Field label="Exit price" value={f.exit} onChange={set('exit')} />
-            <Field label="P&L (optional)" value={f.pnl} onChange={set('pnl')} />
-          </div>
-          <label className="field"><span>Exit time</span><input type="datetime-local" value={f.time} onChange={(e) => set('time')(e.target.value)} /></label>
-          <Seg label="Exit reason" options={EXIT_REASONS} value={f.reason} onPick={set('reason')} />
+          <dl className="trade-facts">
+            {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="num">{v ?? '–'}</dd></div>)}
+          </dl>
 
-          <fieldset className="marks">
-            <legend>Exit rules</legend>
-            {exitRules.map((r) => (
-              <div key={r.id} className="mark-row">
-                <span title={r.text}><span className="num muted">{r.id}</span> {r.label}</span>
-                <div className="tri" role="radiogroup" aria-label={r.label}>
-                  {(['followed', 'broken', 'na'] as const).map((v) => (
-                    <button key={v} role="radio" aria-checked={marks[r.id] === v} className={`t-${v}`} onClick={() => { setMarks({ ...marks, [r.id]: v }); setSaved(false); }}>
-                      {v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </fieldset>
+          <section className="marks" aria-label="Exit rules">
+            <h3>Exit rules</h3>
+            <ul>
+              {exitRules.map((r) => {
+                const m = mark(r.id);
+                return (
+                  <li key={r.id} className={m === 'broken' ? 'bad' : m === 'followed' ? 'ok' : 'muted'}>
+                    <span className="num">{r.id}</span> {r.label} · {m === 'followed' ? 'Followed' : m === 'broken' ? 'Broken' : 'N/A'}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
 
-          <label className="field"><span>Notes</span><textarea rows={4} value={f.notes} onChange={(e) => set('notes')(e.target.value)} /></label>
-          <Field label="Screenshot URL" value={f.url} onChange={set('url')} type="url" />
-
-          <details className="entry-record">
-            <summary>Entry checklist (as recorded, not editable)</summary>
+          <section className="marks" aria-label="Entry checklist">
+            <h3>Entry checklist</h3>
             <ul>
               {entryRules.map((r) => (
                 <li key={r.id} className={t.entry_ticked.includes(r.id) ? 'ok' : t.broken_rules.includes(r.id) ? 'bad' : 'muted'}>
@@ -229,17 +197,17 @@ function EditDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onCl
                 </li>
               ))}
             </ul>
-          </details>
+          </section>
 
-          {error && <p className="form-msg bad" role="alert">{error}</p>}
-          {saved && <p className="form-msg ok" role="status">Saved. Other devices update within 15 seconds.</p>}
+          {t.notes && <section className="marks" aria-label="Notes"><h3>Notes</h3><p className="trade-notes">{t.notes}</p></section>}
+          {t.screenshot_url && <a href={t.screenshot_url} target="_blank" rel="noopener noreferrer">Open screenshot</a>}
         </div>
 
         <footer className="drawer-f">
           <button className={`btn ${armDelete ? 'btn-danger' : ''}`} onClick={() => void remove()}>
             <Trash2 className="icon" aria-hidden />{armDelete ? 'Confirm delete' : 'Delete'}
           </button>
-          <button className="btn btn-primary" onClick={() => void save()}>Save changes</button>
+          <button className="btn" onClick={onClose}>Close</button>
         </footer>
       </aside>
     </div>

@@ -95,7 +95,7 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
               onClick={() => setBroken((b) => (b.includes(r.id) ? b.filter((x) => x !== r.id) : [...b, r.id]))}>{r.id}</button>
           ))}
         </div>
-        <p className="muted small">RR below 2:1 breaks E7 and holding past Friday 21:00 breaks X5 automatically, same as the overlay.</p>
+        <p className="muted small">RR below 2:1 breaks E7 and holding past Friday 22:00 UTC breaks X5 automatically, same as the overlay.</p>
       </fieldset>
       <label className="field"><span>Notes</span><textarea rows={2} value={f.notes} onChange={(e) => set('notes')(e.target.value)} /></label>
       {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}

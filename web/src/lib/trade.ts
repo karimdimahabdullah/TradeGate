@@ -93,7 +93,7 @@ export function openTrade(
   return { ...t, ...d, entry_ticked, state: 'OPEN', opened_at: now, override: missing.length > 0, broken_rules: missing };
 }
 
-const FRIDAY_CLOSE_UTC_HOUR = 21; // end of the NY session (approved session table)
+const FRIDAY_CLOSE_UTC_HOUR = 22; // broker's Friday close (user decision, 2026-12-06)
 
 /** True if a Friday close falls inside [opened, closed]. */
 export function heldOverWeekend(opened: string, closed: string): boolean {
@@ -125,29 +125,6 @@ export function closeTrade(
     result_r: (c.exit_price - t.entry_price) / (t.entry_price - t.sl), // signed correctly for both directions
     pnl: c.pnl ?? null, notes: c.notes ?? t.notes, screenshot_url: c.screenshot_url ?? t.screenshot_url,
   };
-}
-
-export type TradeEdit = Partial<Pick<Trade, 'entry_price' | 'sl' | 'tp' | 'risk_pct' | 'exit_price' | 'closed_at' | 'exit_reason' | 'pnl' | 'notes' | 'screenshot_url'>>
-  & { marks?: Record<string, ExitMark> };
-
-/** Corrects a CLOSED/LOGGED trade. Re-runs the close validation (R, exit rules, X5); the entry checklist is never rewritten. */
-export function editTrade(t: Trade, patch: TradeEdit, rs: RuleSet): Trade {
-  if (t.state !== 'CLOSED' && t.state !== 'LOGGED') throw new Error(`cannot edit a ${t.state} trade here`);
-  const { marks: newMarks, ...fields } = patch;
-  const next = { ...t, ...fields };
-  if (next.entry_price == null || next.sl == null) throw new Error('entry and stop loss are required');
-  if (t.direction === 'long' ? next.sl >= next.entry_price : next.sl <= next.entry_price)
-    throw new Error(`stop loss must be ${t.direction === 'long' ? 'below' : 'above'} entry for a ${t.direction}`);
-  const exitIds = enabledRules(rs, 'exit').map((r) => r.id);
-  const marks: Record<string, ExitMark> = newMarks ?? Object.fromEntries([
-    ...t.exit_ticked.map((id) => [id, 'followed'] as const),
-    ...t.broken_rules.filter((id) => exitIds.includes(id)).map((id) => [id, 'broken'] as const),
-  ]);
-  const closed = closeTrade({ ...next, state: 'OPEN' }, {
-    exit_price: next.exit_price as number, closed_at: next.closed_at as string, exit_reason: next.exit_reason as string,
-    marks, pnl: next.pnl, notes: next.notes, screenshot_url: next.screenshot_url,
-  }, rs);
-  return { ...closed, state: t.state, logged_at: t.logged_at };
 }
 
 export function logTrade(t: Trade, now: string): Trade {
