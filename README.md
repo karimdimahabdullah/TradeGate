@@ -26,6 +26,27 @@ Live app: https://tradegate-7bv.pages.dev (login: email one-time PIN, owner emai
 Web-only changes reach the desktop app automatically on its next launch, with no reinstall. Reinstall
 only when `desktop/` itself changes (a new release tag).
 
+### Desktop controls (tray icon + global hotkeys)
+
+| Action | Hotkey | Tray menu (right-click the icon) |
+|---|---|---|
+| Show / hide the overlay | Ctrl+Alt+T | Show / hide (left-click the icon also toggles) |
+| Always on top on/off | Ctrl+Alt+P | Always on top |
+| Opacity 100 → 85 → 70 → 55 % | Ctrl+Alt+O | Opacity |
+| Back to the start page | – | Reload |
+| Quit | – | Quit TradeGate (or close the window) |
+
+Window position, size, on-top and opacity are remembered. If the PC is offline at launch, a retry screen
+appears; "Open saved copy" works offline once the app has been opened online before.
+
+## Use it in the browser (Chrome / Edge / Brave)
+
+Open `https://tradegate-7bv.pages.dev/overlay` and click **Pop out**: the overlay moves into a small
+Picture-in-Picture window that Windows keeps above MT5. **Back** (or closing it) returns it to the tab.
+Keep the tab open; closing the tab closes the pop-out.
+
+Keyboard: `1`–`9` tick rules (exit step: cycle Followed/Broken/N/A), `Enter` next step, `Esc` cancel/reset.
+
 ## Day-to-day: deploy a web change
 
 From `web/` (PowerShell):
@@ -46,7 +67,8 @@ git push origin v1.0.0
 ```
 
 The workflow builds the installers and attaches them to a GitHub Release. No Rust is needed locally.
-To make a test build without a release, use Actions → desktop-installer → **Run workflow**.
+To make a test build without a release, use Actions → desktop-installer → **Run workflow**. Any push
+that touches `desktop/` also produces a test build (Rust unit tests run first).
 
 ## One-time setup (already done for this deployment)
 
