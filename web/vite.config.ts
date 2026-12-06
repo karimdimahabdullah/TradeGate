@@ -23,7 +23,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2}'], // fonts too, so the offline app keeps its typography
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//], // API calls always hit the network (sync handles offline)
+        // API calls always hit the network (sync handles offline); /cdn-cgi/ is Cloudflare Access's login
+        // callback, which must reach the edge or sign-in ends on the app's "Page not found".
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
         runtimeCaching: [{
           // Journal screenshots never change (new picture = new id), so cache-first keeps them viewable offline.
           urlPattern: ({ url }) => url.pathname.startsWith('/api/images/'),
