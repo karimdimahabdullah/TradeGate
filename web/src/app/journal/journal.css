@@ -64,3 +64,22 @@
   .scen-sel { margin-left: 0; width: 100%; }
   .scen-sel select { max-width: none; flex: 1; }
 }
+
+/* Formatting toolbar + formatted view */
+.rich-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.rich-btn { min-width: 32px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; }
+.rich-btn:hover { background: var(--surface-2); }
+.rich-btn.b { font-weight: 700; }
+.rich-btn.i { font-style: italic; font-family: Georgia, serif; }
+.rich-hint { margin-left: auto; font: 11px var(--font-mono); color: var(--text-3); }
+.rich-view { min-height: 44px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--radius); cursor: text; color: var(--text); font-weight: 400; }
+.rich-view:hover, .rich-view:focus-visible { border-color: var(--border-strong); background: var(--surface); }
+.rich-out { font-size: 15px; line-height: 1.7; }
+.rich-out p { margin: 0 0 10px; }
+.rich-out p:last-child, .rich-out ul:last-child { margin-bottom: 0; }
+.rich-out ul { margin: 0 0 10px; padding-left: 22px; }
+.rich-out li { margin: 2px 0; }
+.rich-out strong { font-weight: 600; }
+/* Toolbar only on the box being edited (buttons keep focus via mousedown preventDefault) */
+.jtext .rich-bar { display: none; }
+.jtext:focus-within .rich-bar { display: flex; }

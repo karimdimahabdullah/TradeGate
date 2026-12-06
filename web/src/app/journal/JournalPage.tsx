@@ -4,6 +4,7 @@ import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { addScreenshot, useImageUrl } from '../../lib/images';
 import { useLive } from '../../lib/live';
+import { parseBlocks, toggleBullets, toggleMark, type Span } from '../../lib/richtext';
 import { usePairs } from '../../lib/settings';
 import { saveWeek } from '../../lib/sync';
 import { isViolation, type Trade } from '../../lib/trade';
@@ -214,12 +215,72 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
   );
 }
 
+/** Journal text: formatted view (bold, italic, lists) until clicked; then the editor with a B / I / list toolbar. */
 function AutoText({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
+  const [editing, setEditing] = useState(!value);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const focusNext = useRef(false);
+  useEffect(() => {
+    if (editing && focusNext.current) { ref.current?.focus(); focusNext.current = false; }
+  }, [editing]);
+  const startEditing = () => { focusNext.current = true; setEditing(true); };
+  const apply = (fn: (v: string, s: number, e: number) => { value: string; start: number; end: number }) => {
+    const el = ref.current!;
+    const r = fn(el.value, el.selectionStart, el.selectionEnd);
+    onChange(r.value);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.start, r.end); });
+  };
+  const tool = (lbl: string, title: string, fn: Parameters<typeof apply>[0], cls = '') => (
+    <button type="button" className={`rich-btn ${cls}`} title={title} aria-label={title}
+      onMouseDown={(e) => e.preventDefault() /* keep the textarea focused */} onClick={() => apply(fn)}>{lbl}</button>
+  );
+
+  if (!editing && value) {
+    return (
+      <div className="field jtext">
+        <span className="sr">{label}</span>
+        <div className="rich-view" role="button" tabIndex={0} aria-label={`${label}: click to edit`}
+          onClick={startEditing} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), startEditing())}>
+          <Formatted text={value} />
+        </div>
+      </div>
+    );
+  }
   return (
     <label className="field jtext">
       <span className="sr">{label}</span>
-      <textarea rows={rows} value={value} placeholder="Write here…" onChange={(e) => onChange(e.target.value)} />
+      <div className="rich-bar" role="toolbar" aria-label={`Format ${label}`}>
+        {tool('B', 'Bold (Ctrl+B)', (v, s, e) => toggleMark(v, s, e, '**'), 'b')}
+        {tool('I', 'Italic (Ctrl+I)', (v, s, e) => toggleMark(v, s, e, '*'), 'i')}
+        {tool('•', 'Bullet list', toggleBullets)}
+        <span className="rich-hint">**bold** · *italic* · - list</span>
+      </div>
+      <textarea ref={ref} rows={rows} value={value} placeholder="Write here…" onChange={(e) => onChange(e.target.value)}
+        onBlur={() => value && setEditing(false)}
+        onKeyDown={(e) => {
+          if (!(e.ctrlKey || e.metaKey)) return;
+          const k = e.key.toLowerCase();
+          if (k === 'b' || k === 'i') { e.preventDefault(); apply((v, s, en) => toggleMark(v, s, en, k === 'b' ? '**' : '*')); }
+        }} />
     </label>
+  );
+}
+
+function Spans({ spans }: { spans: Span[] }) {
+  return <>{spans.map((s, i) => {
+    const t = s.italic ? <em>{s.text}</em> : s.text;
+    return <span key={i}>{s.bold ? <strong>{t}</strong> : t}</span>;
+  })}</>;
+}
+
+/** Renders stored text as React elements (never innerHTML). */
+function Formatted({ text }: { text: string }) {
+  return (
+    <div className="rich-out">
+      {parseBlocks(text).map((b, i) => b.type === 'ul'
+        ? <ul key={i}>{b.items.map((it, j) => <li key={j}><Spans spans={it} /></li>)}</ul>
+        : <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Spans spans={l} /></span>)}</p>)}
+    </div>
   );
 }
 
