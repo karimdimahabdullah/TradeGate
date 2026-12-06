@@ -9,7 +9,7 @@
 .ov-brand { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font: 600 15px/1 var(--font-display); letter-spacing: -0.02em; }
 .ov-brand .logo-mark { width: 22px; height: 22px; border-radius: 6px; }
 .ov-brand .logo-mark .icon { width: 14px; height: 14px; }
-.ov-actions { display: flex; gap: 6px; }
+.ov-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill .icon { width: 13px; height: 13px; }
 
 .banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 12px 0; padding: 8px 10px; border-radius: var(--radius); font-size: 13px; border: 1px solid; }

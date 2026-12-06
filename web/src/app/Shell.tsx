@@ -1,4 +1,4 @@
-import { BookOpenText, LayoutDashboard, ListChecks, Moon, PanelTopOpen, Settings, Sun, Table2 } from 'lucide-react';
+import { BookOpenText, LayoutDashboard, Moon, PanelTopOpen, Settings, Sun, Table2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { db } from '../lib/db';
 import { useLive } from '../lib/live';
@@ -13,10 +13,22 @@ const NAV = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
+/** The TradeGate gate-and-tick mark (same geometry as the logo masters), white on the accent tile. */
+export function LogoMark() {
+  return (
+    <span className="logo-mark" aria-hidden>
+      <svg viewBox="-24 -24 304 304" width="100%" height="100%" fill="currentColor">
+        <path d="M40 48H216A8 8 0 0 1 224 56V200A8 8 0 0 1 216 208H204A8 8 0 0 1 196 200V76H60V200A8 8 0 0 1 52 208H40A8 8 0 0 1 32 200V56A8 8 0 0 1 40 48Z" />
+        <path d="M80.1 149.9L107.1 176.9A14 14 0 0 0 126.9 176.9L177.9 125.9A14 14 0 0 0 158.1 106.1L117 147.2L99.9 130.1A14 14 0 0 0 80.1 149.9Z" />
+      </svg>
+    </span>
+  );
+}
+
 export function Logo() {
   return (
     <a className="logo" href="/dashboard" aria-label="TradeGate home">
-      <span className="logo-mark" aria-hidden><ListChecks className="icon" /></span>
+      <LogoMark />
       <span>TradeGate</span>
     </a>
   );

@@ -1,11 +1,11 @@
-import { ArrowDownRight, ArrowUpRight, Check, ListChecks, PictureInPicture2, RotateCcw, ShieldAlert } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, PictureInPicture2, RotateCcw, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
 import { usePairs } from '../lib/settings';
 import { clearConflict, saveTrade, syncStatus } from '../lib/sync';
 import { trackDocument } from '../lib/theme';
-import { ThemeToggle } from '../app/Shell';
+import { LogoMark, ThemeToggle } from '../app/Shell';
 import { SyncPill } from './SyncPill';
 import {
   EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, rr,
@@ -25,7 +25,9 @@ const NEXT_MARK: Record<ExitMark, ExitMark> = { na: 'followed', followed: 'broke
 
 const emptyExit = () => ({ marks: {} as Record<string, ExitMark>, reason: '', price: '', time: '', pnl: '', notes: '', url: '' });
 
-const IS_DESKTOP = new URLSearchParams(location.search).has('desktop'); // set by the Tauri shell's start page
+// Set by the Tauri shell's start page; kept for the session so returning from the app (/overlay link) stays desktop mode.
+if (new URLSearchParams(location.search).has('desktop')) sessionStorage.setItem('desktop', '1');
+const IS_DESKTOP = sessionStorage.getItem('desktop') === '1';
 type Pip = { requestWindow(o?: { width?: number; height?: number }): Promise<Window>; window: Window | null };
 const pipApi = (window as unknown as { documentPictureInPicture?: Pip }).documentPictureInPicture;
 const CAN_PIP = !IS_DESKTOP && !!pipApi;
@@ -237,9 +239,13 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   return (
     <div className="ov">
       <header className="ov-h">
-        <span className="ov-brand"><span className="logo-mark" aria-hidden><ListChecks className="icon" /></span>TradeGate</span>
+        <span className="ov-brand"><LogoMark />TradeGate</span>
         <SyncPill />
         <div className="ov-actions">
+          {/* From the pop-out: close it and send the main tab to the app. */}
+          <button className="btn btn-sm" onClick={() => { if (win !== window) win.close(); location.assign('/'); }} title="Back to the TradeGate app">
+            <ArrowLeft className="icon" aria-hidden />App
+          </button>
           {pip && (
             <button className="btn btn-sm" onClick={pip.onClick} title={pip.label === 'Back' ? 'Return to the browser tab' : 'Pop out: floats above MT5'}>
               <PictureInPicture2 className="icon" aria-hidden />{pip.label}

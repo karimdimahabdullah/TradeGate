@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.png'],
+      includeAssets: ['icon.png', 'favicon.svg', 'maskable-512.png'],
       manifest: {
         name: 'TradeGate',
         short_name: 'TradeGate',
@@ -15,7 +15,10 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#020617',
         theme_color: '#020617',
-        icons: [{ src: '/icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+        icons: [
+          { src: '/icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' },
+          { src: '/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2}'], // fonts too, so the offline app keeps its typography
