@@ -1,0 +1,133 @@
+import type { RuleSet } from '../shared/ruleset';
+
+export type Mode = 'LIVE' | 'BACKTEST';
+export type Direction = 'long' | 'short';
+export type TradeState = 'DRAFT' | 'TRADEABLE' | 'OPEN' | 'CLOSED' | 'LOGGED';
+export type ExitMark = 'followed' | 'broken' | 'na';
+
+export const PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'] as const;
+export const EXIT_REASONS = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'Friday close'] as const;
+
+/** Mirrors the D1 `trades` row (JSON columns as arrays, override as boolean). */
+export interface Trade {
+  id: string;
+  mode: Mode;
+  pair: string;
+  direction: Direction;
+  state: TradeState;
+  rules_version: number;
+  entry_ticked: string[];
+  override: boolean;
+  broken_rules: string[]; // entry rules broken via override + exit rules marked Broken
+  entry_price: number | null;
+  sl: number | null;
+  tp: number | null;
+  risk_pct: number | null;
+  opened_at: string | null;
+  exit_price: number | null;
+  closed_at: string | null;
+  exit_reason: string | null;
+  exit_ticked: string[]; // exit rules marked Followed
+  result_r: number | null;
+  pnl: number | null;
+  notes: string | null;
+  screenshot_url: string | null;
+  created_at: string;
+  updated_at: string;
+  logged_at: string | null;
+  deleted_at: string | null;
+}
+
+export function newTrade(p: { id: string; mode: Mode; pair: string; direction: Direction; now: string }, rs: RuleSet): Trade {
+  return {
+    id: p.id, mode: p.mode, pair: p.pair, direction: p.direction, state: 'DRAFT', rules_version: rs.version,
+    entry_ticked: [], override: false, broken_rules: [], entry_price: null, sl: null, tp: null, risk_pct: null,
+    opened_at: null, exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, pnl: null,
+    notes: null, screenshot_url: null, created_at: p.now, updated_at: p.now, logged_at: null, deleted_at: null,
+  };
+}
+
+export const enabledRules = (rs: RuleSet, cat: 'entry' | 'exit') =>
+  rs.rules.filter((r) => r.category === cat && r.enabled).sort((a, b) => a.order - b.order);
+
+export const missingEntry = (t: Trade, rs: RuleSet): string[] =>
+  enabledRules(rs, 'entry').filter((r) => r.required && !t.entry_ticked.includes(r.id)).map((r) => r.id);
+
+export const isTradeable = (t: Trade, rs: RuleSet) => missingEntry(t, rs).length === 0;
+
+export const isViolation = (t: Trade) => t.broken_rules.length > 0;
+
+const preOpen = (t: Trade) => t.state === 'DRAFT' || t.state === 'TRADEABLE';
+
+export function toggleEntry(t: Trade, ruleId: string, rs: RuleSet): Trade {
+  if (!preOpen(t)) throw new Error(`cannot change entry rules of a ${t.state} trade`);
+  if (!enabledRules(rs, 'entry').some((r) => r.id === ruleId)) throw new Error(`${ruleId} is not an entry rule`);
+  const entry_ticked = t.entry_ticked.includes(ruleId) ? t.entry_ticked.filter((id) => id !== ruleId) : [...t.entry_ticked, ruleId];
+  const next = { ...t, entry_ticked };
+  return { ...next, state: isTradeable(next, rs) ? 'TRADEABLE' : 'DRAFT' };
+}
+
+/** Reward:risk ratio; null until TP is known or when risk is zero. */
+export function rr(entry: number, sl: number, tp: number | null): number | null {
+  if (tp == null || entry === sl) return null;
+  return Math.abs(tp - entry) / Math.abs(entry - sl);
+}
+
+export const RR_RULE = 'E7'; // rules v1: "Not near a significant level; RR ≥ 2:1" — auto-unticked when RR < 2
+
+export function openTrade(
+  t: Trade,
+  d: { entry_price: number; sl: number; tp: number | null; risk_pct: number | null },
+  rs: RuleSet,
+  now: string,
+  opts: { override?: boolean } = {},
+): Trade {
+  if (!preOpen(t)) throw new Error(`cannot open a ${t.state} trade`);
+  if (![d.entry_price, d.sl].every(Number.isFinite)) throw new Error('entry and stop loss are required');
+  if (t.direction === 'long' ? d.sl >= d.entry_price : d.sl <= d.entry_price)
+    throw new Error(`stop loss must be ${t.direction === 'long' ? 'below' : 'above'} entry for a ${t.direction}`);
+  const ratio = rr(d.entry_price, d.sl, d.tp);
+  const entry_ticked = ratio != null && ratio < 2 ? t.entry_ticked.filter((id) => id !== RR_RULE) : t.entry_ticked;
+  const missing = missingEntry({ ...t, entry_ticked }, rs);
+  if (missing.length && !opts.override) throw new Error(`not tradeable (${missing.join(', ')}): confirm override`);
+  return { ...t, ...d, entry_ticked, state: 'OPEN', opened_at: now, override: missing.length > 0, broken_rules: missing };
+}
+
+const FRIDAY_CLOSE_UTC_HOUR = 21; // end of the NY session (approved session table)
+
+/** True if a Friday close falls inside [opened, closed]. */
+export function heldOverWeekend(opened: string, closed: string): boolean {
+  const o = new Date(opened);
+  const fri = new Date(Date.UTC(o.getUTCFullYear(), o.getUTCMonth(), o.getUTCDate(), FRIDAY_CLOSE_UTC_HOUR));
+  fri.setUTCDate(fri.getUTCDate() + ((5 - fri.getUTCDay() + 7) % 7));
+  if (fri <= o) fri.setUTCDate(fri.getUTCDate() + 7);
+  return new Date(closed) >= fri;
+}
+
+export function closeTrade(
+  t: Trade,
+  c: { exit_price: number; closed_at: string; exit_reason: string; marks: Record<string, ExitMark>; pnl?: number | null; notes?: string | null; screenshot_url?: string | null },
+  rs: RuleSet,
+): Trade {
+  if (t.state !== 'OPEN' || t.entry_price == null || t.sl == null || !t.opened_at) throw new Error(`cannot close a ${t.state} trade`);
+  if (!(EXIT_REASONS as readonly string[]).includes(c.exit_reason)) throw new Error(`unknown exit reason: ${c.exit_reason}`);
+  if (!Number.isFinite(c.exit_price)) throw new Error('exit price is required');
+  if (new Date(c.closed_at) < new Date(t.opened_at)) throw new Error('exit time is before entry time');
+  const marks = { ...c.marks };
+  if (heldOverWeekend(t.opened_at, c.closed_at)) marks.X5 = 'broken';
+  const exitIds = enabledRules(rs, 'exit').map((r) => r.id);
+  const marked = (m: ExitMark) => exitIds.filter((id) => marks[id] === m);
+  if (!marked('followed').length && !marked('broken').length) throw new Error('mark at least one exit rule Followed or Broken');
+  const entryBroken = t.broken_rules.filter((id) => !exitIds.includes(id));
+  return {
+    ...t, state: 'CLOSED', exit_price: c.exit_price, closed_at: c.closed_at, exit_reason: c.exit_reason,
+    exit_ticked: marked('followed'), broken_rules: [...entryBroken, ...marked('broken')],
+    result_r: (c.exit_price - t.entry_price) / (t.entry_price - t.sl), // signed correctly for both directions
+    pnl: c.pnl ?? null, notes: c.notes ?? t.notes, screenshot_url: c.screenshot_url ?? t.screenshot_url,
+  };
+}
+
+export function logTrade(t: Trade, now: string): Trade {
+  if (t.state !== 'CLOSED') throw new Error(`cannot log a ${t.state} trade`);
+  return { ...t, state: 'LOGGED', logged_at: now };
+}
