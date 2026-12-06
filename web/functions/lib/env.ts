@@ -4,4 +4,5 @@ export interface Env {
   ACCESS_AUD: string;
   ALLOWED_EMAIL: string;
   DEV_NO_AUTH?: string; // only honoured on localhost (set in .dev.vars)
+  NOTION_TOKEN?: string; // Pages secret; Notion mirror is off when absent
 }

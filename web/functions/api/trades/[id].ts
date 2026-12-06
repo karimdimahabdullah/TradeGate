@@ -1,4 +1,5 @@
 import type { Env } from '../../lib/env';
+import { drain, markPending } from '../../lib/notion';
 import { COLUMNS, fromRow, parseTrade, toRow, type Row } from '../../lib/trade-row';
 
 const cols = [...COLUMNS, 'synced_at'];
@@ -7,7 +8,7 @@ ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} 
 WHERE excluded.updated_at >= trades.updated_at`;
 
 // PUT /api/trades/:id — last-write-wins by updated_at; 409 + server copy when the server is newer.
-export const onRequestPut: PagesFunction<Env> = async ({ request, env, params }) => {
+export const onRequestPut: PagesFunction<Env> = async ({ request, env, params, waitUntil }) => {
   let trade;
   try {
     trade = parseTrade(await request.json(), String(params.id));
@@ -19,6 +20,10 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
   if (res.meta.changes === 0) {
     const server = await env.DB.prepare('SELECT * FROM trades WHERE id = ?').bind(trade.id).first<Row>();
     return Response.json({ error: 'server copy is newer', server: server && fromRow(server) }, { status: 409 });
+  }
+  // Notion mirror: queue logged/deleted trades and send them after responding (never blocks the save).
+  if (env.NOTION_TOKEN && (trade.state === 'LOGGED' || trade.deleted_at)) {
+    waitUntil(markPending(env, trade.id).then(() => drain(env, 3)).catch(() => {}));
   }
   return Response.json({ ok: true });
 };

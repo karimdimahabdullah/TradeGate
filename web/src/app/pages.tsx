@@ -65,6 +65,8 @@ export function SettingsPage() {
           {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
         </section>
 
+        <NotionPanel />
+
         <DataPanel />
 
         <section className="card panel">
@@ -140,6 +142,61 @@ function DataPanel() {
       </div>
       {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
       <p className="muted small">Deleted trades and journal weeks can be restored for 30 days, then they are removed for good.</p>
+    </section>
+  );
+}
+
+type NotionStatus = { token: boolean; configured: boolean; pending: number; synced: number; failed: number; failures: { trade_id: string; last_error: string }[] };
+
+function NotionPanel() {
+  const [st, setSt] = useState<NotionStatus | null>(null);
+  const [url, setUrl] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => fetch('/api/notion/status').then((r) => (r.ok ? r.json() : null)).then(setSt).catch(() => {});
+  useEffect(() => { void load(); }, []);
+  const post = async (action: string, body?: unknown) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      let s: NotionStatus | null = null;
+      for (let i = 0; i < 50; i++) { // keep draining (20 per call, rate-limited server-side) until the queue is empty
+        const r = await fetch(`/api/notion/${i === 0 ? action : 'drain'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(i === 0 ? body ?? {} : {}) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+        s = j;
+        setSt(s);
+        if (!s!.pending) break;
+      }
+      setMsg({ ok: !s?.failed, text: s?.failed ? `${s.failed} trades failed to sync — see below.` : `Notion is up to date (${s?.synced ?? 0} trades).` });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card panel" aria-labelledby="notion-h">
+      <h2 id="notion-h">Notion mirror</h2>
+      <p className="muted">Logged trades are copied one-way into a Notion database (new, edited and deleted → archived). TradeGate stays the source of truth.</p>
+      {!st ? <p className="muted">Checking…</p> : !st.token ? (
+        <p className="form-msg bad">Not connected: add the <code>NOTION_TOKEN</code> secret in Cloudflare (Workers &amp; Pages → tradegate → Settings → Variables and Secrets), then reload this page.</p>
+      ) : !st.configured ? (
+        <div className="row">
+          <label className="field"><span>Notion page link (••• → Copy link)</span><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.notion.so/…" /></label>
+          <button className="btn btn-primary" disabled={busy || !url} onClick={() => void post('setup', { pageUrl: url })}>{busy ? 'Connecting…' : 'Create database & sync'}</button>
+        </div>
+      ) : (
+        <>
+          <p><span className="badge ok">Connected</span> <span className="num">{st.synced}</span> synced · <span className="num">{st.pending}</span> waiting · <span className={`num ${st.failed ? 'bad' : ''}`}>{st.failed}</span> failed</p>
+          <div className="row">
+            <button className="btn" disabled={busy} onClick={() => void post('drain')}>Sync now / retry</button>
+            <button className="btn" disabled={busy} onClick={() => void post('resync')}>Resync all</button>
+          </div>
+          {st.failures.length > 0 && <ul className="muted small">{st.failures.map((f) => <li key={f.trade_id}><code>{f.trade_id.slice(0, 8)}</code>: {f.last_error}</li>)}</ul>}
+        </>
+      )}
+      {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
     </section>
   );
 }
