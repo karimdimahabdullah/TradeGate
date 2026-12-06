@@ -175,10 +175,10 @@ export function mostBroken(trades: Trade[]) {
   return [...counts].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
 }
 
-/** Approved sessions in Accra time (= UTC): Asia 00–07, London 07–12, NY 12–21 (overlap counts as NY). */
-export function session(iso: string): 'Asia' | 'London' | 'New York' | 'Off-session' {
+/** Approved sessions in Accra time (= UTC): Asia 21–07 (user: 21:00–24:00 counts as Asia), London 07–12, NY 12–21 (overlap counts as NY). */
+export function session(iso: string): 'Asia' | 'London' | 'New York' {
   const h = new Date(iso).getUTCHours();
-  return h < 7 ? 'Asia' : h < 12 ? 'London' : h < 21 ? 'New York' : 'Off-session';
+  return h < 7 || h >= 21 ? 'Asia' : h < 12 ? 'London' : 'New York';
 }
 export const weekday = (iso: string) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(iso).getUTCDay()];
 

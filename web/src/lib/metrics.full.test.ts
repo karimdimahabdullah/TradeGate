@@ -97,7 +97,7 @@ describe('most broken rules', () => {
 describe('sessions (Accra = UTC) and weekdays', () => {
   test.each([
     ['2026-12-07T06:59:00.000Z', 'Asia'], ['2026-12-07T07:00:00.000Z', 'London'], ['2026-12-07T11:59:00.000Z', 'London'],
-    ['2026-12-07T12:00:00.000Z', 'New York'], ['2026-12-07T20:59:00.000Z', 'New York'], ['2026-12-07T21:00:00.000Z', 'Off-session'],
+    ['2026-12-07T12:00:00.000Z', 'New York'], ['2026-12-07T20:59:00.000Z', 'New York'], ['2026-12-07T21:00:00.000Z', 'Asia'], ['2026-12-07T23:59:00.000Z', 'Asia'],
   ])('%s → %s', (iso, want) => expect(session(iso)).toBe(want));
   test('2026-12-07 is a Monday', () => expect(weekday('2026-12-07T10:00:00.000Z')).toBe('Mon'));
 });

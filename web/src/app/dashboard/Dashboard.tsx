@@ -50,7 +50,7 @@ export function DashboardPage() {
       <Select label="Pair" value={f.pair ?? ''} onChange={(v) => set({ pair: v || undefined })} options={pairs} />
       <Select label="Direction" value={f.direction ?? ''} onChange={(v) => set({ direction: (v || undefined) as Filters['direction'] })} options={['long', 'short']} />
       <Select label="Rules" value={f.rules ?? ''} onChange={(v) => set({ rules: (v || undefined) as Filters['rules'] })} options={['followed', 'violated']} />
-      <Select label="Session" value={f.session ?? ''} onChange={(v) => set({ session: (v || undefined) as Filters['session'] })} options={['Asia', 'London', 'New York', 'Off-session']} />
+      <Select label="Session" value={f.session ?? ''} onChange={(v) => set({ session: (v || undefined) as Filters['session'] })} options={['Asia', 'London', 'New York']} />
       <div className="field">
         <span>Period</span>
         <div className="seg">
