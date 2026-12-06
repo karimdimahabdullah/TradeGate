@@ -1,8 +1,55 @@
 <!doctype html>
-<!-- Only bundled page. Phase 3 turns this into the offline/retry screen. -->
+<!-- The only bundled page: start + offline/retry screen. No IPC, no business logic: it only decides when to load the hosted app. -->
 <html lang="en">
-  <head><meta charset="UTF-8" /><title>TradeGate</title></head>
-  <body style="background:#111;color:#e6e6e6;font-family:system-ui;padding:16px">
-    <p>TradeGate can't reach the hosted app.</p>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TradeGate</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #020617; color: #f8fafc; font: 14px/1.5 'Segoe UI', system-ui, sans-serif; }
+      main { max-width: 300px; padding: 16px; text-align: center; }
+      h1 { font-size: 16px; margin: 0 0 8px; }
+      p { margin: 0 0 12px; color: #94a3b8; }
+      button { width: 100%; min-height: 44px; margin-top: 8px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+      .primary { background: #22c55e; color: #020617; border: 0; }
+      .ghost { background: none; color: #f8fafc; border: 1px solid #334155; }
+      button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p id="checking">Connecting to TradeGate…</p>
+      <section id="offline" hidden>
+        <h1>Can't reach TradeGate</h1>
+        <p>Retrying every 10 seconds. If you have opened TradeGate on this PC before, the saved copy works offline and syncs trades when you reconnect.</p>
+        <button class="primary" id="retry">Retry now</button>
+        <button class="ghost" id="saved">Open saved copy</button>
+        <p style="margin-top:12px;font-size:12px">If the saved copy shows an error, right-click the tray icon → Reload.</p>
+      </section>
+    </main>
+    <script>
+      const ORIGIN = 'https://tradegate-7bv.pages.dev';
+      const APP = ORIGIN + '/overlay?desktop=1';
+      const $ = (id) => document.getElementById(id);
+      async function tryConnect() {
+        $('checking').hidden = false;
+        $('offline').hidden = true;
+        try {
+          // Any HTTP answer (even the Access login redirect) means we're online; only a network failure rejects.
+          await fetch(ORIGIN + '/', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(6000) });
+          location.replace(APP);
+        } catch {
+          $('checking').hidden = true;
+          $('offline').hidden = false;
+          $('retry').focus();
+        }
+      }
+      $('retry').onclick = tryConnect;
+      $('saved').onclick = () => location.replace(APP);
+      setInterval(() => { if (!$('offline').hidden) tryConnect(); }, 10000);
+      tryConnect();
+    </script>
   </body>
 </html>

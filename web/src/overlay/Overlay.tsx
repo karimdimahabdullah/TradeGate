@@ -1,5 +1,6 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
 import { clearConflict, saveTrade, syncStatus } from '../lib/sync';
 import {
@@ -51,7 +52,51 @@ const NEXT_MARK: Record<ExitMark, ExitMark> = { na: 'followed', followed: 'broke
 
 const emptyExit = () => ({ marks: {} as Record<string, ExitMark>, reason: '', price: '', time: '', pnl: '', notes: '', url: '' });
 
+const IS_DESKTOP = new URLSearchParams(location.search).has('desktop'); // set by the Tauri shell's start page
+type Pip = { requestWindow(o?: { width?: number; height?: number }): Promise<Window>; window: Window | null };
+const pipApi = (window as unknown as { documentPictureInPicture?: Pip }).documentPictureInPicture;
+const CAN_PIP = !IS_DESKTOP && !!pipApi;
+
+function copyStyles(to: Document) {
+  for (const sheet of document.styleSheets) {
+    try {
+      const style = to.createElement('style');
+      style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
+      to.head.append(style);
+    } catch {
+      if (!sheet.href) continue;
+      const link = to.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = sheet.href;
+      to.head.append(link);
+    }
+  }
+}
+
+/** Overlay in the tab, or popped out into a Document Picture-in-Picture window (OS keeps it above MT5). */
 export function Overlay() {
+  const [pipWin, setPipWin] = useState<Window | null>(null);
+  const popOut = async () => {
+    const w = await pipApi!.requestWindow({ width: 340, height: 520 });
+    copyStyles(w.document);
+    w.document.title = 'TradeGate';
+    w.addEventListener('pagehide', () => setPipWin(null));
+    setPipWin(w);
+  };
+  if (pipWin) {
+    return (
+      <>
+        <div className="ov">
+          <div className="banner warn">The overlay is popped out. <button className="link" onClick={() => pipWin.close()}>Bring back</button></div>
+        </div>
+        {createPortal(<OverlayPanel win={pipWin} pip={{ label: 'Back', onClick: () => pipWin.close() }} />, pipWin.document.body)}
+      </>
+    );
+  }
+  return <OverlayPanel win={window} pip={CAN_PIP ? { label: 'Pop out', onClick: () => void popOut().catch(console.error) } : null} />;
+}
+
+function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick: () => void } | null }) {
   const rs = useRules();
   const status = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
   const active = useLive(
@@ -168,8 +213,9 @@ export function Overlay() {
   // Keyboard: 1–9 tick rules, Enter advances, Esc cancels.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
-    const el = e.target as HTMLElement;
-    const typing = el.matches('input, textarea, select');
+    const el = e.target as Partial<HTMLElement>;
+    const is = (sel: string) => typeof el.matches === 'function' && el.matches(sel); // target may be the window itself
+    const typing = is('input, textarea, select');
     if (e.key === 'Escape') {
       e.preventDefault();
       if (confirmOverride) setConfirmOverride(null);
@@ -177,7 +223,7 @@ export function Overlay() {
       return;
     }
     if (e.key === 'Enter') {
-      if (el.matches('button, a, textarea')) return; // let the focused control act
+      if (is('button, a, textarea')) return; // let the focused control act
       e.preventDefault();
       if (step === 'setup') void start();
       else if (step === 'entry') setExpanded('details');
@@ -193,9 +239,9 @@ export function Overlay() {
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyRef.current(e);
-    addEventListener('keydown', h);
-    return () => removeEventListener('keydown', h);
-  }, []);
+    win.addEventListener('keydown', h); // the PiP window gets its own key events
+    return () => win.removeEventListener('keydown', h);
+  }, [win]);
 
   const sec = (id: Step, title: string, summary: ReactNode, enabled: boolean, body: ReactNode) => (
     <section className={`sec${step === id ? ' is-open' : ''}`}>
@@ -215,6 +261,7 @@ export function Overlay() {
       <header className="ov-h">
         <strong>TradeGate</strong>
         <SyncPill s={status} />
+        {pip && <button className="btn-ghost" onClick={pip.onClick} title={pip.label === 'Back' ? 'Return to the browser tab' : 'Pop out: floats above MT5'}>{pip.label}</button>}
         <button className={`btn-ghost${armedReset ? ' danger' : ''}`} onClick={reset} title="Reset (Esc)">
           {armedReset ? 'Confirm reset' : 'Reset'}
         </button>

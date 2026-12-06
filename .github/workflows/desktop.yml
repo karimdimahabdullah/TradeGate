@@ -5,6 +5,9 @@ name: desktop-installer
 on:
   push:
     tags: ['v*']
+    # Desktop changes on any branch → compile + test build (no local Rust toolchain).
+    branches: ['**']
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +36,19 @@ jobs:
       - name: Generate icons
         working-directory: desktop
         run: npx tauri icon app-icon.png
+
+      # Compiles the shell and runs its unit tests; errors become run annotations (readable via the public API).
+      - name: Rust unit tests
+        working-directory: desktop/src-tauri
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue' # cargo logs progress on stderr
+          cargo test --color never 2>&1 | Tee-Object -FilePath cargo-test.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path cargo-test.log -Pattern '^error|^ *--> |FAILED|panicked' |
+              Select-Object -First 40 | ForEach-Object { "::error::$($_.Line.Trim())" }
+            exit 1
+          }
 
       - uses: tauri-apps/tauri-action@v0
         env:
