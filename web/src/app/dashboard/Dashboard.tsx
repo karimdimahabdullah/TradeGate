@@ -300,6 +300,7 @@ function Calendar({ days, unit }: { days: ReturnType<typeof dailyTotals>; unit: 
           <button className="btn btn-icon" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeft className="icon" /></button>
           <strong className="cal-month">{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })}</strong>
           <button className="btn btn-icon" aria-label="Next month" onClick={() => shift(1)}><ChevronRight className="icon" /></button>
+          <button className="btn btn-sm" onClick={() => setMonth(today().slice(0, 7))} disabled={month === today().slice(0, 7)}>Today</button>
         </div>
       </header>
       <div className="cal-grid" role="table" aria-label="Profit by day">

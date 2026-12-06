@@ -16,11 +16,15 @@ const DAY = 86_400_000;
 const pct = (x: number | null) => (x == null ? '–' : `${Math.round(x * 100)}%`);
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '–');
 
+const PAGE = 50; // trade log rows shown per "Show more"
+
 export function TradesPage() {
   const rs = useRules();
   const [mode, setMode] = useState<Mode>('LIVE');
   const all = useLive(() => db.trades.filter((t) => t.mode === mode).toArray(), [mode]) ?? [];
   const [editing, setEditing] = useState<Trade | null>(null);
+  const [shown, setShown] = useState(PAGE);
+  const pickMode = (m: Mode) => { setMode(m); setShown(PAGE); };
   const logged = loggedInOrder(all);
   const sample = blocks(all);
   const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && Date.now() - Date.parse(t.deleted_at) < 30 * DAY);
@@ -31,7 +35,7 @@ export function TradesPage() {
     <Shell
       title="Trades"
       subtitle={`${mode === 'LIVE' ? 'Live' : 'Backtest'} trades · 20-trade samples`}
-      actions={<>{mode === 'BACKTEST' && rs && <BacktestActions rs={rs} />}<Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={setMode} /></>}
+      actions={<>{mode === 'BACKTEST' && rs && <BacktestActions rs={rs} />}<Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={pickMode} /></>}
     >
       {logged.length === 0 ? (
         <Placeholder icon={Table2} title={`No ${mode.toLowerCase()} trades logged yet`} text={mode === 'BACKTEST' ? 'Add backtest trades one by one or import a CSV file with the buttons above.' : 'Trades you log in the checklist overlay appear here, grouped into 20-trade samples.'} />
@@ -63,7 +67,7 @@ export function TradesPage() {
                   <tr><th>#</th><th>Closed</th><th>Pair</th><th className="r">Entry</th><th className="r">SL</th><th className="r">Exit</th><th className="r">Result</th><th>Rules</th><th>Exit reason</th><th><span className="sr">Edit</span></th></tr>
                 </thead>
                 <tbody>
-                  {logged.map((t, i) => ({ t, n: i + 1 })).reverse().map(({ t, n }) => (
+                  {logged.map((t, i) => ({ t, n: i + 1 })).reverse().slice(0, shown).map(({ t, n }) => (
                     <tr key={t.id} onClick={() => setEditing(t)}>
                       <td className="num muted">{n}</td>
                       <td className="num">{date(t.closed_at)}</td>
@@ -85,6 +89,13 @@ export function TradesPage() {
                 </tbody>
               </table>
             </div>
+            {logged.length > shown && (
+              <div className="log-more">
+                <span className="muted num">Showing {shown} of {logged.length}</span>
+                <button className="btn btn-sm" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, logged.length - shown)} more</button>
+                <button className="btn btn-sm" onClick={() => setShown(logged.length)}>Show all</button>
+              </div>
+            )}
           </section>
         </div>
       )}
