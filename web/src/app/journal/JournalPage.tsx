@@ -1,0 +1,348 @@
+import { ArrowDownRight, ArrowUpRight, BookOpenText, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
+import { db } from '../../lib/db';
+import { fmtR } from '../../lib/format';
+import { addScreenshot, useImageUrl } from '../../lib/images';
+import { useLive } from '../../lib/live';
+import { usePairs } from '../../lib/settings';
+import { saveWeek } from '../../lib/sync';
+import { isViolation, type Trade } from '../../lib/trade';
+import {
+  defaultWeekStart, newWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, type Scenario, type Section, type Week, type WeekDoc,
+} from '../../shared/journal';
+import { Placeholder, Shell } from '../Shell';
+import './journal.css';
+
+const selectedFromUrl = () => new URLSearchParams(location.search).get('week');
+const select = (id: string) => history.replaceState(null, '', `/journal?week=${id}`);
+
+export function JournalPage() {
+  const weeks = useLive(() => db.weeks.filter((w) => !w.deleted_at).toArray().then((a) => a.sort((x, y) => y.week_start.localeCompare(x.week_start))), []);
+  const trades = useLive(() => db.trades.toArray(), []) ?? [];
+  const pairs = usePairs();
+  const [selId, setSelId] = useState<string | null>(selectedFromUrl);
+  const week = weeks?.find((w) => w.id === selId) ?? weeks?.[0];
+
+  const create = async () => {
+    const latest = weeks?.[0];
+    let start = defaultWeekStart(new Date());
+    if (weeks?.some((w) => w.week_start === start)) {
+      // This week exists: open the week after the latest one instead.
+      start = new Date(Date.parse(`${latest!.week_start}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+    }
+    const w = await saveWeek(newWeek({ id: crypto.randomUUID(), weekStart: start, pairs, now: new Date().toISOString(), prev: latest }));
+    setSelId(w.id);
+    select(w.id);
+  };
+
+  return (
+    <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review and conclusion"
+      actions={<button className="btn btn-primary" onClick={() => void create()}><Plus className="icon" aria-hidden />New week</button>}>
+      {weeks && weeks.length === 0 ? (
+        <Placeholder icon={BookOpenText} title="No journal weeks yet" text="Start a week to write your analysis and scenarios. Your principles carry forward to every new week." />
+      ) : weeks && week && (
+        <div className="journal">
+          <nav className="weeks" aria-label="Journal weeks">
+            {weeks.map((w) => (
+              <button key={w.id} className="week-item" aria-current={w.id === week.id ? 'page' : undefined} onClick={() => { setSelId(w.id); select(w.id); }}>
+                <strong>Week {w.number}</strong>
+                <span className="muted">{weekLabel(w).split(' · ')[1]}</span>
+              </button>
+            ))}
+          </nav>
+          <WeekEditor key={week.id} stored={week} trades={trades} />
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+type Tab = 'analysis' | 'review';
+
+function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
+  const [draft, setDraft] = useState(stored);
+  const [tab, setTab] = useState<Tab>(() => (new Date().getUTCDay() === 0 ? 'analysis' : 'review'));
+  const [status, setStatus] = useState<'saved' | 'saving'>('saved');
+  const [armDelete, setArmDelete] = useState(false);
+  const dirty = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef(draft);
+  latest.current = draft;
+
+  const flush = useCallback(async () => {
+    clearTimeout(timer.current);
+    if (!dirty.current) return;
+    await saveWeek(latest.current);
+    dirty.current = false;
+    setStatus('saved');
+  }, []);
+
+  // Changes from other devices replace the draft only when nothing is being typed here.
+  useEffect(() => { if (!dirty.current) setDraft(stored); }, [stored]);
+  useEffect(() => {
+    const hide = () => document.visibilityState === 'hidden' && void flush();
+    document.addEventListener('visibilitychange', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); void flush(); };
+  }, [flush]);
+
+  const update = (fn: (doc: WeekDoc) => WeekDoc, meta: Partial<Week> = {}) => {
+    setDraft((w) => ({ ...w, ...meta, doc: fn(w.doc) }));
+    dirty.current = true;
+    setStatus('saving');
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), 700);
+  };
+
+  // Every trade taken this week gets a review slot (existing write-ups are never removed).
+  const weekTrades = tradesInWeek(trades, draft.week_start);
+  const ids = weekTrades.map((t) => t.id).join(',');
+  useEffect(() => {
+    const missing = weekTrades.some((t) => !latest.current.doc.review.trades.some((r) => r.tradeId === t.id));
+    if (missing) update((d) => syncReviews(d, weekTrades.map((t) => t.id)));
+  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const remove = async () => {
+    if (!armDelete) return setArmDelete(true);
+    await saveWeek({ ...latest.current, deleted_at: new Date().toISOString() });
+    history.replaceState(null, '', '/journal');
+  };
+
+  const a = draft.doc.analysis;
+  const r = draft.doc.review;
+  const setPair = (i: number, fn: (p: WeekDoc['analysis']['pairs'][number]) => WeekDoc['analysis']['pairs'][number]) =>
+    update((d) => ({ ...d, analysis: { ...d.analysis, pairs: d.analysis.pairs.map((p, j) => (j === i ? fn(p) : p)) } }));
+  const scenarios = a.pairs.flatMap((p) => p.scenarios.map((s) => ({ ...s, pair: p.pair })));
+
+  return (
+    <article className="week">
+      <header className="week-h card">
+        <div className="week-title">
+          <label className="week-num">Week <input type="number" min={1} value={draft.number} aria-label="Week number"
+            onChange={(e) => update((d) => d, { number: Math.max(1, Number(e.target.value) || 1) })} /></label>
+          <span className="muted">{weekLabel(draft).split(' · ')[1]}</span>
+        </div>
+        <span className={`badge ${status === 'saved' ? 'ok' : ''}`} role="status">{status === 'saved' ? 'Saved' : 'Saving…'}</span>
+        <button className={`btn btn-sm ${armDelete ? 'btn-danger' : ''}`} onClick={() => void remove()}>
+          <Trash2 className="icon" aria-hidden />{armDelete ? 'Confirm delete week' : 'Delete'}
+        </button>
+      </header>
+
+      <div className="tabs-row" role="tablist" aria-label="Journal part">
+        <button role="tab" aria-selected={tab === 'analysis'} onClick={() => setTab('analysis')}>Sunday · Analysis & scenarios</button>
+        <button role="tab" aria-selected={tab === 'review'} onClick={() => setTab('review')}>Saturday · Review & conclusion</button>
+      </div>
+
+      {tab === 'analysis' ? (
+        <div className="stack" role="tabpanel">
+          <Card title="Chart analysis and trade scenarios for the week" sub="Your principles and context. Carried forward from last week; edit as your approach evolves.">
+            <AutoText label="Principles & context" value={a.intro} onChange={(v) => update((d) => ({ ...d, analysis: { ...d.analysis, intro: v } }))} rows={5} />
+          </Card>
+          {a.pairs.map((p, i) => (
+            <Card key={p.pair} title={p.pair}>
+              <Shots title={`${p.pair} weekly chart`} section={p.weekly} weekId={draft.id} onChange={(s) => setPair(i, (x) => ({ ...x, weekly: s }))} />
+              <Shots title={`${p.pair} daily chart`} section={p.daily} weekId={draft.id} onChange={(s) => setPair(i, (x) => ({ ...x, daily: s }))} />
+              <h3 className="sub-h">4hr scenarios</h3>
+              {p.scenarios.length === 0 && <p className="muted">No scenarios yet. Add the buy and sell scenarios you will consider this week.</p>}
+              {p.scenarios.map((s, k) => (
+                <ScenarioCard key={s.id} s={s} weekId={draft.id}
+                  onChange={(next) => setPair(i, (x) => ({ ...x, scenarios: x.scenarios.map((y, j) => (j === k ? next : y)) }))}
+                  onRemove={() => setPair(i, (x) => ({ ...x, scenarios: x.scenarios.filter((_, j) => j !== k) }))} />
+              ))}
+              <div className="row">
+                {(['buy', 'sell'] as const).map((dir) => (
+                  <button key={dir} className="btn btn-sm" onClick={() => setPair(i, (x) => ({
+                    ...x, scenarios: [...x.scenarios, { id: crypto.randomUUID(), name: scenarioName(p.pair, dir, x.scenarios), direction: dir, text: '', images: [] }],
+                  }))}>
+                    <Plus className="icon" aria-hidden />{dir === 'buy' ? 'Buy' : 'Sell'} scenario
+                  </button>
+                ))}
+              </div>
+            </Card>
+          ))}
+          <Card title="Reflection">
+            <AutoText label="Reflection" value={a.reflection} onChange={(v) => update((d) => ({ ...d, analysis: { ...d.analysis, reflection: v } }))} rows={4} />
+          </Card>
+        </div>
+      ) : (
+        <div className="stack" role="tabpanel">
+          {r.pairs.map((p, i) => (
+            <Card key={p.pair} title={`${p.pair} 4hr chart review`} sub="Where valid pullbacks formed (or didn't) during the week, point by point.">
+              <Shots title={`${p.pair} 4hr review`} section={p.h4} weekId={draft.id}
+                onChange={(s) => update((d) => ({ ...d, review: { ...d.review, pairs: d.review.pairs.map((x, j) => (j === i ? { ...x, h4: s } : x)) } }))} />
+            </Card>
+          ))}
+          <Card title="Trades this week" sub="Every LIVE trade you opened this week. Link it to the scenario it came from and add pre-entry and post-trade screenshots.">
+            {r.trades.length === 0 && <p className="muted">No trades opened this week yet.</p>}
+            {groupByDay(r.trades, trades).map(([day, items]) => (
+              <section key={day} className="day">
+                <h3 className="sub-h">{day}</h3>
+                {items.map(({ review, trade, index }) => (
+                  <TradeReviewCard key={review.tradeId} trade={trade} review={review} scenarios={scenarios} weekId={draft.id}
+                    onChange={(next) => update((d) => ({ ...d, review: { ...d.review, trades: d.review.trades.map((x, j) => (j === index ? next : x)) } }))} />
+                ))}
+              </section>
+            ))}
+          </Card>
+          <Card title="Conclusion">
+            <AutoText label="Conclusion" value={r.conclusion} onChange={(v) => update((d) => ({ ...d, review: { ...d.review, conclusion: v } }))} rows={4} />
+          </Card>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function groupByDay(reviews: WeekDoc['review']['trades'], trades: Trade[]) {
+  const groups = new Map<string, { review: WeekDoc['review']['trades'][number]; trade?: Trade; index: number }[]>();
+  reviews.forEach((review, index) => {
+    const trade = trades.find((t) => t.id === review.tradeId);
+    const day = trade?.opened_at
+      ? new Date(trade.opened_at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+      : 'Trade no longer in the log';
+    groups.set(day, [...(groups.get(day) ?? []), { review, trade, index }]);
+  });
+  return [...groups];
+}
+
+function Card({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+  return (
+    <section className="card panel jcard">
+      <h2>{title}</h2>
+      {sub && <p className="muted">{sub}</p>}
+      <div className="jcard-b">{children}</div>
+    </section>
+  );
+}
+
+function AutoText({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
+  return (
+    <label className="field jtext">
+      <span className="sr">{label}</span>
+      <textarea rows={rows} value={value} placeholder="Write here…" onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+function ScenarioCard({ s, weekId, onChange, onRemove }: { s: Scenario; weekId: string; onChange: (s: Scenario) => void; onRemove: () => void }) {
+  const [arm, setArm] = useState(false);
+  return (
+    <div className={`scenario ${s.direction}`}>
+      <div className="scenario-h">
+        <span className={`badge ${s.direction === 'buy' ? 'ok' : 'bad'}`}>{s.direction === 'buy' ? <ArrowUpRight className="icon" aria-hidden /> : <ArrowDownRight className="icon" aria-hidden />}{s.direction}</span>
+        <input className="scenario-name" value={s.name} aria-label="Scenario name" onChange={(e) => onChange({ ...s, name: e.target.value })} />
+        <button className={`btn btn-sm ${arm ? 'btn-danger' : ''}`} onClick={() => (arm ? onRemove() : setArm(true))}>{arm ? 'Confirm remove' : 'Remove'}</button>
+      </div>
+      <Shots title="Chart &amp; notes" section={{ text: s.text, images: s.images }} weekId={weekId} onChange={(sec) => onChange({ ...s, text: sec.text, images: sec.images })} />
+    </div>
+  );
+}
+
+function TradeReviewCard({ trade, review, scenarios, weekId, onChange }: {
+  trade?: Trade; review: WeekDoc['review']['trades'][number]; scenarios: (Scenario & { pair: string })[]; weekId: string;
+  onChange: (r: WeekDoc['review']['trades'][number]) => void;
+}) {
+  const options = scenarios.filter((s) => !trade || s.pair === trade.pair);
+  return (
+    <div className="treview">
+      <div className="treview-h">
+        {trade ? (
+          <>
+            <strong className="pair">{trade.direction === 'long' ? <ArrowUpRight className="icon ok" aria-label="long" /> : <ArrowDownRight className="icon bad" aria-label="short" />}{trade.pair}</strong>
+            <span className="muted num">{trade.entry_price} → {trade.exit_price ?? 'open'}</span>
+            <span className={`num ${(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{trade.result_r == null ? trade.state.toLowerCase() : fmtR(trade.result_r)}</span>
+            {isViolation(trade) ? <span className="badge bad">Broke {trade.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}
+          </>
+        ) : <span className="muted">This trade was deleted from the log; your write-up is kept.</span>}
+        <label className="field scen-sel">
+          <span>Scenario</span>
+          <select value={review.scenarioId ?? ''} onChange={(e) => onChange({ ...review, scenarioId: e.target.value || null })}>
+            <option value="">Not from a planned scenario</option>
+            {options.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <Shots title="Pre-entry screenshot" section={{ text: '', images: review.preImages }} weekId={weekId} noText
+        onChange={(s) => onChange({ ...review, preImages: s.images })} />
+      <AutoText label="What happened" value={review.text} onChange={(v) => onChange({ ...review, text: v })} />
+      <Shots title="Post-trade screenshot" section={{ text: '', images: review.postImages }} weekId={weekId} noText
+        onChange={(s) => onChange({ ...review, postImages: s.images })} />
+    </div>
+  );
+}
+
+/** Text + screenshots. Paste (Ctrl+V) anywhere in the block, drop files, or pick them. */
+function Shots({ title, section, weekId, onChange, noText = false }: { title: string; section: Section; weekId: string; onChange: (s: Section) => void; noText?: boolean }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const latest = useRef(section);
+  latest.current = section;
+
+  const add = async (files: Blob[]) => {
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return;
+    setError('');
+    setBusy(true);
+    try {
+      const ids: string[] = [];
+      for (const f of imgs) ids.push(await addScreenshot(f, weekId));
+      onChange({ ...latest.current, images: [...latest.current.images, ...ids] });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onPaste = (e: ClipboardEvent) => {
+    const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+    if (files.length) { e.preventDefault(); void add(files); }
+  };
+  const onDrop = (e: DragEvent) => { e.preventDefault(); void add([...e.dataTransfer.files]); };
+
+  return (
+    <div className="shots" onPaste={onPaste} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <h3 className="shots-h">{title}</h3>
+      {section.images.length > 0 && (
+        <div className="thumbs">
+          {section.images.map((id) => (
+            <Thumb key={id} id={id} onOpen={() => setOpen(id)} onRemove={() => onChange({ ...latest.current, images: latest.current.images.filter((x) => x !== id) })} />
+          ))}
+        </div>
+      )}
+      <button className="drop" onClick={() => fileRef.current?.click()} disabled={busy}>
+        <ImagePlus className="icon" aria-hidden />
+        {busy ? 'Compressing…' : 'Paste a screenshot (Ctrl+V), drop it here, or click to choose'}
+      </button>
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      {error && <p className="form-msg bad" role="alert">{error}</p>}
+      {!noText && <AutoText label={`${title} notes`} value={section.text} onChange={(text) => onChange({ ...latest.current, text })} rows={4} />}
+      {open && <Lightbox id={open} title={title} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function Thumb({ id, onOpen, onRemove }: { id: string; onOpen: () => void; onRemove: () => void }) {
+  const url = useImageUrl(id);
+  return (
+    <figure className="thumb">
+      <button className="thumb-img" onClick={onOpen} aria-label="Open screenshot full size"><img src={url} alt="" loading="lazy" /></button>
+      <button className="thumb-x" onClick={onRemove} aria-label="Remove screenshot"><X className="icon" /></button>
+    </figure>
+  );
+}
+
+function Lightbox({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
+  const url = useImageUrl(id);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [onClose]);
+  return (
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <img src={url} alt={title} />
+      <button className="btn btn-icon lightbox-x" aria-label="Close" onClick={onClose}><X className="icon" /></button>
+    </div>
+  );
+}

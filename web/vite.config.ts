@@ -21,6 +21,12 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,woff2}'], // fonts too, so the offline app keeps its typography
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//], // API calls always hit the network (sync handles offline)
+        runtimeCaching: [{
+          // Journal screenshots never change (new picture = new id), so cache-first keeps them viewable offline.
+          urlPattern: ({ url }) => url.pathname.startsWith('/api/images/'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'screenshots', expiration: { maxEntries: 3000 }, cacheableResponse: { statuses: [200] } },
+        }],
       },
     }),
   ],

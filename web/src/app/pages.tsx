@@ -1,17 +1,9 @@
-import { BookOpenText, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { savePairs, usePairs } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
 import type { RuleSet } from '../shared/ruleset';
-import { Placeholder, Shell } from './Shell';
-
-export function JournalPage() {
-  return (
-    <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review">
-      <Placeholder icon={BookOpenText} title="Weekly journal arrives in Phase 6" text="Write your weekly analysis, 4hr scenarios and trade reviews with pasted screenshots, linked to the trades you took." />
-    </Shell>
-  );
-}
+import { Shell } from './Shell';
 
 export function SettingsPage() {
   const pairs = usePairs();

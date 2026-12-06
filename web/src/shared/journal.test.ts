@@ -1,0 +1,116 @@
+import { describe, expect, test } from 'vitest';
+import { newTrade, type Trade } from '../lib/trade';
+import {
+  defaultWeekStart, imageIdsOf, newWeek, parseWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, type Week,
+} from './journal';
+
+const ID = '7d2c4f0e-1b2a-4c3d-9e8f-0a1b2c3d4e5f';
+const IMG = '11111111-2222-4333-8444-555555555555';
+const NOW = '2026-11-22T18:00:00.000Z';
+
+const week = (over: Partial<Week> = {}): Week => ({ ...newWeek({ id: ID, weekStart: '2026-11-23', pairs: ['USDJPY', 'XAUUSD'], now: NOW }), ...over });
+
+describe('week dates', () => {
+  test('Sunday analysis belongs to the coming Monday’s week', () => {
+    expect(defaultWeekStart(new Date('2026-11-22T18:00:00Z'))).toBe('2026-11-23'); // Sunday → next Monday
+  });
+  test('Mon–Sat → that week’s Monday', () => {
+    expect(defaultWeekStart(new Date('2026-11-23T08:00:00Z'))).toBe('2026-11-23');
+    expect(defaultWeekStart(new Date('2026-11-28T08:00:00Z'))).toBe('2026-11-23'); // Saturday review
+  });
+  test('label uses the user’s own week number and the Mon–Sun range', () => {
+    expect(weekLabel(week({ number: 26 }))).toBe('Week 26 · 23–29 Nov 2026');
+    expect(weekLabel(week({ number: 27, week_start: '2026-11-30' }))).toBe('Week 27 · 30 Nov – 6 Dec 2026');
+  });
+});
+
+describe('newWeek', () => {
+  test('sections for every pair, empty scenarios and reviews', () => {
+    const w = week();
+    expect(w.doc.analysis.pairs.map((p) => p.pair)).toEqual(['USDJPY', 'XAUUSD']);
+    expect(w.doc.review.pairs.map((p) => p.pair)).toEqual(['USDJPY', 'XAUUSD']);
+    expect(w.doc.analysis.pairs[0].scenarios).toEqual([]);
+    expect(w.doc.review.trades).toEqual([]);
+    expect(w.number).toBe(1);
+  });
+  test('continues the number and carries the principles forward from the previous week', () => {
+    const prev = week({ number: 26 });
+    prev.doc.analysis.intro = 'I trade only two pairs, USDJPY and XAUUSD…';
+    const next = newWeek({ id: IMG, weekStart: '2026-11-30', pairs: ['USDJPY'], now: NOW, prev });
+    expect(next.number).toBe(27);
+    expect(next.doc.analysis.intro).toBe('I trade only two pairs, USDJPY and XAUUSD…');
+    expect(next.doc.analysis.reflection).toBe('');
+  });
+});
+
+describe('scenario names', () => {
+  test('numbers per pair and direction, like the Word journal', () => {
+    const w = week();
+    expect(scenarioName('USDJPY', 'buy', w.doc.analysis.pairs[0].scenarios)).toBe('USDJPY 4hr buy scenario 1');
+    w.doc.analysis.pairs[0].scenarios.push({ id: 's1', name: 'USDJPY 4hr buy scenario 1', direction: 'buy', text: '', images: [] });
+    expect(scenarioName('USDJPY', 'buy', w.doc.analysis.pairs[0].scenarios)).toBe('USDJPY 4hr buy scenario 2');
+    expect(scenarioName('USDJPY', 'sell', w.doc.analysis.pairs[0].scenarios)).toBe('USDJPY 4hr sell scenario 1');
+  });
+});
+
+describe('trades of the week → review entries', () => {
+  const t = (id: string, opened: string, over: Partial<Trade> = {}): Trade => ({
+    ...newTrade({ id, mode: 'LIVE', pair: 'USDJPY', direction: 'long', now: opened }, { version: 1, rules: [] }),
+    state: 'LOGGED', opened_at: opened, logged_at: opened, ...over,
+  });
+  const list = [
+    t('a', '2026-11-24T09:00:00.000Z'),
+    t('b', '2026-11-22T23:00:00.000Z'), // Sunday before: not this week
+    t('c', '2026-11-26T08:00:00.000Z'),
+    t('d', '2026-11-25T08:00:00.000Z', { mode: 'BACKTEST' }),
+    t('e', '2026-11-27T08:00:00.000Z', { deleted_at: '2026-11-28T00:00:00.000Z' }),
+    t('f', '2026-11-30T00:00:00.000Z'), // next Monday
+    t('g', '2026-11-25T10:00:00.000Z', { state: 'OPEN', logged_at: null }), // open trades are reviewed too
+  ];
+  test('LIVE, not deleted, opened Mon 00:00 → next Mon 00:00, in time order', () => {
+    expect(tradesInWeek(list, '2026-11-23').map((x) => x.id)).toEqual(['a', 'g', 'c']);
+  });
+  test('adds missing review entries, keeps existing text, never deletes', () => {
+    const w = week();
+    w.doc.review.trades = [{ tradeId: 'c', scenarioId: 's1', text: 'normal trade', preImages: [], postImages: [] },
+      { tradeId: 'zzz', scenarioId: null, text: 'trade later deleted', preImages: [], postImages: [] }];
+    const next = syncReviews(w.doc, ['a', 'g', 'c']);
+    expect(next.review.trades.map((r) => r.tradeId)).toEqual(['a', 'g', 'c', 'zzz']);
+    expect(next.review.trades.find((r) => r.tradeId === 'c')!.text).toBe('normal trade');
+  });
+});
+
+describe('parseWeek (untrusted PUT body)', () => {
+  test('accepts a valid week and returns a clean copy', () => {
+    const w = week({ number: 26 });
+    w.doc.analysis.pairs[0].weekly = { text: 'Uptrend', images: [IMG] };
+    expect(parseWeek(JSON.parse(JSON.stringify(w)), ID)).toEqual(w);
+  });
+  test.each([
+    ['id mismatch', (w: Week) => ({ ...w, id: IMG }), /id/],
+    ['not a Monday', (w: Week) => ({ ...w, week_start: '2026-11-24' }), /Monday/],
+    ['bad number', (w: Week) => ({ ...w, number: -1 }), /number/],
+    ['huge text', (w: Week) => { w.doc.analysis.intro = 'x'.repeat(50_001); return w; }, /intro/],
+    ['bad image id', (w: Week) => { w.doc.analysis.pairs[0].daily.images = ['../etc/passwd']; return w; }, /image/],
+    ['bad scenario direction', (w: Week) => { w.doc.analysis.pairs[0].scenarios = [{ id: 's', name: 'n', direction: 'up' as 'buy', text: '', images: [] }]; return w; }, /direction/],
+    ['missing doc', (w: Week) => ({ ...w, doc: undefined as unknown as Week['doc'] }), /doc/],
+  ])('rejects %s', (_, mutate, err) => {
+    expect(() => parseWeek(mutate(structuredClone(week())), ID)).toThrow(err);
+  });
+  test('drops unknown fields', () => {
+    const w = { ...week(), evil: 1, doc: { ...week().doc, hack: true } };
+    const out = parseWeek(w, ID) as unknown as Record<string, unknown>;
+    expect(out.evil).toBeUndefined();
+    expect((out.doc as Record<string, unknown>).hack).toBeUndefined();
+  });
+});
+
+describe('imageIdsOf', () => {
+  test('collects every referenced screenshot once', () => {
+    const w = week();
+    w.doc.analysis.pairs[0].weekly.images = [IMG];
+    w.doc.analysis.pairs[1].scenarios = [{ id: 's', name: 'n', direction: 'sell', text: '', images: [IMG, 'a2'] }];
+    w.doc.review.trades = [{ tradeId: 't', scenarioId: null, text: '', preImages: ['a3'], postImages: ['a4'] }];
+    expect(imageIdsOf(w.doc).sort()).toEqual([IMG, 'a2', 'a3', 'a4'].sort());
+  });
+});

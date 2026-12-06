@@ -1,9 +1,10 @@
 import { db } from './db';
+import type { Week } from '../shared/journal';
 import type { Trade } from './trade';
 
-export type PushResult =
+export type PushResult<T = Trade> =
   | { kind: 'ok' }
-  | { kind: 'conflict'; server: Trade }
+  | { kind: 'conflict'; server: T }
   | { kind: 'offline' }
   | { kind: 'auth' } // Access session expired: needs re-login; queue is kept
   | { kind: 'error'; message: string };
@@ -11,22 +12,25 @@ export type PushResult =
 const isJson = (r: Response) => (r.headers.get('content-type') ?? '').includes('application/json');
 const authLost = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400) || r.status === 401 || r.status === 403 || (r.ok && !isJson(r));
 
-export async function pushOne(t: Trade, f: typeof fetch = fetch): Promise<PushResult> {
+/** PUT one record; classifies the outcome so the queue knows whether to keep, drop or reconcile it. */
+export async function push<T>(url: string, body: BodyInit, contentType: string, f: typeof fetch = fetch): Promise<PushResult<T>> {
   let res: Response;
   try {
-    res = await f(`/api/trades/${t.id}`, { method: 'PUT', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify(t) });
+    res = await f(url, { method: 'PUT', redirect: 'manual', headers: { 'content-type': contentType }, body });
   } catch {
     return { kind: 'offline' };
   }
   if (authLost(res)) return { kind: 'auth' };
   if (res.ok) return { kind: 'ok' };
-  const body = isJson(res) ? await res.json().catch(() => ({})) : {};
-  if (res.status === 409 && body.server) return { kind: 'conflict', server: body.server };
-  return { kind: 'error', message: `HTTP ${res.status}${body.error ? `: ${body.error}` : ''}` };
+  const json = isJson(res) ? await res.json().catch(() => ({})) : {};
+  if (res.status === 409 && json.server) return { kind: 'conflict', server: json.server };
+  return { kind: 'error', message: `HTTP ${res.status}${json.error ? `: ${json.error}` : ''}` };
 }
 
+export const pushOne = (t: Trade, f: typeof fetch = fetch) => push<Trade>(`/api/trades/${t.id}`, JSON.stringify(t), 'application/json', f);
+
 /** Pull merge: take the server copy unless a local edit is still queued or local is newer. */
-export const acceptServer = (local: Trade | undefined, server: Trade, pending: boolean) =>
+export const acceptServer = <T extends { updated_at: string }>(local: T | undefined, server: T, pending: boolean) =>
   !pending && (!local || server.updated_at >= local.updated_at);
 
 // ---- status (read by the UI via useSyncExternalStore) ----
@@ -36,6 +40,35 @@ const listeners = new Set<() => void>();
 const setStatus = (s: Partial<SyncStatus>) => { status = { ...status, ...s }; listeners.forEach((l) => l()); };
 export const syncStatus = { get: () => status, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) };
 export const clearConflict = () => setStatus({ conflict: undefined });
+const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count());
+
+const bump = (prev: string | undefined) => {
+  const now = new Date().toISOString();
+  return prev && now <= prev ? new Date(Date.parse(prev) + 1).toISOString() : now; // keep LWW strictly increasing
+};
+
+/** Local-first journal save: Dexie + outbox in one transaction, then a best-effort push. */
+export async function saveWeek(w: Week): Promise<Week> {
+  const saved = await db.transaction('rw', db.weeks, db.weekOutbox, async () => {
+    const next = { ...w, updated_at: bump((await db.weeks.get(w.id))?.updated_at) };
+    await db.weeks.put(next);
+    await db.weekOutbox.put({ id: w.id });
+    return next;
+  });
+  setStatus({ pending: await pendingCount() });
+  void sync();
+  return saved;
+}
+
+/** Stores a (compressed) screenshot locally and queues its upload. */
+export async function queueImage(id: string, blob: Blob, weekId: string) {
+  await db.transaction('rw', db.images, db.imageOutbox, async () => {
+    await db.images.put({ id, blob, week_id: weekId });
+    await db.imageOutbox.put({ id });
+  });
+  setStatus({ pending: await pendingCount() });
+  void sync();
+}
 
 /** Local-first save: Dexie + outbox in one transaction, then a best-effort push. */
 export async function saveTrade(t: Trade): Promise<Trade> {
@@ -48,7 +81,7 @@ export async function saveTrade(t: Trade): Promise<Trade> {
     await db.outbox.put({ id: t.id });
     return next;
   });
-  setStatus({ pending: await db.outbox.count() });
+  setStatus({ pending: await pendingCount() });
   void sync();
   return saved;
 }
@@ -71,7 +104,7 @@ async function runOnce() {
     if (!t) { await db.outbox.delete(id); continue; }
     const r = await pushOne(t);
     if (r.kind === 'offline' || r.kind === 'auth') {
-      setStatus({ state: r.kind, pending: await db.outbox.count() });
+      setStatus({ state: r.kind, pending: await pendingCount() });
       return;
     }
     if (r.kind === 'error') { lastError = r.message; continue; }
@@ -85,8 +118,33 @@ async function runOnce() {
     });
     if (r.kind === 'conflict') setStatus({ conflict: `${t.pair} was changed on another device; that newer version was kept (your copy is saved in conflicts).` });
   }
-  const pulled = await pull().catch(() => false);
-  setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await db.outbox.count() });
+  // Screenshots first (a synced week must never point at a missing picture on another device).
+  for (const { id } of await db.imageOutbox.toArray()) {
+    const img = await db.images.get(id);
+    if (!img) { await db.imageOutbox.delete(id); continue; }
+    const r = await push(`/api/images/${id}?week=${img.week_id}`, img.blob, img.blob.type || 'application/octet-stream');
+    if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return; }
+    if (r.kind === 'error') { lastError = `Screenshot upload failed (${r.message})`; continue; } // kept locally, retried next time
+    await db.imageOutbox.delete(id);
+  }
+  for (const { id } of await db.weekOutbox.toArray()) {
+    const w = await db.weeks.get(id);
+    if (!w) { await db.weekOutbox.delete(id); continue; }
+    const r = await push<Week>(`/api/journal/${id}`, JSON.stringify(w), 'application/json');
+    if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return; }
+    if (r.kind === 'error') { lastError = `Journal save failed (${r.message})`; continue; }
+    await db.transaction('rw', db.weeks, db.weekOutbox, db.conflicts, async () => {
+      const cur = await db.weeks.get(id);
+      if (r.kind === 'conflict') {
+        await db.conflicts.add({ at: new Date().toISOString(), kind: 'week', local: cur ?? w, server: r.server });
+        await db.weeks.put(r.server);
+        await db.weekOutbox.delete(id);
+      } else if (cur?.updated_at === w.updated_at) await db.weekOutbox.delete(id);
+    });
+    if (r.kind === 'conflict') setStatus({ conflict: `Week ${w.number} was changed on another device; that newer version was kept (your copy is saved in conflicts).` });
+  }
+  const pulled = (await pull().catch(() => false)) && (await pullWeeks().catch(() => false));
+  setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await pendingCount() });
 }
 
 /** Fetch trades other clients changed since our cursor (server receive time). Returns false if unreachable. */
@@ -104,6 +162,21 @@ async function pull(): Promise<boolean> {
     });
     if (trades.length < 500) return true;
   }
+}
+
+/** Pull journal weeks changed on other devices (same cursor scheme as trades). */
+async function pullWeeks(): Promise<boolean> {
+  const since = (await db.meta.get('cursor:weeks'))?.value ?? '';
+  const res = await fetch(`/api/journal?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
+  if (authLost(res) || !res.ok) return false;
+  const { weeks, cursor } = (await res.json()) as { weeks: Week[]; cursor: string };
+  await db.transaction('rw', db.weeks, db.weekOutbox, db.meta, async () => {
+    for (const w of weeks) {
+      if (acceptServer(await db.weeks.get(w.id), w, !!(await db.weekOutbox.get(w.id)))) await db.weeks.put(w);
+    }
+    await db.meta.put({ key: 'cursor:weeks', value: cursor });
+  });
+  return true;
 }
 
 /** Start background sync: now, on reconnect, on focus, and every 15 s. */
