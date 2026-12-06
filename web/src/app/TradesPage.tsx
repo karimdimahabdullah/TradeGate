@@ -7,6 +7,7 @@ import { blocks, loggedInOrder, type Summary } from '../lib/metrics';
 import { saveTrade } from '../lib/sync';
 import { EXIT_REASONS, editTrade, enabledRules, isViolation, type ExitMark, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
+import { BacktestActions } from './BacktestTools';
 import { Field, SampleBoxes, Seg } from './controls';
 import { Placeholder, Shell } from './Shell';
 import './trades.css';
@@ -30,10 +31,10 @@ export function TradesPage() {
     <Shell
       title="Trades"
       subtitle={`${mode === 'LIVE' ? 'Live' : 'Backtest'} trades · 20-trade samples`}
-      actions={<Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={setMode} />}
+      actions={<>{mode === 'BACKTEST' && rs && <BacktestActions rs={rs} />}<Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={setMode} /></>}
     >
       {logged.length === 0 ? (
-        <Placeholder icon={Table2} title={`No ${mode.toLowerCase()} trades logged yet`} text="Trades you log in the checklist overlay appear here, grouped into 20-trade samples." />
+        <Placeholder icon={Table2} title={`No ${mode.toLowerCase()} trades logged yet`} text={mode === 'BACKTEST' ? 'Add backtest trades one by one or import a CSV file with the buttons above.' : 'Trades you log in the checklist overlay appear here, grouped into 20-trade samples.'} />
       ) : (
         <div className="stack">
           <section className="card panel" aria-labelledby="grid-h">

@@ -7,12 +7,14 @@ import { DashboardPage } from './app/dashboard/Dashboard';
 import { JournalPage } from './app/journal/JournalPage';
 import { SettingsPage } from './app/pages';
 import { TradesPage } from './app/TradesPage';
+import { purgeLocal } from './lib/backup';
 import { startSync } from './lib/sync';
 import { Overlay } from './overlay/Overlay';
 
 // Service worker: app shell works offline; new deploys activate on next load (desktop shell included).
 registerSW({ immediate: true });
 startSync();
+void purgeLocal(); // drop soft-deleted records older than 30 days from this device
 
 const routes: Record<string, () => React.JSX.Element> = {
   '/': DashboardPage,

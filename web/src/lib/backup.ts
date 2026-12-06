@@ -1,0 +1,173 @@
+// Export (CSV/JSON), full backup (trades + journal + screenshots) and safe restore.
+// Restore merges: a record is applied only if it is newer than the copy already here, so an old backup
+// can never overwrite recent work; the server's last-write-wins then reconciles across devices.
+import { parseTrade } from '../../functions/lib/trade-row';
+import { sniffImage } from '../../functions/lib/image';
+import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
+import { parsePairs } from '../shared/settings';
+import { db } from './db';
+import { loggedInOrder } from './metrics';
+import { sync } from './sync';
+import type { Trade } from './trade';
+
+export const BACKUP_FORMAT = 'tradegate-backup';
+
+export interface Backup {
+  format: typeof BACKUP_FORMAT;
+  version: 1;
+  created_at: string;
+  pairs: string[];
+  trades: Trade[];
+  weeks: Week[];
+  images: { id: string; data: string }[]; // base64 bytes
+}
+
+export const isNewer = (local: { updated_at: string } | undefined, incoming: { updated_at: string }) =>
+  !local || incoming.updated_at > local.updated_at;
+
+// ───────────── CSV export ─────────────
+const COLS = ['id', 'mode', 'block', 'pair', 'direction', 'opened_at', 'closed_at', 'entry_price', 'sl', 'tp', 'exit_price', 'risk_pct', 'result_r',
+  'pnl', 'exit_reason', 'rules_followed', 'broken_rules', 'rules_version', 'notes', 'screenshot_url', 'logged_at'] as const;
+
+function cell(v: unknown, text: boolean): string {
+  if (v == null) return '';
+  let s = String(v);
+  if (text && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // spreadsheet formula injection guard (text columns only)
+  return /[",\r\n']/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Logged, non-deleted trades (both modes, labelled) with their 20-trade block number. */
+export function tradesToCsv(trades: Trade[]): string {
+  const block = new Map<string, number>();
+  for (const mode of ['LIVE', 'BACKTEST']) {
+    loggedInOrder(trades.filter((t) => t.mode === mode)).forEach((t, i) => block.set(t.id, Math.floor(i / 20) + 1));
+  }
+  const rows = loggedInOrder(trades).map((t) => [
+    t.id, t.mode, block.get(t.id), cell(t.pair, true), t.direction, t.opened_at, t.closed_at, t.entry_price, t.sl, t.tp, t.exit_price, t.risk_pct,
+    t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', t.broken_rules.join(';'), t.rules_version,
+    cell(t.notes, true), cell(t.screenshot_url, true), t.logged_at,
+  ].map((v, i) => (typeof v === 'string' && [3, 14, 18, 19].includes(i) ? v : cell(v, false))).join(','));
+  return [COLS.join(','), ...rows].join('\r\n') + '\r\n';
+}
+
+// ───────────── backup file validation ─────────────
+function b64ToBytes(s: string): Uint8Array {
+  const bin = atob(s);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+export function parseBackup(text: string) {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error('This file is not a TradeGate backup (not valid JSON).');
+  }
+  if (!raw || raw.format !== BACKUP_FORMAT || raw.version !== 1) throw new Error('This file is not a TradeGate backup.');
+  const list = (k: string) => (Array.isArray(raw[k]) ? (raw[k] as unknown[]) : []);
+  const trades = list('trades').map((x, i) => {
+    try { return parseTrade(x, String((x as Trade)?.id)); } catch (e) { throw new Error(`trade ${i + 1}: ${(e as Error).message}`); }
+  });
+  const weeks = list('weeks').map((x, i) => {
+    try { return parseWeek(x, String((x as Week)?.id)); } catch (e) { throw new Error(`journal week ${i + 1}: ${(e as Error).message}`); }
+  });
+  const images = list('images').map((x, i) => {
+    const o = x as { id?: unknown; data?: unknown };
+    try {
+      if (typeof o.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(o.id) || typeof o.data !== 'string') throw new Error('id and data required');
+      const bytes = b64ToBytes(o.data);
+      return { id: o.id, bytes, mime: sniffImage(bytes) };
+    } catch (e) {
+      throw new Error(`screenshot ${i + 1}: ${(e as Error).message}`);
+    }
+  });
+  const pairs = Array.isArray(raw.pairs) ? parsePairs(raw.pairs) : null;
+  return { trades, weeks, images, pairs, created_at: String(raw.created_at ?? '') };
+}
+
+// ───────────── browser I/O ─────────────
+export function download(name: string, blob: Blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+async function toB64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export async function exportCsv() {
+  download(`tradegate-trades-${stamp()}.csv`, new Blob([tradesToCsv(await db.trades.toArray())], { type: 'text/csv' }));
+}
+
+export async function exportJson() {
+  download(`tradegate-trades-${stamp()}.json`, new Blob([JSON.stringify(loggedInOrder(await db.trades.toArray()), null, 2)], { type: 'application/json' }));
+}
+
+/** Full backup file. Screenshots not on this device are fetched from the server; returns how many could not be included. */
+export async function downloadBackup(): Promise<{ trades: number; weeks: number; images: number; missing: number }> {
+  const [trades, weeks, pairsRow] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.meta.get('settings:pairs')]);
+  const ids = [...new Set(weeks.flatMap((w) => imageIdsOf(w.doc)))];
+  const images: Backup['images'] = [];
+  let missing = 0;
+  for (const id of ids) {
+    const local = await db.images.get(id);
+    const blob = local?.blob ?? (await fetch(`/api/images/${id}`).then((r) => (r.ok ? r.blob() : null)).catch(() => null));
+    if (blob) images.push({ id, data: await toB64(blob) }); else missing++;
+  }
+  const backup: Backup = {
+    format: BACKUP_FORMAT, version: 1, created_at: new Date().toISOString(),
+    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], trades, weeks, images,
+  };
+  download(`tradegate-backup-${stamp()}.json`, new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+  await db.meta.put({ key: 'lastBackupAt', value: backup.created_at });
+  return { trades: trades.length, weeks: weeks.length, images: images.length, missing };
+}
+
+/** Merges a backup into this device (newer-only) and queues it for the server. */
+export async function restoreBackup(file: File) {
+  const b = parseBackup(await file.text());
+  const count = { trades: 0, weeks: 0, images: 0, skipped: 0 };
+  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.images, db.imageOutbox], async () => {
+    for (const t of b.trades) {
+      if (!isNewer(await db.trades.get(t.id), t)) { count.skipped++; continue; }
+      await db.trades.put(t);
+      await db.outbox.put({ id: t.id });
+      count.trades++;
+    }
+    for (const w of b.weeks) {
+      if (!isNewer(await db.weeks.get(w.id), w)) { count.skipped++; continue; }
+      await db.weeks.put(w);
+      await db.weekOutbox.put({ id: w.id });
+      count.weeks++;
+    }
+    for (const img of b.images) {
+      if (await db.images.get(img.id)) continue;
+      await db.images.put({ id: img.id, blob: new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: img.mime }), week_id: '' });
+      await db.imageOutbox.put({ id: img.id }); // server ignores ids it already has
+      count.images++;
+    }
+  });
+  void sync();
+  return count;
+}
+
+const PURGE_AFTER = 30 * 86_400_000;
+/** Soft-deleted trades/weeks older than 30 days are removed from this device (the server purges its copy too). */
+export async function purgeLocal(now = Date.now()) {
+  const cutoff = new Date(now - PURGE_AFTER).toISOString();
+  await db.transaction('rw', db.trades, db.outbox, db.weeks, db.weekOutbox, async () => {
+    for (const t of await db.trades.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
+      if (!(await db.outbox.get(t.id))) await db.trades.delete(t.id);
+    }
+    for (const w of await db.weeks.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
+      if (!(await db.weekOutbox.get(w.id))) await db.weeks.delete(w.id);
+    }
+  });
+}

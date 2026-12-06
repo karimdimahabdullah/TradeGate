@@ -1,5 +1,8 @@
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { downloadBackup, exportCsv, exportJson, restoreBackup } from '../lib/backup';
+import { db } from '../lib/db';
+import { useLive } from '../lib/live';
 import { savePairs, usePairs } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
 import type { RuleSet } from '../shared/ruleset';
@@ -62,6 +65,8 @@ export function SettingsPage() {
           {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
         </section>
 
+        <DataPanel />
+
         <section className="card panel">
           <h2>Appearance</h2>
           <p className="muted">Saved on this device. The overlay and the pop-out follow it.</p>
@@ -95,5 +100,46 @@ export function SettingsPage() {
         </section>
       </div>
     </Shell>
+  );
+}
+
+function DataPanel() {
+  const last = useLive(() => db.meta.get('lastBackupAt'), []);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true);
+    setMsg(null);
+    try { setMsg({ ok: true, text: await fn() }); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
+  };
+  return (
+    <section className="card panel" aria-labelledby="data-h">
+      <h2 id="data-h">Data, export and backup</h2>
+      <p className="muted">
+        A full backup is one file with every trade, journal week and screenshot. Restoring only adds or updates records that are newer than
+        what you have, so an old backup never overwrites recent work. Last backup: <strong>{last ? new Date(last.value).toLocaleString() : 'never'}</strong>.
+      </p>
+      <div className="row">
+        <button className="btn btn-primary" disabled={busy} onClick={() => void run(async () => {
+          const r = await downloadBackup();
+          return `Backup downloaded: ${r.trades} trades, ${r.weeks} journal weeks, ${r.images} screenshots${r.missing ? ` (${r.missing} screenshots could not be fetched — connect and try again)` : ''}.`;
+        })}>Download full backup</button>
+        <label className="btn">
+          Restore from backup…
+          <input type="file" accept=".json,application/json" hidden onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void run(async () => {
+              const c = await restoreBackup(f);
+              return `Restored ${c.trades} trades, ${c.weeks} journal weeks and ${c.images} screenshots; ${c.skipped} records were already up to date.`;
+            });
+          }} />
+        </label>
+        <button className="btn" disabled={busy} onClick={() => void run(async () => { await exportCsv(); return 'Trades exported as CSV.'; })}>Export trades (CSV)</button>
+        <button className="btn" disabled={busy} onClick={() => void run(async () => { await exportJson(); return 'Trades exported as JSON.'; })}>Export trades (JSON)</button>
+      </div>
+      {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
+      <p className="muted small">Deleted trades and journal weeks can be restored for 30 days, then they are removed for good.</p>
+    </section>
   );
 }
