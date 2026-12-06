@@ -81,6 +81,9 @@ async function call(env: Env, method: string, path: string, body?: unknown) {
   return json;
 }
 
+/** Notion refuses edits to archived (trashed) pages with a 400 that says so. */
+export const isArchivedError = (e: unknown) => /^Notion 400: .*archived/i.test(String((e as Error)?.message ?? e));
+
 export async function getConfig(env: Env): Promise<{ database_id: string; page_id: string } | null> {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'notion'").first<{ value: string }>();
   return row ? JSON.parse(row.value) : null;
@@ -140,14 +143,23 @@ export async function drain(env: Env, max = 20): Promise<void> {
         await sleep(SPACING_MS);
       }
       if (t.deleted_at || t.state !== 'LOGGED') {
-        if (pageId) await call(env, 'PATCH', `/pages/${pageId}`, { archived: true }); // deleted (or reopened) → archived in Notion
+        // Deleted (or reopened) → archived in Notion. Already archived (e.g. deleted by hand in Notion) is the goal, not a failure.
+        if (pageId) await call(env, 'PATCH', `/pages/${pageId}`, { archived: true }).catch((e) => { if (!isArchivedError(e)) throw e; });
       } else {
         const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM trades WHERE mode = ? AND state = 'LOGGED' AND deleted_at IS NULL AND logged_at <= ?")
           .bind(t.mode, t.logged_at).first<{ n: number }>();
         const properties = toNotionProperties(t, Math.floor(((n?.n ?? 1) - 1) / 20) + 1);
-        pageId = pageId
-          ? (await call(env, 'PATCH', `/pages/${pageId}`, { properties, archived: false }), pageId)
-          : (await call(env, 'POST', '/pages', { parent: { database_id: cfg.database_id }, properties })).id!;
+        if (pageId) {
+          const update = () => call(env, 'PATCH', `/pages/${pageId}`, { properties });
+          // TradeGate is the source of truth: a row deleted by hand in Notion is restored, then updated.
+          await update().catch(async (e) => {
+            if (!isArchivedError(e)) throw e;
+            await call(env, 'PATCH', `/pages/${pageId}`, { archived: false });
+            await update();
+          });
+        } else {
+          pageId = (await call(env, 'POST', '/pages', { parent: { database_id: cfg.database_id }, properties })).id!;
+        }
       }
       await env.DB.prepare("UPDATE notion_sync SET status = 'synced', page_id = ?, last_error = NULL, updated_at = ? WHERE trade_id = ?")
         .bind(pageId, new Date().toISOString(), t.id).run();

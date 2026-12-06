@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from '../../src/lib/trade';
-import { DATABASE_PROPERTIES, pageIdFromUrl, toNotionProperties } from './notion';
+import { DATABASE_PROPERTIES, isArchivedError, pageIdFromUrl, toNotionProperties } from './notion';
+
+describe('isArchivedError', () => {
+  test('matches Notion\'s archived-page refusal (seen live)', () => {
+    expect(isArchivedError(new Error("Notion 400: Can't edit block that is archived. You must unarchive the block before editing."))).toBe(true);
+  });
+  test('ignores other failures', () => {
+    expect(isArchivedError(new Error('Notion 400: body failed validation'))).toBe(false);
+    expect(isArchivedError(new Error('Notion 429: rate limited'))).toBe(false);
+    expect(isArchivedError(new Error('Notion 404: archived page not shared'))).toBe(false);
+  });
+});
 
 const t: Trade = {
   ...newTrade({ id: '7d2c4f0e-1b2a-4c3d-9e8f-0a1b2c3d4e5f', mode: 'LIVE', pair: 'XAUUSD', direction: 'long', now: '2026-12-08T09:00:00.000Z' }, { version: 1, rules: [] }),
