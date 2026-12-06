@@ -10,7 +10,27 @@ desktop/   Tauri v2 shell: always-on-top window loading the hosted /overlay
 .github/   desktop-installer workflow (builds the Windows installer)
 ```
 
-Live app: https://tradegate-7bv.pages.dev (login: email one-time PIN, owner email only).
+Live app: **https://tradegate.cc.cd** (login: email one-time PIN, owner email only).
+`https://tradegate-7bv.pages.dev` is the same app and keeps working as a fallback.
+
+## What's in it
+
+| Page | What it does |
+|---|---|
+| Checklist overlay (`/overlay`) | Pair/mode → entry rules E1–E9 → trade details → exit rules (Followed / Broken / N/A) → log. Never blocks logging; violations are recorded. Works offline. **← App** returns to the main app. |
+| Dashboard | Net R, win rate, avg win/loss, profit factor, expectancy (95% CI), SQN, equity curve, rolling 20-trade charts, profit calendar (**Today** jumps to this month), rule adherence, breakdowns by pair/direction/session/weekday, LIVE vs BACKTEST side by side (never added together). |
+| Trades | 20-trade sample grid (Mark Douglas blocks) and the trade log (50 at a time, **Show more / Show all**). Click a trade to edit or delete; deleted trades can be restored for 30 days. |
+| Weekly journal | One page per week with bold/italic/lists (Ctrl+B / Ctrl+I) and screenshots (compressed in the browser, stored in D1). |
+| Settings | Pairs, theme, rules list, Notion mirror, data export / backup / restore. |
+
+**Backtest trades:** Trades → **BACKTEST** → **Add backtest trade** (quick form) or **Import CSV** (preview before
+saving). CSV header row: `pair, direction, opened_at, entry, sl, tp, risk_pct, closed_at, exit_price, exit_reason,
+broken_rules, notes`. Times without a zone are read as Accra time (UTC); `broken_rules` is a list like `E7;X5`.
+
+**Backup:** Settings → **Data, export and backup** → **Download full backup** (one file with every trade, journal
+week and screenshot). **Restore from backup** only adds or updates records newer than what you have, so an old
+backup never overwrites recent work. A banner reminds you after 7 days without a backup. CSV and JSON trade exports
+are there too.
 
 ## Install the desktop app
 
@@ -41,7 +61,7 @@ appears; "Open saved copy" works offline once the app has been opened online bef
 
 ## Use it in the browser (Chrome / Edge / Brave)
 
-Open `https://tradegate-7bv.pages.dev/overlay` and click **Pop out**: the overlay moves into a small
+Open `https://tradegate.cc.cd/overlay` and click **Pop out**: the overlay moves into a small
 Picture-in-Picture window that Windows keeps above MT5. **Back** (or closing it) returns it to the tab.
 Keep the tab open; closing the tab closes the pop-out.
 
@@ -78,8 +98,8 @@ Needs Node.js and a Cloudflare account. Use PowerShell for `npm`/`wrangler` on W
 2. Database: `npx wrangler d1 create tradegate`, put the `database_id` into `web/wrangler.toml`,
    then `npm run db:migrate:remote`.
 3. Pages project: `npx wrangler pages project create tradegate --production-branch main`,
-   then `npm run deploy`. Note the `*.pages.dev` URL. It must match `url` in
-   `desktop/src-tauri/tauri.conf.json`.
+   then `npm run deploy`. Note the `*.pages.dev` URL. The desktop start page opens the address in
+   `ORIGIN` in `desktop/static/index.html` (currently `https://tradegate.cc.cd`).
 4. **Cloudflare Access** (Zero Trust dashboard → Access controls → Applications → Add → Self-hosted):
    - Public hostnames (use "Switch to custom input"): `<project>.pages.dev` and `*.<project>.pages.dev`
    - Policy "Only me": Action Allow, Include → Emails → your email
@@ -94,6 +114,20 @@ Needs Node.js and a Cloudflare account. Use PowerShell for `npm`/`wrangler` on W
    Then redeploy (`npm run deploy`). To find the team domain and AUD tag, open the site in a private
    window. The login page URL is `https://<team>.cloudflareaccess.com/...?kid=<AUD tag>`.
 
+6. **Custom domain** (`tradegate.cc.cd`, free from dnshe.com):
+   - Cloudflare → **Add a domain** → `tradegate.cc.cd` → Free plan → copy the two nameservers
+     (`harvey.ns.cloudflare.com`, `karina.ns.cloudflare.com`) into dnshe → domain → **Name servers**. Wait for "Active".
+   - Pages → tradegate → **Custom domains** → add `tradegate.cc.cd`.
+   - Access → the **same** TradeGate application → add public hostname `tradegate.cc.cd` (same app = same AUD,
+     so `ACCESS_AUD` stays valid).
+   - A free domain only works behind Access if Cloudflare's free plan accepts it as a zone, i.e. its suffix is on the
+     Public Suffix List (`.cc.cd`, `.us.ci`, `.pp.ua`, `.dpdns.org` are; `isroot.in` is not). It lasts 1 year: renew it
+     in the dnshe dashboard (free) before it expires (2027-12-06).
+7. **Sign-in page branding** (optional): Zero Trust → Settings → Custom Pages → Access login page → organization
+   name `TradeGate`, logo URL
+   `https://raw.githubusercontent.com/karimdimahabdullah/TradeGate/main/web/public/icon.png` (must be public; the
+   app itself is behind the login), background `#F8FAFC`, accent `#2563EB`.
+
 Every `/api/*` request re-verifies the Access JWT (signature, audience, issuer, expiry, email).
 Without valid secrets the API returns 401: it fails closed.
 
@@ -106,6 +140,23 @@ npm run build
 npx wrangler pages dev dist --binding DEV_NO_AUTH=1   # auth bypass works on localhost only
 ```
 
-## Notion sync
+## Notion sync (one-way mirror)
 
-Coming in phase 6 (integration setup steps and property schema will be added here).
+Logged trades are copied into a Notion database: new and edited trades are created/updated, deleted trades are
+archived. TradeGate stays the source of truth; if you delete a row by hand in Notion, the next edit restores it.
+The Notion token lives only in Cloudflare; the browser never sees it.
+
+Setup (once):
+1. Notion → **Settings → Developer → Personal access tokens → New token** (workspace `fx_0`). Copy it.
+2. Cloudflare → Workers & Pages → tradegate → Settings → **Variables and secrets** → Add → Type **Secret**,
+   name `NOTION_TOKEN`, paste the token → Save. Then redeploy (`npm run deploy`).
+3. In Notion, create an empty page (e.g. "TradeGate") and copy its link (Share → Copy link).
+4. TradeGate → Settings → **Notion mirror** → paste the link → **Create database & sync**. This creates the
+   database "TradeGate trades" in that page and queues every logged trade.
+
+Day to day nothing is needed: each save sends that trade within seconds. **Sync now / retry** sends anything still
+waiting (e.g. after Notion was down); **Resync all** re-sends everything. Failures are listed with Notion's error.
+Trade ID is the database title, so re-sending never creates duplicates. Requests are spaced 350 ms apart (Notion's
+rate limit) and each trade is retried up to 8 times.
+
+Journal weeks and screenshots are not mirrored (backup covers them).
