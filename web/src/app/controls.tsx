@@ -1,0 +1,41 @@
+import type { Ref } from 'react';
+import { fmtR } from '../lib/format';
+import { isViolation, type Trade } from '../lib/trade';
+import { outcome } from '../lib/metrics';
+
+/** Segmented single-choice control. */
+export function Seg<T extends string>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: string; onPick: (v: T) => void }) {
+  return (
+    <div className="field" role="radiogroup" aria-label={label}>
+      <span>{label}</span>
+      <div className="seg">
+        {options.map((o) => <button key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{o}</button>)}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, value, onChange, type = 'text', inputRef }: { label: string; value: string; onChange: (v: string) => void; type?: string; inputRef?: Ref<HTMLInputElement> }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input ref={inputRef} type={type} inputMode={type === 'text' ? 'decimal' : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+/** 20 sample boxes: green = followed + win, light green = followed + loss/BE, red = violation, grey = empty. */
+export function SampleBoxes({ trades, onPick }: { trades: Trade[]; onPick?: (t: Trade) => void }) {
+  return (
+    <div className="strip-boxes">
+      {Array.from({ length: 20 }, (_, i) => {
+        const t = trades[i];
+        const cls = !t ? 'empty' : isViolation(t) ? 'viol' : outcome(t.result_r ?? 0) === 'win' ? 'win' : 'loss';
+        const label = t ? `${t.pair} · ${t.closed_at?.slice(0, 10)} · ${fmtR(t.result_r)}${isViolation(t) ? ' · violation' : ''}` : 'empty';
+        return onPick && t
+          ? <button key={i} className={`sq ${cls}`} title={label} aria-label={label} onClick={() => onPick(t)} />
+          : <span key={i} className={`sq ${cls}`} title={label} />;
+      })}
+    </div>
+  );
+}

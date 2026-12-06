@@ -119,6 +119,24 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; opacity: 0.7; border: 1px s
   border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: 14px; font-weight: 400; }
 .field input:focus, .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
+/* Shared trade controls (overlay + trades page) */
+.strip-boxes { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
+.sq { min-width: 0; aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
+.sq.win { background: var(--gain); border-color: var(--gain); }
+.sq.loss { background: var(--gain-muted); border-color: var(--gain-muted); }
+.sq.viol { background: var(--loss); border-color: var(--loss); }
+.tri, .seg { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px; border-radius: var(--radius); background: var(--surface-2); }
+.tri button, .seg button { flex: 1 1 auto; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.tri button:hover, .seg button:hover { color: var(--text); }
+.seg button[aria-checked='true'], .tri .t-na[aria-checked='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.seg button { font-family: var(--font-mono); }
+.tri .t-followed[aria-checked='true'] { background: var(--gain); color: #fff; }
+.tri .t-broken[aria-checked='true'] { background: var(--loss); color: #fff; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid2 input { font-family: var(--font-mono); }
+button.sq { padding: 0; cursor: pointer; }
+button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
+
 @media (prefers-reduced-motion: no-preference) {
   .btn, .badge, .field input { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
 }

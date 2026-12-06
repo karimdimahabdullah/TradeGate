@@ -1,4 +1,3 @@
-import { liveQuery } from 'dexie';
 import { ArrowDownRight, ArrowUpRight, Check, ListChecks, PictureInPicture2, RotateCcw, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,47 +11,16 @@ import {
   EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, rr,
   toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
 } from '../lib/trade';
-import { validateRuleSet, type RuleSet } from '../shared/ruleset';
+import { fmtR, num, toLocalInput } from '../lib/format';
+import { useLive, useRules } from '../lib/live';
+import { blocks } from '../lib/metrics';
+import { Field, SampleBoxes, Seg } from '../app/controls';
 import './overlay.css';
 
 type Step = 'setup' | 'entry' | 'details' | 'exit' | 'log';
 
-function useLive<T>(query: () => Promise<T>, deps: unknown[]): T | undefined {
-  const [v, setV] = useState<T>();
-  useEffect(() => {
-    const sub = liveQuery(query).subscribe({ next: setV, error: console.error });
-    return () => sub.unsubscribe();
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
-  return v;
-}
 
-/** Latest rule set: cached in Dexie so the checklist works offline, refreshed from the API when online. */
-// shortcut: caches only the latest version; when Settings can edit rules (new versions), cache per version.
-function useRules(): RuleSet | undefined {
-  const cached = useLive(() => db.meta.get('rules'), []);
-  useEffect(() => {
-    fetch('/api/rules', { redirect: 'manual' })
-      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null))
-      .then((rs) => rs && db.meta.put({ key: 'rules', value: JSON.stringify(validateRuleSet(rs)) }))
-      .catch(() => {}); // offline: keep the cached copy
-  }, []);
-  return cached && (JSON.parse(cached.value) as RuleSet);
-}
 
-const num = (s: string, field: string, required = false): number | null => {
-  if (!s.trim()) {
-    if (required) throw new Error(`${field} is required`);
-    return null;
-  }
-  const n = Number(s);
-  if (!Number.isFinite(n)) throw new Error(`${field} must be a number`);
-  return n;
-};
-const fmtR = (r: number | null) => (r == null ? '–' : `${r >= 0 ? '+' : ''}${r.toFixed(2)}R`);
-const toLocalInput = (iso: string) => {
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 const NEXT_MARK: Record<ExitMark, ExitMark> = { na: 'followed', followed: 'broken', broken: 'na' };
 
 const emptyExit = () => ({ marks: {} as Record<string, ExitMark>, reason: '', price: '', time: '', pnl: '', notes: '', url: '' });
@@ -416,40 +384,14 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 }
 
 function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {
-  const sorted = [...trades].sort((a, b) => (a.logged_at ?? '').localeCompare(b.logged_at ?? ''));
-  const block = sorted.length ? Math.floor((sorted.length - 1) / 20) : 0;
-  const items = sorted.slice(block * 20, block * 20 + 20);
+  const current = blocks(trades).at(-1);
+  const items = current?.trades ?? [];
+  const n = current?.number ?? 1;
   const viol = items.filter(isViolation).length;
   return (
-    <div className="strip" aria-label={`${mode} sample block ${block + 1}: ${items.length} of 20 trades, ${viol} violations`}>
-      <div className="strip-boxes">
-        {Array.from({ length: 20 }, (_, i) => {
-          const t = items[i];
-          const cls = !t ? 'empty' : isViolation(t) ? 'viol' : (t.result_r ?? 0) > 0.1 ? 'win' : 'loss';
-          return <span key={i} className={`sq ${cls}`} title={t ? `${t.pair} · ${t.closed_at?.slice(0, 10)} · ${fmtR(t.result_r)}${isViolation(t) ? ' · violation' : ''}` : 'empty'} />;
-        })}
-      </div>
-      <span className="muted">{mode} · Block {block + 1} · {items.length}/20{viol ? ` · ${viol} violation${viol > 1 ? 's' : ''}` : ''}</span>
+    <div className="strip" aria-label={`${mode} sample block ${n}: ${items.length} of 20 trades, ${viol} violations`}>
+      <SampleBoxes trades={items} />
+      <span className="muted">{mode} · Block {n} · {items.length}/20{viol ? ` · ${viol} violation${viol > 1 ? 's' : ''}` : ''}</span>
     </div>
-  );
-}
-
-function Seg<T extends string>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: string; onPick: (v: T) => void }) {
-  return (
-    <div className="field" role="radiogroup" aria-label={label}>
-      <span>{label}</span>
-      <div className="seg">
-        {options.map((o) => <button key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{o}</button>)}
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, value, onChange, type = 'text', inputRef }: { label: string; value: string; onChange: (v: string) => void; type?: string; inputRef?: React.Ref<HTMLInputElement> }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <input ref={inputRef} type={type} inputMode={type === 'text' ? 'decimal' : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
   );
 }

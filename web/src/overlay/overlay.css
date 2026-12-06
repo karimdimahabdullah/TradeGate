@@ -17,11 +17,6 @@
 .banner.err { margin: 0; border-color: var(--loss); color: var(--loss-text); background: var(--loss-soft); }
 
 .strip { padding: 10px 12px 6px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-.strip-boxes { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
-.sq { min-width: 0; aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
-.sq.win { background: var(--gain); border-color: var(--gain); }
-.sq.loss { background: var(--gain-muted); border-color: var(--gain-muted); }
-.sq.viol { background: var(--loss); border-color: var(--loss); }
 
 .tabs { display: flex; gap: 6px; padding: 4px 12px; overflow-x: auto; }
 .tabs button { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; font-size: 12px; font-weight: 500;
@@ -54,16 +49,7 @@
 .xrule { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .xrule:last-child { border-bottom: 0; }
 .xrule kbd { margin-right: 2px; color: var(--text-3); }
-.tri, .seg { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px; border-radius: var(--radius); background: var(--surface-2); }
-.tri button, .seg button { flex: 1 1 auto; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--text-2); }
-.tri button:hover, .seg button:hover { color: var(--text); }
-.seg button[aria-checked='true'], .tri .t-na[aria-checked='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-.seg button { font-family: var(--font-mono); }
-.tri .t-followed[aria-checked='true'] { background: var(--gain); color: #fff; }
-.tri .t-broken[aria-checked='true'] { background: var(--loss); color: #fff; }
 
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.grid2 input { font-family: var(--font-mono); }
 .hint { margin: 0; font: 12px/1.4 var(--font-mono); color: var(--text-3); }
 .hint.bad { color: var(--loss-text); }
 .result { margin: 0; font: 600 18px/1.3 var(--font-mono); }

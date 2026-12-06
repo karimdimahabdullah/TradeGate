@@ -1,4 +1,4 @@
-import { BookOpenText, LayoutDashboard, Table2, X } from 'lucide-react';
+import { BookOpenText, LayoutDashboard, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { savePairs, usePairs } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
@@ -9,14 +9,6 @@ export function DashboardPage() {
   return (
     <Shell title="Dashboard" subtitle="Performance, profit calendar and evaluation">
       <Placeholder icon={LayoutDashboard} title="Dashboard arrives in Phase 5" text="Stat tiles, the profit calendar with weekly totals, the evaluation panel and the R / $ / % switch, built on your logged trades." />
-    </Shell>
-  );
-}
-
-export function TradesPage() {
-  return (
-    <Shell title="Trades" subtitle="Trade log and 20-trade sample grid">
-      <Placeholder icon={Table2} title="Trade log arrives in Phase 4" text="Every logged trade with edit, delete and undo, plus separate LIVE and BACKTEST 20-trade grids." />
     </Shell>
   );
 }
