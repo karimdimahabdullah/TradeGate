@@ -112,7 +112,7 @@ svg.icon { width: 16px; height: 16px; flex: none; }
 .badge.bad { background: var(--loss-soft); color: var(--loss-text); }
 .badge.warn { background: var(--warn-soft); color: var(--warn-text); }
 .badge.accent { background: var(--accent-soft); color: var(--accent-text); }
-kbd { font: 11px/1 var(--font-mono); color: inherit; opacity: 0.7; border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; }
+kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
 .field input, .field textarea { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; background: var(--surface); color: var(--text);

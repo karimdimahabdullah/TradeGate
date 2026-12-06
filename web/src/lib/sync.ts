@@ -31,7 +31,7 @@ export const pushOne = (t: Trade, f: typeof fetch = fetch) => push<Trade>(`/api/
 
 /** Pull merge: take the server copy unless a local edit is still queued or local is newer. */
 export const acceptServer = <T extends { updated_at: string }>(local: T | undefined, server: T, pending: boolean) =>
-  !pending && (!local || server.updated_at >= local.updated_at);
+  !pending && (!local || server.updated_at > local.updated_at);
 
 // ---- status (read by the UI via useSyncExternalStore) ----
 export interface SyncStatus { state: 'idle' | 'syncing' | 'offline' | 'auth' | 'error'; pending: number; message?: string; conflict?: string }

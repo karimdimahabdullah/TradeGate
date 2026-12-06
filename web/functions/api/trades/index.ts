@@ -5,9 +5,10 @@ const PAGE = 500;
 const PURGE_AFTER_MS = 30 * 86_400_000; // soft-deleted records are undoable for 30 days, then removed
 
 // GET /api/trades?since=<synced_at cursor> — trades changed on the server since the cursor (incl. soft-deleted).
+// >= re-sends the cursor row so a same-millisecond twin on a page edge is never skipped (client ignores equal versions).
 export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const since = new URL(request.url).searchParams.get('since') ?? '';
-  const { results } = await env.DB.prepare('SELECT * FROM trades WHERE synced_at > ? ORDER BY synced_at LIMIT ?').bind(since, PAGE).all<Row & { synced_at: string }>();
+  const { results } = await env.DB.prepare('SELECT * FROM trades WHERE synced_at >= ? ORDER BY synced_at LIMIT ?').bind(since, PAGE).all<Row & { synced_at: string }>();
   // Housekeeping piggybacks on routine sync calls (Pages Functions have no cron); no-ops when nothing is due.
   const cutoff = new Date(Date.now() - PURGE_AFTER_MS).toISOString();
   waitUntil(env.DB.batch([

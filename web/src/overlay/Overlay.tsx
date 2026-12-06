@@ -78,11 +78,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const rs = useRules();
   const pairs = usePairs();
   const status = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
-  const active = useLive(
+  const activeQ = useLive(
     () => db.trades.filter((t) => t.state !== 'LOGGED' && !t.deleted_at).toArray()
       .then((a) => a.sort((x, y) => y.created_at.localeCompare(x.created_at))),
     [],
-  ) ?? [];
+  );
+  const active = activeQ ?? [];
   const [selId, setSelId] = useState<string | null>(null); // null = most recent active; 'new' = setup
   const trade = selId === 'new' ? undefined : active.find((t) => t.id === selId) ?? active[0];
   const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction }>({ mode: 'LIVE', pair: '', direction: 'long' });
@@ -277,9 +278,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
         </nav>
       )}
 
-      {!rs && <div className="banner warn">Rules not loaded. Connect to the internet once to cache them.</div>}
+      {rs === null && <div className="banner warn">Rules not loaded. Connect to the internet once to cache them.</div>}
 
-      <main className="ov-b">
+      {/* hidden until local trades load, so it never paints the empty form and then jumps to the open trade */}
+      <main className="ov-b" hidden={activeQ === undefined}>
         {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}` : `${setupPair} · ${setup.direction} · ${setup.mode}`, !trade || preOpen, (
           <>
             <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} />

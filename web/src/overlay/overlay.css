@@ -25,6 +25,7 @@
 .tabs .icon { width: 14px; height: 14px; }
 
 .ov-b { padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.ov-b[hidden] { display: none; }
 .sec { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
 .sec.is-open { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
 .sec-h { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 14px; background: none; border: 0; text-align: left; }

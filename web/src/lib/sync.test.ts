@@ -39,4 +39,6 @@ describe('acceptServer (pull merge)', () => {
   test('newer than local and nothing pending → accept', () => expect(acceptServer(t, newer, false)).toBe(true));
   test('local edit still pending → keep local (push decides)', () => expect(acceptServer(t, newer, true)).toBe(false));
   test('older than local → keep local', () => expect(acceptServer(newer, t, false)).toBe(false));
+  // The server re-sends the cursor row (synced_at >= cursor, so same-ms twins are never skipped); don't rewrite it.
+  test('same version as local → no rewrite', () => expect(acceptServer(t, { ...t }, false)).toBe(false));
 });
