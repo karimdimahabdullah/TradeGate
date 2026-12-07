@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.15"
+#property version   "1.16"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -51,6 +51,10 @@ string g_lastSync = "–";      // time of the last accepted send
 string g_lastBatch = "–";     // "10 received · 0 linked · 10 Inbox"
 string g_account = "";        // "11270489 · Personal"
 bool   g_collapsed = false;
+int    g_px = 10, g_py = 26;  // panel position (unscaled px); dragged by the title bar, remembered per account
+bool   g_drag = false, g_wasDown = false;
+int    g_dx = 0, g_dy = 0;    // grab offset inside the title bar (screen px)
+const int PANEL_W = 300;
 double g_scale = 1.0;         // screen DPI / 96, so text and boxes line up on high-DPI screens
 
 int S(int v) { return (int)MathRound(v * g_scale); }
@@ -111,7 +115,7 @@ void Btn(string n, int x, int y, int w, int h, string s, int size = 9)
 //--- draws (or redraws) the whole panel from the current state
 void Draw()
   {
-   const int X = 10, Y = 26, W = 300, L = X + 12, V = X + 112, VW = 176;
+   const int X = g_px, Y = g_py, W = PANEL_W, L = X + 12, V = X + 112, VW = 176;
    int open = PositionsTotal();
    bool starting = StringFind(g_status, "started") == 0;
    string state = g_ok ? "● Connected" : starting ? "Connecting…" : "● Not syncing";
@@ -119,7 +123,7 @@ void Draw()
    int H = g_collapsed ? 24 : 254;
 
    Rect("bg", X, Y, W, H, C'240,240,240', C'160,160,160');
-   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. 1.15)", clrBlack, 10, "Arial Bold");
+   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. 1.16)", clrBlack, 10, "Arial Bold");
    Btn("min", X + W - 24, Y + 3, 18, 18, g_collapsed ? "□" : "_", 8);
    if(g_collapsed) { ObjectsDeleteAll(0, PFX + "b_"); ChartRedraw(); return; }
 
@@ -338,6 +342,8 @@ int OnInit()
      }
    g_scale = MathMax(1.0, TerminalInfoInteger(TERMINAL_SCREEN_DPI) / 96.0);
    g_account = StringFormat("%I64d", AccountInfoInteger(ACCOUNT_LOGIN));
+   if(GlobalVariableCheck(PosKey("x"))) { g_px = (int)GlobalVariableGet(PosKey("x")); g_py = (int)GlobalVariableGet(PosKey("y")); }
+   ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);   // needed to drag the panel
    ObjectDelete(0, "TradeGateSync");   // label from versions before 1.15
    Comment("");
    bool full = ImportAllHistory && !GlobalVariableCheck(BackfillFlag());
@@ -352,12 +358,41 @@ void OnDeinit(const int reason)
   {
    EventKillTimer();
    ObjectsDeleteAll(0, PFX);
+   if(g_drag) ChartSetInteger(0, CHART_MOUSE_SCROLL, true);   // never leave the chart unscrollable
    Comment("");
   }
 
-//--- panel buttons: minimise, Sync now (last 7 days), Resend all (whole history)
+string PosKey(string k) { return "TradeGateSync_panel_" + k + "_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
+
+//--- drag the panel by its title bar (left button held); the chart doesn't scroll meanwhile
+void OnMouse(int mx, int my, bool down)
+  {
+   bool inTitle = mx >= S(g_px) && mx <= S(g_px + PANEL_W - 28) && my >= S(g_py) && my <= S(g_py + 24);
+   if(down && !g_wasDown && inTitle)
+     {
+      g_drag = true; g_dx = mx - S(g_px); g_dy = my - S(g_py);
+      ChartSetInteger(0, CHART_MOUSE_SCROLL, false);
+     }
+   else if(down && g_drag)
+     {
+      int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS), ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
+      g_px = (int)MathRound(MathMax(0, MathMin(mx - g_dx, cw - S(60))) / g_scale);
+      g_py = (int)MathRound(MathMax(0, MathMin(my - g_dy, ch - S(24))) / g_scale);
+      Draw();
+     }
+   else if(!down && g_drag)
+     {
+      g_drag = false;
+      ChartSetInteger(0, CHART_MOUSE_SCROLL, true);
+      GlobalVariableSet(PosKey("x"), g_px); GlobalVariableSet(PosKey("y"), g_py);
+     }
+   g_wasDown = down;
+  }
+
+//--- panel buttons: minimise, Sync now (last 7 days), Resend all (whole history); mouse moves for dragging
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
   {
+   if(id == CHARTEVENT_MOUSE_MOVE) { OnMouse((int)lparam, (int)dparam, (StringToInteger(sparam) & 1) == 1); return; }
    if(id != CHARTEVENT_OBJECT_CLICK || StringFind(sparam, PFX) != 0) return;
    ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
    if(sparam == PFX + "min") { g_collapsed = !g_collapsed; Draw(); return; }
