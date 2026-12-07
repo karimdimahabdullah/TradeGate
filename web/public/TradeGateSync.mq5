@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.10"
+#property version   "1.12"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -19,14 +19,63 @@ string       g_queue[];        // position tickets waiting to be sent (retried e
 string       g_status = "starting";
 int          g_sent = 0;
 bool         g_first = true;   // first timer tick does the initial (history) send
+string       g_id = "", g_secret = "";            // token in use (inputs, or remembered from the first run)
+const string CRED_FILE = "TradeGateSync.cred";   // MQL5\Files on this PC only
+
+//--- inputs given: remember them; inputs empty: use the remembered ones
+bool LoadCredentials()
+  {
+   if(AccessClientId != "" && AccessClientSecret != "")
+     {
+      g_id = AccessClientId;
+      g_secret = AccessClientSecret;
+      int w = FileOpen(CRED_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
+      if(w != INVALID_HANDLE) { FileWrite(w, g_id); FileWrite(w, g_secret); FileClose(w); }
+      return true;
+     }
+   int h = FileOpen(CRED_FILE, FILE_READ | FILE_TXT | FILE_ANSI);
+   if(h == INVALID_HANDLE) return false;
+   g_id = FileReadString(h);
+   g_secret = FileReadString(h);
+   FileClose(h);
+   StringTrimLeft(g_id); StringTrimRight(g_id);
+   StringTrimLeft(g_secret); StringTrimRight(g_secret);
+   return g_id != "" && g_secret != "";
+  }
 
 //--- status on the chart AND in the Experts log (only when it changes)
 void SetStatus(string s)
   {
    if(s != g_status) Print("TradeGateSync: ", s);
    g_status = s;
-   Comment("TradeGate sync · " + g_status + " · sent " + IntegerToString(g_sent) + " · waiting " + IntegerToString(ArraySize(g_queue)));
+   string line = "TradeGate sync · " + g_status + " · sent " + IntegerToString(g_sent) + " · waiting " + IntegerToString(ArraySize(g_queue));
+   Comment(line);
+   // a label in the bottom-left corner too: the top-left comment can sit under the one-click trading panel
+   if(ObjectFind(0, "TradeGateSync") < 0)
+     {
+      ObjectCreate(0, "TradeGateSync", OBJ_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_CORNER, CORNER_LEFT_LOWER);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_XDISTANCE, 10);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_YDISTANCE, 24);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_FONTSIZE, 10);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_COLOR, clrDodgerBlue);
+      ObjectSetInteger(0, "TradeGateSync", OBJPROP_SELECTABLE, false);
+     }
+   ObjectSetString(0, "TradeGateSync", OBJPROP_TEXT, StringSubstr(line, 0, 160));
    ChartRedraw();
+  }
+
+//--- short reason from a refusal page: HTML <title> or the JSON body
+string Reason(string body)
+  {
+   int a = StringFind(body, "<title>");
+   if(a >= 0)
+     {
+      int b = StringFind(body, "</title>", a);
+      if(b > a) return StringSubstr(body, a + 7, b - a - 7);
+     }
+   return StringSubstr(body, 0, 160);
   }
 
 //--- broker server time → UTC seconds (offset rounded to 15 min; brokers shift it with DST)
@@ -110,8 +159,8 @@ bool Post(string positions_json)
    string result_headers;
    int len = StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8) - 1;   // drop the terminating zero
    ArrayResize(data, len);
-   string headers = "Content-Type: application/json\r\nCF-Access-Client-Id: " + AccessClientId
-                    + "\r\nCF-Access-Client-Secret: " + AccessClientSecret + "\r\n";
+   string headers = "Content-Type: application/json\r\nCF-Access-Client-Id: " + g_id
+                    + "\r\nCF-Access-Client-Secret: " + g_secret + "\r\n";
    ResetLastError();
    int code = WebRequest("POST", TradeGateUrl + "/api/import/mt5", headers, 15000, data, result, result_headers);
    if(code == -1)
@@ -124,8 +173,7 @@ bool Post(string positions_json)
    if(code != 200)
      {
       string reply = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
-      SetStatus((code == 401 || code == 403 || code == 302) ? StringFormat("not authorised (%d): check the Access service token and the Service Auth policy", code)
-                : StringFormat("TradeGate answered %d: %s", code, StringSubstr(reply, 0, 120)));
+      SetStatus(StringFormat("refused (%d): %s", code, Reason(reply)));
       return false;
      }
    SetStatus("last sync " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8) + ")");
@@ -181,9 +229,9 @@ string BackfillFlag() { return "TradeGateSync_backfilled_" + IntegerToString(Acc
 
 int OnInit()
   {
-   if(AccessClientId == "" || AccessClientSecret == "")
+   if(!LoadCredentials())
      {
-      Alert("TradeGateSync: enter the Access service token Client ID and Secret in the EA inputs.");
+      Alert("TradeGateSync: enter the Access service token Client ID and Secret in the EA inputs (needed once, then remembered).");
       return INIT_PARAMETERS_INCORRECT;
      }
    bool full = ImportAllHistory && !GlobalVariableCheck(BackfillFlag());
@@ -197,6 +245,7 @@ int OnInit()
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   ObjectDelete(0, "TradeGateSync");
    Comment("");
   }
 
