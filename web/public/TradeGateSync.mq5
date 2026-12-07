@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.17"
+#property version   "1.18"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -20,6 +20,7 @@ string       g_queue[];        // position tickets waiting to be sent (retried e
 string       g_status = "starting";
 int          g_sent = 0;
 bool         g_first = true;   // first timer tick does the initial (history) send
+datetime     g_beat = 0;       // last accepted send: idle heartbeat keeps the live balance/equity fresh
 string       g_id = "", g_secret = "";            // token in use (inputs, or remembered from the first run)
 const string CRED_FILE = "TradeGateSync.cred";   // MQL5\Files on this PC only
 
@@ -165,9 +166,10 @@ string AccountJson()
          if(HistoryDealGetInteger(d, DEAL_TYPE) == DEAL_TYPE_BALANCE && HistoryDealGetDouble(d, DEAL_PROFIT) > 0)
            { dep = HistoryDealGetDouble(d, DEAL_PROFIT); depAt = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME)); break; }
         }
-   return StringFormat(",\"company\":\"%s\",\"server\":\"%s\",\"first_deposit\":%s,\"first_deposit_at\":%s",
+   return StringFormat(",\"company\":\"%s\",\"server\":\"%s\",\"first_deposit\":%s,\"first_deposit_at\":%s,\"balance\":%s,\"equity\":%s",
                        JsonEscape(AccountInfoString(ACCOUNT_COMPANY)), JsonEscape(AccountInfoString(ACCOUNT_SERVER)),
-                       dep > 0 ? DoubleToString(dep, 2) : "null", depAt > 0 ? IntegerToString(depAt) : "null");
+                       dep > 0 ? DoubleToString(dep, 2) : "null", depAt > 0 ? IntegerToString(depAt) : "null",
+                       DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2), DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
   }
 
 long JsonInt(string s, string key)
@@ -300,12 +302,15 @@ bool Post(string positions_json)
       return false;
      }
    string ok = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+   bool beat = positions_json == "";   // heartbeat: balance/equity only
+   g_beat = TimeLocal();
    g_lastSync = TimeToString(TimeLocal(), TIME_DATE | TIME_SECONDS);
-   g_lastBatch = StringFormat("%I64d sent · %I64d linked · %I64d Inbox", JsonInt(ok, "received"), JsonInt(ok, "linked"), JsonInt(ok, "inbox"));
+   if(!beat) g_lastBatch = StringFormat("%I64d sent · %I64d linked · %I64d Inbox", JsonInt(ok, "received"), JsonInt(ok, "linked"), JsonInt(ok, "inbox"));
    string ch = JsonStr(ok, "challenge"), firm = JsonStr(ok, "firm");
    g_account = IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + " · "
                + (ch != "" ? "Prop · " + ch : firm != "" ? "Prop · " + firm + " (not set up)" : "Personal");
    if(StringFind(ok, "\"created\":true") >= 0) Print("TradeGateSync: created prop challenge '", ch, "' in TradeGate (check phase and rules there)");
+   if(beat) { Draw(); return true; }   // no Experts log line every minute
    SetStatus("last sync " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + ok + ")");
    return true;
   }
@@ -442,6 +447,7 @@ void OnTimer()
   {
    if(g_first) { g_first = false; EventKillTimer(); EventSetTimer(30); }
    Flush();
+   if(ArraySize(g_queue) == 0 && TimeLocal() - g_beat >= 60) Post("");   // live balance/equity once a minute when idle
    if(ImportAllHistory && !GlobalVariableCheck(BackfillFlag()) && ArraySize(g_queue) == 0) GlobalVariableSet(BackfillFlag(), 1);
   }
 //+------------------------------------------------------------------+

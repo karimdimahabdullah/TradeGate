@@ -84,6 +84,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       ON CONFLICT(id) DO UPDATE SET doc = excluded.doc, trade_id = excluded.trade_id, inbox = excluded.inbox, updated_at = excluded.updated_at, synced_at = excluded.synced_at`)
       .bind(id, JSON.stringify(doc), tradeId, inbox, prev?.created_at ?? now, later(prev?.updated_at ?? ''), now));
   }
+  // Live MT5 balance/equity, shown next to the calculated balance (settings row; not in the settings API whitelist).
+  if (body.account.balance != null) {
+    stmts.push(env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+      .bind(`mt5_account_${body.login}`, JSON.stringify({ login: body.login, balance: body.account.balance, equity: body.account.equity, at: now }), now));
+  }
   if (stmts.length) await env.DB.batch(stmts);
   return Response.json({ ok: true, ...count, account: accountId ? 'challenge' : 'personal', challenge: linked_challenge?.name ?? null, firm, created });
 };

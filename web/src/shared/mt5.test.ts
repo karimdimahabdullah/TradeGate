@@ -161,7 +161,11 @@ describe('autoChallenge (prop account seen for the first time)', () => {
 describe('parseImport account info', () => {
   test('company, server and first deposit are read when sent', () => {
     const r = parseImport({ login: 1, company: 'FundingPips Corp', server: 'FundingPips2-SIM', first_deposit: 5000, first_deposit_at: 1767866400, positions: [] });
-    expect(r.account).toEqual({ company: 'FundingPips Corp', server: 'FundingPips2-SIM', deposit: 5000, depositAt: new Date(1767866400 * 1000).toISOString() });
+    expect(r.account).toEqual({ company: 'FundingPips Corp', server: 'FundingPips2-SIM', deposit: 5000, depositAt: new Date(1767866400 * 1000).toISOString(), balance: null, equity: null });
   });
-  test('older EAs without it still work', () => expect(parseImport({ login: 1, positions: [] }).account).toEqual({ company: '', server: '', deposit: null, depositAt: null }));
+  test('older EAs without it still work', () => expect(parseImport({ login: 1, positions: [] }).account).toEqual({ company: '', server: '', deposit: null, depositAt: null, balance: null, equity: null }));
+  test('live balance and equity are read; junk becomes null', () => {
+    expect(parseImport({ login: 1, balance: 5100.5, equity: 5080.25, positions: [] }).account).toMatchObject({ balance: 5100.5, equity: 5080.25 });
+    expect(parseImport({ login: 1, balance: 'x', equity: Infinity, positions: [] }).account).toMatchObject({ balance: null, equity: null });
+  });
 });

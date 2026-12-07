@@ -12,6 +12,7 @@ import {
   DAY_LABEL, DD_LABEL, PRESETS, presetRules, tradingDay, type Challenge, type ChallengeRules, type DayBoundary, type DrawdownType, type Profile, type Txn,
 } from '../../shared/prop';
 import { Placeholder, Shell } from '../Shell';
+import { useMt5Account } from '../mt5/Mt5';
 import { FloorChart } from './FloorChart';
 import './prop.css';
 
@@ -165,6 +166,21 @@ function Widget({ title, value, tone, children }: { title: string; value: ReactN
   );
 }
 
+/** The EA's live MT5 balance next to the calculated one; warns when they differ (usually Inbox trades not logged yet). */
+function Mt5Balance({ login, calculated }: { login: string | null | undefined; calculated: number }) {
+  const { live, pending } = useMt5Account(login);
+  if (!live) return null;
+  const off = Math.abs(live.balance - calculated) >= 0.01;
+  return <>
+    <span>MT5 balance {money(live.balance)}{live.equity != null ? ` · equity ${money(live.equity)}` : ''} · updated {new Date(live.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
+    {off && <span className="bad" role="note">
+      Differs by {money(live.balance - calculated, true)}. {pending > 0
+        ? `${pending} MT5 trade${pending > 1 ? 's' : ''} not logged yet: Trades → MT5 Inbox.`
+        : 'Check fees, deposits or trades logged without this account.'}
+    </span>}
+  </>;
+}
+
 function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation; trades: Trade[]; onBack: () => void; onEdit: () => void }) {
   const r = c.rules;
   const [arm, setArm] = useState(false);
@@ -215,6 +231,7 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
         </Widget>
         <Widget title="Current balance" value={money(e.balance)} tone={e.netPnl >= 0 ? 't-ok' : 't-bad'}>
           <span>{money(r.start_balance)} start · {money(e.netPnl, true)} net</span>
+          <Mt5Balance login={c.mt5_login} calculated={e.balance} />
         </Widget>
         <Widget title="Worst drawdown" value={money(e.worstDD)}>
           <span>Largest drop from a realized peak ({money(e.peak)})</span>

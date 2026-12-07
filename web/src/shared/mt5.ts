@@ -29,7 +29,7 @@ const price = (v: unknown, k: string, opt = false): number | null => {
 };
 
 /** Validates an untrusted EA body: { login, positions: [...] } (at most 500 per request). */
-export interface Mt5Account { company: string; server: string; deposit: number | null; depositAt: string | null }
+export interface Mt5Account { company: string; server: string; deposit: number | null; depositAt: string | null; balance: number | null; equity: number | null }
 
 /** Validates an untrusted EA body: { login, positions, company?, server?, first_deposit?, first_deposit_at? }. */
 export function parseImport(input: unknown): { login: string; positions: Mt5Position[]; account: Mt5Account } {
@@ -56,7 +56,11 @@ export function parseImport(input: unknown): { login: string; positions: Mt5Posi
   });
   const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 100) : '');
   const dep = typeof b.first_deposit === 'number' && Number.isFinite(b.first_deposit) && b.first_deposit > 0 ? b.first_deposit : null;
-  const account: Mt5Account = { company: str(b.company), server: str(b.server), deposit: dep, depositAt: dep != null && b.first_deposit_at != null ? time(b.first_deposit_at, 'first_deposit_at') : null };
+  const fin = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const account: Mt5Account = {
+    company: str(b.company), server: str(b.server), deposit: dep, depositAt: dep != null && b.first_deposit_at != null ? time(b.first_deposit_at, 'first_deposit_at') : null,
+    balance: fin(b.balance), equity: fin(b.equity),
+  };
   return { login, positions, account };
 }
 

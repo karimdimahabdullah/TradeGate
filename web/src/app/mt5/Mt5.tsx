@@ -17,6 +17,21 @@ const SHOW = 30;
 export const useMt5For = (tradeId: string | undefined) =>
   useLive(() => (tradeId ? db.mt5.where('trade_id').equals(tradeId).first() : Promise.resolve(undefined)), [tradeId]);
 
+export type Mt5Live = { balance: number; equity: number | null; at: string };
+/** Live MT5 balance/equity the EA last sent for an account (online only; null when unknown), and its Inbox count. */
+export function useMt5Account(login: string | null | undefined) {
+  const [live, setLive] = useState<Mt5Live | null>(null);
+  useEffect(() => {
+    if (!login) return;
+    fetch('/api/import/status', { redirect: 'manual' })
+      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null))
+      .then((s: { accounts?: (Mt5Live & { login: string })[] } | null) => setLive(s?.accounts?.find((a) => a.login === login) ?? null))
+      .catch(() => {});
+  }, [login]);
+  const pending = useLive(() => (login ? db.mt5.where('inbox').equals('pending').filter((d) => d.login === login).count() : Promise.resolve(0)), [login]) ?? 0;
+  return { live, pending };
+}
+
 /** Challenge a MT5 account number belongs to (null = personal). */
 async function accountFor(login: string) {
   const c = await db.challenges.filter((x) => !x.deleted_at && x.mt5_login === login).first();
