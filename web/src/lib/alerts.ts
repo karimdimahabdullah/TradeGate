@@ -21,7 +21,16 @@ export async function enableAlerts(): Promise<AlertState | string> {
   if (!cfg.enabled || !cfg.publicKey) return 'not-set-up';
   if ((await Notification.requestPermission()) !== 'granted') return 'blocked';
   const reg = await navigator.serviceWorker.ready;
-  const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(cfg.publicKey) });
+  let sub: PushSubscription;
+  try {
+    sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(cfg.publicKey) });
+  } catch (e) {
+    // Brave ships with Google's push service off: every site's subscribe fails with "push service error".
+    if (/push service/i.test((e as Error).message) && (navigator as { brave?: unknown }).brave) {
+      return 'Brave has push messaging switched off. Open brave://settings/privacy, turn on "Use Google services for push messaging", click Relaunch, then try again.';
+    }
+    return `The browser refused the alert subscription (${(e as Error).message}).`;
+  }
   const r = await fetch('/api/push', json({ endpoint: sub.endpoint, device: deviceId() })).catch(() => null);
   return r?.ok ? 'on' : 'Subscribed, but TradeGate did not save it: try again.';
 }
