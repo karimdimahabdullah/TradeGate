@@ -25,6 +25,8 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = true
+        // Version nags would fail CI whenever Google ships something newer, with no code change.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
         checkReleaseBuilds = true
     }
 }
