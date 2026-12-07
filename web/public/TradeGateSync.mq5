@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.00"
+#property version   "1.10"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -18,6 +18,16 @@ const int    BATCH = 200;      // positions per request (server limit 500)
 string       g_queue[];        // position tickets waiting to be sent (retried every 30 s)
 string       g_status = "starting";
 int          g_sent = 0;
+bool         g_first = true;   // first timer tick does the initial (history) send
+
+//--- status on the chart AND in the Experts log (only when it changes)
+void SetStatus(string s)
+  {
+   if(s != g_status) Print("TradeGateSync: ", s);
+   g_status = s;
+   Comment("TradeGate sync · " + g_status + " · sent " + IntegerToString(g_sent) + " · waiting " + IntegerToString(ArraySize(g_queue)));
+   ChartRedraw();
+  }
 
 //--- broker server time → UTC seconds (offset rounded to 15 min; brokers shift it with DST)
 long ToUtc(datetime t)
@@ -107,18 +117,18 @@ bool Post(string positions_json)
    if(code == -1)
      {
       int err = GetLastError();
-      g_status = (err == 4014) ? "add " + TradeGateUrl + " in Tools > Options > Expert Advisors > Allow WebRequest"
-                               : StringFormat("network error %d (will retry)", err);
+      SetStatus((err == 4014) ? "add " + TradeGateUrl + " in Tools > Options > Expert Advisors > Allow WebRequest"
+                              : StringFormat("network error %d (will retry)", err));
       return false;
      }
    if(code != 200)
      {
       string reply = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
-      g_status = (code == 401 || code == 403 || code == 302) ? "not authorised: check the Access service token (Client ID / Secret)"
-                 : StringFormat("TradeGate answered %d: %s", code, StringSubstr(reply, 0, 120));
+      SetStatus((code == 401 || code == 403 || code == 302) ? StringFormat("not authorised (%d): check the Access service token and the Service Auth policy", code)
+                : StringFormat("TradeGate answered %d: %s", code, StringSubstr(reply, 0, 120)));
       return false;
      }
-   g_status = "last sync " + TimeToString(TimeLocal(), TIME_MINUTES);
+   SetStatus("last sync " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8) + ")");
    return true;
   }
 
@@ -149,7 +159,7 @@ void Flush()
       g_sent += count;
       ArrayRemove(g_queue, 0, take);
      }
-   Comment("TradeGate sync · " + g_status + " · sent " + IntegerToString(g_sent) + " · waiting " + IntegerToString(ArraySize(g_queue)));
+   SetStatus(g_status);
   }
 
 //--- queue every position with an entry deal since `from`, plus all open positions
@@ -178,9 +188,9 @@ int OnInit()
      }
    bool full = ImportAllHistory && !GlobalVariableCheck(BackfillFlag());
    QueueSince(full ? 0 : TimeCurrent() - 7 * 86400);   // first run: all history; later: catch up a week
-   Flush();
-   if(full && ArraySize(g_queue) == 0) GlobalVariableSet(BackfillFlag(), 1);
-   EventSetTimer(30);
+   SetStatus(StringFormat("started on account %I64d · %d positions to send (%s) · connecting to %s",
+                          AccountInfoInteger(ACCOUNT_LOGIN), ArraySize(g_queue), full ? "all history" : "last 7 days", TradeGateUrl));
+   EventSetTimer(1);   // send from the timer: OnInit must return quickly
    return INIT_SUCCEEDED;
   }
 
@@ -202,6 +212,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest 
 
 void OnTimer()
   {
+   if(g_first) { g_first = false; EventKillTimer(); EventSetTimer(30); }
    Flush();
    if(ImportAllHistory && !GlobalVariableCheck(BackfillFlag()) && ArraySize(g_queue) == 0) GlobalVariableSet(BackfillFlag(), 1);
   }
