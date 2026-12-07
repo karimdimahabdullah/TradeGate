@@ -6,10 +6,10 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.19"
+#property version   "1.20"
 #property strict
 
-const string EA_VERSION = "1.19";   // keep equal to #property version (shown in the panel title)
+const string EA_VERSION = "1.20";   // keep equal to #property version (shown in the panel title)
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
 input string AccessClientId     = "";                        // Cloudflare Access service token: Client ID
 input string AccessClientSecret = "";                        // Cloudflare Access service token: Client Secret
@@ -22,6 +22,10 @@ string       g_status = "starting";
 int          g_sent = 0;
 bool         g_first = true;   // first timer tick does the initial (history) send
 datetime     g_beat = 0;       // last accepted send: idle heartbeat keeps the live balance/equity fresh
+datetime     g_catch = 0;      // last catch-up scan (closes MT5 may not report as a trade event, e.g. SL hit while offline)
+double       g_dep = -1;       // first deposit (cached: scanning the whole history every minute gets slow over the years)
+long         g_depAt = 0;
+datetime     g_depScan = 0;
 string       g_id = "", g_secret = "";            // token in use (inputs, or remembered from the first run)
 const string CRED_FILE = "TradeGateSync.cred";   // MQL5\Files on this PC only
 
@@ -161,14 +165,18 @@ string JsonStr(string s, string key)
 //--- what MT5 knows about the account: firm/broker, server, first deposit (account size) and its time (UTC)
 string AccountJson()
   {
-   double dep = 0; long depAt = 0;
-   if(HistorySelect(0, TimeCurrent() + 86400))
-      for(int i = 0; i < HistoryDealsTotal(); i++)
-        {
-         ulong d = HistoryDealGetTicket(i);
-         if(HistoryDealGetInteger(d, DEAL_TYPE) == DEAL_TYPE_BALANCE && HistoryDealGetDouble(d, DEAL_PROFIT) > 0)
-           { dep = HistoryDealGetDouble(d, DEAL_PROFIT); depAt = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME)); break; }
-        }
+   if(g_dep <= 0 && TimeLocal() - g_depScan >= 3600)   // found once, then cached; not found: look again hourly
+     {
+      g_depScan = TimeLocal();
+      if(HistorySelect(0, TimeCurrent() + 86400))
+         for(int i = 0; i < HistoryDealsTotal(); i++)
+           {
+            ulong d = HistoryDealGetTicket(i);
+            if(HistoryDealGetInteger(d, DEAL_TYPE) == DEAL_TYPE_BALANCE && HistoryDealGetDouble(d, DEAL_PROFIT) > 0)
+              { g_dep = HistoryDealGetDouble(d, DEAL_PROFIT); g_depAt = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME)); break; }
+           }
+     }
+   double dep = MathMax(g_dep, 0); long depAt = g_depAt;
    return StringFormat(",\"company\":\"%s\",\"server\":\"%s\",\"first_deposit\":%s,\"first_deposit_at\":%s,\"balance\":%s,\"equity\":%s",
                        JsonEscape(AccountInfoString(ACCOUNT_COMPANY)), JsonEscape(AccountInfoString(ACCOUNT_SERVER)),
                        dep > 0 ? DoubleToString(dep, 2) : "null", depAt > 0 ? IntegerToString(depAt) : "null",
@@ -266,7 +274,7 @@ string PositionJson(ulong position_id)
    int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
    if(digits <= 0) digits = 5;
    string json = StringFormat("{\"position_id\":\"%I64u\",\"symbol\":\"%s\",\"direction\":\"%s\",\"opened_at\":%I64d,\"open_price\":%s,\"sl\":%s,\"tp\":%s,\"lots\":%s",
-                              position_id, JsonEscape(symbol), dir, opened, Num(open_price, digits), Num(sl, digits), Num(tp, digits), Num(vol_in, 2));
+                              position_id, JsonEscape(symbol), dir, opened, Num(open_price, digits), Num(sl, digits), Num(tp, digits), Num(vol_in, 8));
    if(is_closed)
       json += StringFormat(",\"closed_at\":%I64d,\"close_price\":%s,\"profit\":%s", closed, Num(close_value / vol_out, digits), Num(profit, 2));
    else
@@ -300,11 +308,19 @@ bool Post(string positions_json)
       string reply = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
       string hdr = result_headers;
       StringReplace(hdr, "\r\n", " | ");
-      Print("TradeGateSync: reply ", code, " headers: ", StringSubstr(hdr, 0, 400), " · body bytes: ", ArraySize(result));
-      SetStatus(StringFormat("refused (%d): %s", code, Reason(reply)));
+      string st = StringFormat("refused (%d): %s", code, Reason(reply));
+      if(st != g_status) Print("TradeGateSync: reply ", code, " headers: ", StringSubstr(hdr, 0, 400), " · body bytes: ", ArraySize(result));   // once per new reason, not every 30 s
+      SetStatus(st);
       return false;
      }
    string ok = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+   if(StringFind(ok, "\"ok\":true") < 0)
+     {
+      g_ok = false; g_lastCode = 502;
+      SetStatus("unexpected reply (sign-in page?): check the service token");
+      return false;
+     }
+   GlobalVariableSet(LastOkKey(), (double)TimeCurrent());   // restart catches up from here
    bool beat = positions_json == "";   // heartbeat: balance/equity only
    g_beat = TimeLocal();
    g_lastSync = TimeToString(TimeLocal(), TIME_DATE | TIME_SECONDS);
@@ -330,7 +346,8 @@ void Enqueue(ulong position_id)
 //--- send everything queued, BATCH at a time; failed batches stay queued
 void Flush()
   {
-   while(ArraySize(g_queue) > 0)
+   int sends = 0;
+   while(ArraySize(g_queue) > 0 && sends++ < 20)   // at most 20 requests per call: the timer continues, the chart never freezes
      {
       int take = MathMin(g_batch, ArraySize(g_queue));
       string parts = "";
@@ -344,8 +361,16 @@ void Flush()
       if(count > 0 && !Post(parts))
         {
          if((g_lastCode > 999 || g_lastCode == -1) && g_batch > 1) g_batch = MathMax(1, g_batch / 2);   // retry smaller next tick
+         if(g_lastCode == 400 || g_lastCode == 413)   // TradeGate refused the data itself: isolate it, never block the queue forever
+           {
+            if(g_batch > 1) { g_batch = 1; continue; }
+            Print("TradeGateSync: position ", g_queue[0], " was refused by TradeGate and skipped (", g_status, ")");
+            ArrayRemove(g_queue, 0, 1);
+            continue;
+           }
          break;
         }
+      if(count > 0) g_batch = MathMin(10, g_batch * 2);   // recovered: grow back to 10
       g_sent += count;
       ArrayRemove(g_queue, 0, take);
      }
@@ -367,6 +392,7 @@ void QueueSince(datetime from)
       Enqueue(PositionGetTicket(i));
   }
 
+string LastOkKey() { return "TradeGateSync_lastok_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
 string BackfillFlag() { return "TradeGateSync_backfilled_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
 
 int OnInit()
@@ -382,8 +408,12 @@ int OnInit()
    ChartSetInteger(0, CHART_EVENT_MOUSE_MOVE, true);   // needed to drag the panel
    ObjectDelete(0, "TradeGateSync");   // label from versions before 1.15
    Comment("");
+   g_first = true; g_batch = 10; g_ok = false; g_beat = 0; g_catch = TimeLocal(); g_dep = -1; g_depScan = 0;   // globals survive a timeframe/symbol/account change
+   ArrayFree(g_queue);
    bool full = ImportAllHistory && !GlobalVariableCheck(BackfillFlag());
-   QueueSince(full ? 0 : TimeCurrent() - 7 * 86400);   // first run: all history; later: catch up a week
+   datetime from = TimeCurrent() - 7 * 86400;   // catch up a week, or from the last accepted sync if that is older (EA off for weeks)
+   if(GlobalVariableCheck(LastOkKey())) from = (datetime)MathMin((double)from, GlobalVariableGet(LastOkKey()) - 86400);
+   QueueSince(full ? 0 : from);
    SetStatus(StringFormat("started on account %I64d · %d positions to send (%s) · connecting to %s",
                           AccountInfoInteger(ACCOUNT_LOGIN), ArraySize(g_queue), full ? "all history" : "last 7 days", TradeGateUrl));
    EventSetTimer(1);   // send from the timer: OnInit must return quickly
@@ -449,8 +479,11 @@ void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest 
 void OnTimer()
   {
    if(g_first) { g_first = false; EventKillTimer(); EventSetTimer(30); }
+   if(TimeLocal() - g_catch >= 600 && TerminalInfoInteger(TERMINAL_CONNECTED))   // every 10 min: resend the last day (catches closes MT5 never reported)
+     { g_catch = TimeLocal(); QueueSince(TimeCurrent() - 86400); }
    Flush();
    if(ArraySize(g_queue) == 0 && TimeLocal() - g_beat >= 60) Post("");   // live balance/equity once a minute when idle
-   if(ImportAllHistory && !GlobalVariableCheck(BackfillFlag()) && ArraySize(g_queue) == 0) GlobalVariableSet(BackfillFlag(), 1);
+   // history counts as imported only after TradeGate accepted it (a first run that starts offline must not skip it)
+   if(ImportAllHistory && !GlobalVariableCheck(BackfillFlag()) && ArraySize(g_queue) == 0 && g_ok) GlobalVariableSet(BackfillFlag(), 1);
   }
 //+------------------------------------------------------------------+

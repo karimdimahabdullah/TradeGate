@@ -6,6 +6,7 @@
 .bell-pop ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .bell-item { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: start; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .bell-item:hover, .bell-item:focus-visible { background: var(--accent-soft); }
+.bell-item:focus-visible { outline-offset: -2px; } /* not clipped by the popover's overflow */
 .bell-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; }
 .bell-item.unread .bell-dot { background: var(--accent); }
 .bell-item:not(.unread) strong { font-weight: 500; }
@@ -17,7 +18,7 @@
 .badge.new { background: var(--accent); color: var(--on-accent); }
 .seen { display: inline-flex; vertical-align: middle; color: var(--text-3); }
 .seen .icon { width: 16px; height: 16px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .log tbody tr.is-new { background: var(--accent-soft); }
 .log tbody tr.is-new td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .mt5-main .badge.new, .mt5-main .seen { margin-right: 2px; }

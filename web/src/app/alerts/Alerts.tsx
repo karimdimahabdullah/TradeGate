@@ -38,10 +38,13 @@ export function AlertBell() {
   const unread = notes.filter((n) => !n.read_at);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const bellBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false);
+      if (e instanceof KeyboardEvent) {
+        if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); bellBtn.current?.focus(); } // focus back on the bell
+      } else if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
     addEventListener('mousedown', close); addEventListener('keydown', close);
     return () => { removeEventListener('mousedown', close); removeEventListener('keydown', close); };
@@ -49,15 +52,15 @@ export function AlertBell() {
   const go = async (n: Note) => { await markSeen([n]); location.href = n.url; };
   return (
     <div className="bell" ref={box}>
-      <button className="btn btn-icon" aria-label={`Alerts${unread.length ? `: ${unread.length} new` : ''}`} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
+      <button ref={bellBtn} className="btn btn-icon" aria-label={`Alerts${unread.length ? `: ${unread.length} new` : ''}`} aria-expanded={open} aria-controls="bell-pop" onClick={() => setOpen(!open)}>
         <Bell className="icon" aria-hidden />
         {unread.length > 0 && <span className="bell-count num" aria-hidden>{unread.length > 99 ? '99+' : unread.length}</span>}
       </button>
       {open && (
-        <div className="bell-pop card" role="dialog" aria-label="Alerts">
+        <div id="bell-pop" className="bell-pop card" role="region" aria-label="Alerts">
           <header>
             <strong>Alerts</strong>
-            <button className="btn btn-sm" disabled={!unread.length} onClick={() => void markSeen(unread)}><CheckCheck className="icon" aria-hidden />Mark all seen</button>
+            <button className="btn btn-sm" aria-disabled={!unread.length} onClick={() => { if (unread.length) void markSeen(unread); }}><CheckCheck className="icon" aria-hidden />Mark all seen</button>
           </header>
           {notes.length === 0 ? <p className="muted bell-empty">No alerts yet. MT5 entries and closes, new Inbox trades and logged trades show up here.</p> : (
             <ul>

@@ -11,11 +11,22 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   const { results } = await env.DB.prepare('SELECT * FROM trades WHERE synced_at >= ? ORDER BY synced_at LIMIT ?').bind(since, PAGE).all<Row & { synced_at: string }>();
   // Housekeeping piggybacks on routine sync calls (Pages Functions have no cron); no-ops when nothing is due.
   const cutoff = new Date(Date.now() - PURGE_AFTER_MS).toISOString();
-  waitUntil(env.DB.batch([
+  waitUntil(purgeDaily(env, cutoff));
+  return Response.json({ trades: results.map(fromRow), cursor: results.at(-1)?.synced_at ?? since });
+};
+
+// At most once a day: these DELETEs scan whole tables, and sync pulls every 15 s (D1 free tier: 5M rows read/day).
+async function purgeDaily(env: Env, cutoff: string) {
+  const now = Date.now();
+  const due = await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('purge_last', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE CAST(settings.value AS INTEGER) < ?")
+    .bind(String(now), new Date(now).toISOString(), now - 86_400_000).run();
+  if (due.meta.changes === 0) return;
+  await env.DB.batch([
     env.DB.prepare('DELETE FROM notion_sync WHERE trade_id IN (SELECT id FROM trades WHERE deleted_at IS NOT NULL AND deleted_at < ?)').bind(cutoff),
     env.DB.prepare('DELETE FROM trades WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM journal_weeks WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM challenges WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
-  ]).catch(() => {}));
-  return Response.json({ trades: results.map(fromRow), cursor: results.at(-1)?.synced_at ?? since });
-};
+    // seen alerts older than 90 days (the bell shows the latest 30; "New" marks only need unread ones)
+    env.DB.prepare('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?').bind(new Date(now - 90 * 86_400_000).toISOString()),
+  ]).catch(() => {});
+}

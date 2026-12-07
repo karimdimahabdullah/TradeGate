@@ -13,7 +13,8 @@ export const docOf = (r: PosRow): Mt5Doc => ({ ...JSON.parse(r.doc), id: r.id, t
 
 const cols = [...COLUMNS, 'synced_at'];
 const UPSERT_TRADE = `INSERT INTO trades (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
-ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}`;
+ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}
+WHERE excluded.updated_at >= trades.updated_at`; // never overwrite an edit you made while this import ran
 const later = (prev: string) => { const now = new Date().toISOString(); return now > prev ? now : new Date(Date.parse(prev) + 1).toISOString(); };
 
 // POST /api/import/mt5 — from the TradeGateSync EA (service token). Stores positions, links them to checklist trades,
@@ -37,6 +38,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const pairs: string[] = pairsRow ? JSON.parse(pairsRow.value) : DEFAULT_PAIRS;
   // Prop account: linked challenge, else auto-created from the firm detected in MT5's company/server name (user decision).
   const firm = detectFirm(body.account.company, body.account.server);
+  const saveBalance = () => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+    .bind(`mt5_account_${body.login}`, JSON.stringify({ login: body.login, balance: body.account.balance, equity: body.account.equity, at: new Date().toISOString() }), new Date().toISOString());
+  // Heartbeat (no positions, once a minute): only the live balance. Reading every trade here would cost
+  // 1,440 × (all trades) D1 rows a day and exhaust the free tier as the journal grows.
+  if (body.positions.length === 0) {
+    if (body.account.balance != null) await saveBalance().run();
+    return Response.json({ ok: true, received: 0, linked: 0, inbox: 0, open: 0, account: challenge ? 'challenge' : 'personal', challenge: challenge?.name ?? null, firm, created: false });
+  }
   let linked_challenge = challenge ?? null;
   let created = false;
   if (!linked_challenge && firm) {
@@ -92,10 +101,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       .bind(id, JSON.stringify(doc), tradeId, inbox, prev?.created_at ?? now, later(prev?.updated_at ?? ''), now));
   }
   // Live MT5 balance/equity, shown next to the calculated balance (settings row; not in the settings API whitelist).
-  if (body.account.balance != null) {
-    stmts.push(env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
-      .bind(`mt5_account_${body.login}`, JSON.stringify({ login: body.login, balance: body.account.balance, equity: body.account.equity, at: now }), now));
-  }
+  if (body.account.balance != null) stmts.push(saveBalance());
   stmts.push(...noteStmts(env, notes));
   if (stmts.length) await env.DB.batch(stmts);
   if (notes.length) waitUntil(wakeDevices(env)); // alerts: closed in MT5 (log it), entry filled, new in the Inbox

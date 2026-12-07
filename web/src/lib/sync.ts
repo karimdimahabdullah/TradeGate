@@ -288,5 +288,7 @@ export function startSync() {
   void sync();
   addEventListener('online', () => void sync());
   addEventListener('focus', () => void sync());
-  setInterval(() => void sync(), 15_000);
+  let tick = 0;
+  // Every 15 s while visible; once a minute in a hidden tab (keeps D1/Functions free-tier usage low).
+  setInterval(() => { if (!document.hidden || ++tick % 4 === 0) void sync(); }, 15_000);
 }
