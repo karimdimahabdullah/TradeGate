@@ -2,6 +2,7 @@
 // Breaches are checked on the realized balance after each closed trade (no open-position swings: TradeGate
 // records no ticks). Status is decided by the first event (breach or pass) and then frozen; metrics keep running.
 import { DD_LABEL, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
+import type { Mt5Doc } from '../shared/mt5';
 import type { Trade } from './trade';
 
 export type Status = 'ACTIVE' | 'PASSED' | 'FAILED';
@@ -12,6 +13,7 @@ export interface Evaluation {
   tradingDays: number; targetPct: number | null; dailyWorstDip: number; dailyBreachDays: number; dailyLeftToday: number | null;
   consistency: { score: number | null; ok: boolean; needed: number } | null;
   rTotal: number; rAvg: number; trades: number; missingDollars: number; days: DayPoint[];
+  untrackedPnl: number; untrackedCount: number; // MT5 positions dismissed in the Inbox (not journaled, still real P&L)
 }
 
 const METALS: Record<string, number> = { XAU: 100, XAG: 5_000, XPT: 50, XPD: 100 }; // units per standard lot
@@ -63,13 +65,29 @@ function consistency(r: ChallengeRules, dayProfits: number[], total: number) {
   return { score, ok: score != null && score <= r.consistency_pct, needed };
 }
 
+const UNTRACKED = 'mt5:';
+/**
+ * MT5 positions of this challenge's account that you dismissed in the Inbox (closed on/after the start): not in your journal,
+ * but they moved the real balance, so the rules count them (user choice). Pending ones are left to the mismatch warning.
+ */
+export function untrackedFor(c: Challenge, docs: Mt5Doc[]): Trade[] {
+  if (!c.mt5_login) return [];
+  return docs.filter((d) => d.login === c.mt5_login && d.inbox === 'dismissed' && d.closed_at && d.profit != null && tradingDay(d.closed_at, c.rules.day_boundary) >= c.start_date)
+    .map((d) => ({
+      id: `${UNTRACKED}${d.id}`, mode: 'LIVE', pair: d.pair, direction: d.direction, state: 'LOGGED', rules_version: 0, entry_ticked: [], override: false, broken_rules: [],
+      entry_price: d.open_price, sl: d.sl, tp: d.tp, risk_pct: null, opened_at: d.opened_at, exit_price: d.close_price, closed_at: d.closed_at, exit_reason: null, exit_ticked: [],
+      result_r: null, pnl: d.profit, notes: null, screenshot_url: null, created_at: d.created_at, updated_at: d.updated_at, logged_at: d.closed_at, deleted_at: null,
+      account_id: c.id, lots: d.lots,
+    }));
+}
+
 /** Core replay over already-filtered trades. `dollars` picks each trade's $ result. */
 function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => number | null, now = new Date()): Evaluation {
   const start = r.start_balance;
   const lock = r.lock_level ?? start;
   let bal = start, peak = start, floor = start - r.max_dd, worstDD = 0;
   let status: Status = 'ACTIVE', reason: string | null = null, failedOn: string | null = null, passedOn: string | null = null;
-  let dailyWorstDip = 0, dailyBreachDays = 0, missing = 0, rTotal = 0;
+  let dailyWorstDip = 0, dailyBreachDays = 0, missing = 0, rTotal = 0, untrackedPnl = 0, untrackedCount = 0;
   const days: DayPoint[] = [];
   const sorted = [...trades].sort((a, b) => a.closed_at!.localeCompare(b.closed_at!));
   const fail = (why: string, day: string) => { if (status === 'ACTIVE') { status = 'FAILED'; reason = why; failedOn = day; } };
@@ -83,6 +101,7 @@ function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => numbe
       const d = dollars(t);
       if (d == null) missing++;
       bal += d ?? 0;
+      if (t.id.startsWith(UNTRACKED)) { untrackedPnl += d ?? 0; untrackedCount++; }
       rTotal += t.result_r ?? 0;
       low = Math.min(low, bal);
       peak = Math.max(peak, bal);
@@ -108,6 +127,7 @@ function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => numbe
 
   const today = tradingDay(now.toISOString(), r.day_boundary);
   const last = days.at(-1);
+  const journaled = sorted.length - untrackedCount; // R figures and the trade count are your journal's only
   return {
     status, reason, failedOn, passedOn, balance: bal, netPnl: bal - start, floor, peak, worstDD,
     buffer: bal - floor, bufferPct: Math.max(0, Math.min(100, ((bal - floor) / r.max_dd) * 100)),
@@ -115,12 +135,12 @@ function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => numbe
     dailyWorstDip, dailyBreachDays,
     dailyLeftToday: r.daily_loss == null ? null : r.daily_loss - (last?.day === today ? last.open - bal : 0),
     consistency: consistency(r, days.map((x) => x.close - x.open), bal - start),
-    rTotal, rAvg: sorted.length ? rTotal / sorted.length : 0, trades: sorted.length, missingDollars: missing, days,
+    rTotal, rAvg: journaled ? rTotal / journaled : 0, trades: journaled, missingDollars: missing, days, untrackedPnl, untrackedCount,
   };
 }
 
-export function evaluate(c: Challenge, trades: Trade[], now?: Date): Evaluation {
-  return replay(c.rules, challengeTrades(c, trades), (t) => tradeDollars(t, c.rules.start_balance), now);
+export function evaluate(c: Challenge, trades: Trade[], now?: Date, mt5: Mt5Doc[] = []): Evaluation {
+  return replay(c.rules, [...challengeTrades(c, trades), ...untrackedFor(c, mt5)], (t) => tradeDollars(t, c.rules.start_balance), now);
 }
 
 /**

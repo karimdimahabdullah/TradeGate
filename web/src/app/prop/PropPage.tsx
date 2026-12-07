@@ -44,7 +44,8 @@ export function PropPage() {
     addEventListener('popstate', back);
     return () => removeEventListener('popstate', back);
   }, []);
-  const evals = useMemo(() => new Map((challenges ?? []).map((c) => [c.id, evaluate(c, trades)])), [challenges, trades]);
+  const dismissed = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []) ?? []; // MT5 P&L not in the journal
+  const evals = useMemo(() => new Map((challenges ?? []).map((c) => [c.id, evaluate(c, trades, undefined, dismissed)])), [challenges, trades, dismissed]);
 
   if (view.kind === 'edit') {
     const existing = view.id ? challenges?.find((c) => c.id === view.id) : undefined;
@@ -245,6 +246,7 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
         </Widget>
         <Widget title="Current balance" value={money(e.balance)} tone={e.netPnl >= 0 ? 't-ok' : 't-bad'}>
           <span>{money(r.start_balance)} start · {money(e.netPnl, true)} net</span>
+          {e.untrackedCount > 0 && <span>Includes {money(e.untrackedPnl, true)} from {e.untrackedCount} MT5 trade{e.untrackedCount > 1 ? 's' : ''} dismissed in the Inbox (not in your journal)</span>}
           <Mt5Balance login={c.mt5_login} calculated={e.balance} />
         </Widget>
         <Widget title="Worst drawdown" value={money(e.worstDD)}>

@@ -103,12 +103,13 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   // Prop challenges a LIVE trade can belong to (active ones; a trade already on a challenge keeps showing it).
   const challenges = useLive(() => db.challenges.filter((c) => !c.deleted_at).toArray(), []) ?? [];
   const allTrades = useLive(() => db.trades.toArray(), []) ?? [];
+  const dismissed = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []) ?? []; // still count on prop accounts
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
   const accountId = mode === 'LIVE' ? (trade ? trade.account_id ?? null : setup.account_id) : null;
   const account = challenges.find((c) => c.id === accountId);
-  const accountEval = account && evaluate(account, allTrades);
-  const pickable = challenges.filter((c) => c.id === accountId || evaluate(c, allTrades).status === 'ACTIVE');
+  const accountEval = account && evaluate(account, allTrades, undefined, dismissed);
+  const pickable = challenges.filter((c) => c.id === accountId || evaluate(c, allTrades, undefined, dismissed).status === 'ACTIVE');
   const accountNames = ['Personal', ...pickable.map((c) => c.name)];
   const livePair = trade?.pair ?? setupPair;
   const quotes = useQuotes(pairs.includes(livePair) ? pairs : [...pairs, livePair].filter(Boolean));

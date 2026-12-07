@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from './trade';
-import { autoPnl, equityCurve, evaluate, lotPnl, simulate, tradeDollars } from './prop';
+import { autoPnl, equityCurve, evaluate, lotPnl, simulate, tradeDollars, untrackedFor } from './prop';
+import type { Mt5Doc } from '../shared/mt5';
 import { PRESETS, parseChallenge, parseProfiles, parseRules, presetRules, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
 import rulesFile from '../shared/rules.json';
 import { validateRuleSet } from '../shared/ruleset';
@@ -247,4 +248,33 @@ test('account sizes include $5,000 for percentage-based presets', () => {
   const ftmo = PRESETS.find((x) => x.firm === 'FTMO' && x.phase === 'Phase 1')!;
   expect(ftmo.sizes[0]).toBe(5_000);
   expect(presetRules(ftmo, 5_000)).toMatchObject({ max_dd: 500, daily_loss: 250, profit_target: 500 });
+});
+
+describe('untracked MT5 P&L (positions dismissed in the Inbox still moved the prop account)', () => {
+  const c = { ...ch({ daily_loss: 1_000 }), mt5_login: '777' };
+  const pos = (id: string, profit: number, closed_at: string, extra: Partial<Mt5Doc> = {}): Mt5Doc => ({
+    id: `777-${id}`, login: '777', position_id: id, symbol: 'XAUUSD', pair: 'XAUUSD', direction: 'long', opened_at: closed_at, open_price: 2000, sl: null, tp: null, lots: 1,
+    closed_at, close_price: 2001, profit, trade_id: null, inbox: 'dismissed', created_at: closed_at, updated_at: closed_at, deleted_at: null, ...extra,
+  });
+  test('only dismissed, closed positions of this account on/after the start date count', () => {
+    const list = untrackedFor(c, [
+      pos('1', 100, '2026-12-02T10:00:00.000Z'),
+      pos('2', 50, '2026-11-30T10:00:00.000Z'), // before the challenge started
+      pos('3', 70, '2026-12-02T11:00:00.000Z', { inbox: 'pending' }), // still waiting: the mismatch warning covers it
+      pos('4', 30, '2026-12-02T12:00:00.000Z', { login: '888' }), // another account
+      pos('5', 20, '2026-12-02T13:00:00.000Z', { closed_at: null }),
+    ]);
+    expect(list.map((x) => x.pnl)).toEqual([100]);
+    expect(untrackedFor({ ...c, mt5_login: null }, [pos('1', 100, '2026-12-02T10:00:00.000Z')])).toEqual([]);
+  });
+  test('they move balance, drawdown, daily loss and trading days, but not R or the trade count', () => {
+    const e = evaluate(c, [t(200, '2026-12-03T10:00:00.000Z')], undefined, [pos('1', 178.96, '2026-12-02T10:00:00.000Z'), pos('2', -1_100, '2026-12-04T10:00:00.000Z')]);
+    expect(e.balance).toBeCloseTo(50_000 + 178.96 + 200 - 1_100);
+    expect(e.untrackedPnl).toBeCloseTo(178.96 - 1_100);
+    expect(e.untrackedCount).toBe(2);
+    expect(e.tradingDays).toBe(3);
+    expect(e.status).toBe('FAILED'); // −$1,100 in one day breaks the $1,000 daily loss, even though it is not journaled
+    expect(e.trades).toBe(1);
+    expect(e.rTotal).toBe(1);
+  });
 });
