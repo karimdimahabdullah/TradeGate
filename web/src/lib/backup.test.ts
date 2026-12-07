@@ -37,6 +37,14 @@ describe('parseBackup', () => {
     expect(b.weeks).toHaveLength(1);
     expect(b.images[0].bytes[0]).toBe(0x89);
   });
+  test('prop challenges: validated and restored; older backups without them still load', () => {
+    const c = { id: ID(5), name: 'FTMO 100K', firm: 'FTMO', phase: 'Phase 1', start_date: '2026-12-01', txns: [],
+      rules: { start_balance: 100_000, max_dd: 10_000, dd_type: 'static', lock_level: null, daily_loss: 5_000, profit_target: 10_000, min_days: 4, consistency_pct: null, day_boundary: 'prague' },
+      created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', deleted_at: null };
+    expect(parseBackup(JSON.stringify({ ...good(), challenges: [c] })).challenges).toHaveLength(1);
+    expect(parseBackup(JSON.stringify(good())).challenges).toEqual([]);
+    expect(() => parseBackup(JSON.stringify({ ...good(), challenges: [{ ...c, rules: { ...c.rules, max_dd: -5 } }] }))).toThrow(/prop challenge 1/);
+  });
   test('rejects files that are not TradeGate backups', () => {
     expect(() => parseBackup('{"hello":1}')).toThrow(/not a TradeGate backup/);
     expect(() => parseBackup('not json')).toThrow(/not a TradeGate backup/);

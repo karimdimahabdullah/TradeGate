@@ -4,6 +4,7 @@
 import { parseTrade } from '../../functions/lib/trade-row';
 import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
+import { parseChallenge, type Challenge } from '../shared/prop';
 import { parsePairs } from '../shared/settings';
 import { db } from './db';
 import { loggedInOrder } from './metrics';
@@ -19,6 +20,7 @@ export interface Backup {
   pairs: string[];
   trades: Trade[];
   weeks: Week[];
+  challenges?: Challenge[]; // added with prop tracking; older backups have none
   images: { id: string; data: string }[]; // base64 bytes
 }
 
@@ -71,6 +73,9 @@ export function parseBackup(text: string) {
   const weeks = list('weeks').map((x, i) => {
     try { return parseWeek(x, String((x as Week)?.id)); } catch (e) { throw new Error(`journal week ${i + 1}: ${(e as Error).message}`); }
   });
+  const challenges = list('challenges').map((x, i) => {
+    try { return parseChallenge(x, String((x as Challenge)?.id)); } catch (e) { throw new Error(`prop challenge ${i + 1}: ${(e as Error).message}`); }
+  });
   const images = list('images').map((x, i) => {
     const o = x as { id?: unknown; data?: unknown };
     try {
@@ -82,7 +87,7 @@ export function parseBackup(text: string) {
     }
   });
   const pairs = Array.isArray(raw.pairs) ? parsePairs(raw.pairs) : null;
-  return { trades, weeks, images, pairs, created_at: String(raw.created_at ?? '') };
+  return { trades, weeks, challenges, images, pairs, created_at: String(raw.created_at ?? '') };
 }
 
 // ───────────── browser I/O ─────────────
@@ -112,7 +117,7 @@ export async function exportJson() {
 
 /** Full backup file. Screenshots not on this device are fetched from the server; returns how many could not be included. */
 export async function downloadBackup(): Promise<{ trades: number; weeks: number; images: number; missing: number }> {
-  const [trades, weeks, pairsRow] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.meta.get('settings:pairs')]);
+  const [trades, weeks, challenges, pairsRow] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs')]);
   const ids = [...new Set(weeks.flatMap((w) => imageIdsOf(w.doc)))];
   const images: Backup['images'] = [];
   let missing = 0;
@@ -123,7 +128,7 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
   }
   const backup: Backup = {
     format: BACKUP_FORMAT, version: 1, created_at: new Date().toISOString(),
-    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], trades, weeks, images,
+    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], trades, weeks, challenges, images,
   };
   download(`tradegate-backup-${stamp()}.json`, new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   await db.meta.put({ key: 'lastBackupAt', value: backup.created_at });
@@ -133,8 +138,8 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
 /** Merges a backup into this device (newer-only) and queues it for the server. */
 export async function restoreBackup(file: File) {
   const b = parseBackup(await file.text());
-  const count = { trades: 0, weeks: 0, images: 0, skipped: 0 };
-  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.images, db.imageOutbox], async () => {
+  const count = { trades: 0, weeks: 0, challenges: 0, images: 0, skipped: 0 };
+  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.challenges, db.challengeOutbox, db.images, db.imageOutbox], async () => {
     for (const t of b.trades) {
       if (!isNewer(await db.trades.get(t.id), t)) { count.skipped++; continue; }
       await db.trades.put(t);
@@ -146,6 +151,12 @@ export async function restoreBackup(file: File) {
       await db.weeks.put(w);
       await db.weekOutbox.put({ id: w.id });
       count.weeks++;
+    }
+    for (const c of b.challenges) {
+      if (!isNewer(await db.challenges.get(c.id), c)) { count.skipped++; continue; }
+      await db.challenges.put(c);
+      await db.challengeOutbox.put({ id: c.id });
+      count.challenges++;
     }
     for (const img of b.images) {
       if (await db.images.get(img.id)) continue;
@@ -162,12 +173,15 @@ const PURGE_AFTER = 30 * 86_400_000;
 /** Soft-deleted trades/weeks older than 30 days are removed from this device (the server purges its copy too). */
 export async function purgeLocal(now = Date.now()) {
   const cutoff = new Date(now - PURGE_AFTER).toISOString();
-  await db.transaction('rw', db.trades, db.outbox, db.weeks, db.weekOutbox, async () => {
+  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.challenges, db.challengeOutbox], async () => {
     for (const t of await db.trades.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
       if (!(await db.outbox.get(t.id))) await db.trades.delete(t.id);
     }
     for (const w of await db.weeks.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
       if (!(await db.weekOutbox.get(w.id))) await db.weeks.delete(w.id);
+    }
+    for (const c of await db.challenges.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
+      if (!(await db.challengeOutbox.get(c.id))) await db.challenges.delete(c.id);
     }
   });
 }

@@ -36,14 +36,16 @@ export interface Trade {
   updated_at: string;
   logged_at: string | null;
   deleted_at: string | null;
+  account_id: string | null; // prop challenge this LIVE trade belongs to; null = personal
 }
 
-export function newTrade(p: { id: string; mode: Mode; pair: string; direction: Direction; now: string }, rs: RuleSet): Trade {
+export function newTrade(p: { id: string; mode: Mode; pair: string; direction: Direction; now: string; account_id?: string | null }, rs: RuleSet): Trade {
   return {
     id: p.id, mode: p.mode, pair: p.pair, direction: p.direction, state: 'DRAFT', rules_version: rs.version,
     entry_ticked: [], override: false, broken_rules: [], entry_price: null, sl: null, tp: null, risk_pct: null,
     opened_at: null, exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, pnl: null,
     notes: null, screenshot_url: null, created_at: p.now, updated_at: p.now, logged_at: null, deleted_at: null,
+    account_id: p.account_id ?? null,
   };
 }
 

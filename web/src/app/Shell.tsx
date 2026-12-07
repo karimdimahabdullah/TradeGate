@@ -1,4 +1,4 @@
-import { BookOpenText, LayoutDashboard, Moon, PanelTopOpen, Settings, Sun, Table2 } from 'lucide-react';
+import { BookOpenText, LayoutDashboard, Moon, PanelTopOpen, Settings, Sun, Table2, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { db } from '../lib/db';
 import { useLive } from '../lib/live';
@@ -11,6 +11,7 @@ const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/trades', label: 'Trades', icon: Table2 },
   { href: '/journal', label: 'Weekly journal', icon: BookOpenText },
+  { href: '/prop', label: 'Prop challenges', icon: Trophy },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 

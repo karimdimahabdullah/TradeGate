@@ -39,9 +39,10 @@ export const DATABASE_PROPERTIES = {
   'Sample Block #': { number: {} },
   Notes: { rich_text: {} },
   'Screenshot URL': { url: {} },
+  Account: { select: {} }, // prop challenge name or "Personal" (added in phase 9)
 } as const;
 
-export function toNotionProperties(t: Trade, block: number): Record<string, unknown> {
+export function toNotionProperties(t: Trade, block: number, account: string | null = null): Record<string, unknown> {
   const date = (v: string | null) => ({ date: v ? { start: v } : null });
   return {
     'Trade ID': { title: [{ text: { content: t.id } }] },
@@ -64,6 +65,7 @@ export function toNotionProperties(t: Trade, block: number): Record<string, unkn
     'Sample Block #': { number: block },
     Notes: { rich_text: t.notes ? [{ text: { content: t.notes.slice(0, 2000) } }] : [] },
     'Screenshot URL': { url: t.screenshot_url },
+    Account: { select: { name: (account ?? 'Personal').replace(/,/g, '.').slice(0, 100) } },
   };
 }
 
@@ -84,7 +86,7 @@ async function call(env: Env, method: string, path: string, body?: unknown) {
 /** Notion refuses edits to archived (trashed) pages with a 400 that says so. */
 export const isArchivedError = (e: unknown) => /^Notion 400: .*archived/i.test(String((e as Error)?.message ?? e));
 
-export async function getConfig(env: Env): Promise<{ database_id: string; page_id: string } | null> {
+export async function getConfig(env: Env): Promise<{ database_id: string; page_id: string; account_prop?: boolean } | null> {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'notion'").first<{ value: string }>();
   return row ? JSON.parse(row.value) : null;
 }
@@ -97,7 +99,7 @@ export async function setup(env: Env, pageUrl: string) {
     properties: DATABASE_PROPERTIES,
   });
   await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('notion', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
-    .bind(JSON.stringify({ database_id: db.id, page_id }), new Date().toISOString()).run();
+    .bind(JSON.stringify({ database_id: db.id, page_id, account_prop: true }), new Date().toISOString()).run();
   await env.DB.prepare('DELETE FROM notion_sync').run(); // a new database starts empty
   await markAll(env);
 }
@@ -131,10 +133,18 @@ export async function drain(env: Env, max = 20): Promise<void> {
   if (!env.NOTION_TOKEN) return;
   const cfg = await getConfig(env);
   if (!cfg) return;
-  const { results } = await env.DB.prepare(`SELECT ns.page_id AS ns_page_id, t.* FROM notion_sync ns JOIN trades t ON t.id = ns.trade_id
-    WHERE ns.status != 'synced' AND ns.attempts < ? ORDER BY ns.updated_at LIMIT ?`).bind(MAX_ATTEMPTS, max).all<Row & { ns_page_id: string | null }>();
+  if (!cfg.account_prop) {
+    // Databases created before prop tracking lack the Account column: add it once (adding a property is idempotent).
+    await call(env, 'PATCH', `/databases/${cfg.database_id}`, { properties: { Account: DATABASE_PROPERTIES.Account } });
+    await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'notion'").bind(JSON.stringify({ ...cfg, account_prop: true })).run();
+    await sleep(SPACING_MS);
+  }
+  const { results } = await env.DB.prepare(`SELECT ns.page_id AS ns_page_id, json_extract(c.doc, '$.name') AS account_name, t.* FROM notion_sync ns
+    JOIN trades t ON t.id = ns.trade_id LEFT JOIN challenges c ON c.id = t.account_id
+    WHERE ns.status != 'synced' AND ns.attempts < ? ORDER BY ns.updated_at LIMIT ?`).bind(MAX_ATTEMPTS, max).all<Row & { ns_page_id: string | null; account_name: string | null }>();
   for (const row of results) {
-    const t = fromRow(row);
+    const { account_name, ...rest } = row;
+    const t = fromRow(rest as Row & { ns_page_id: string | null });
     try {
       let pageId = row.ns_page_id;
       if (!pageId) {
@@ -148,7 +158,7 @@ export async function drain(env: Env, max = 20): Promise<void> {
       } else {
         const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM trades WHERE mode = ? AND state = 'LOGGED' AND deleted_at IS NULL AND logged_at <= ?")
           .bind(t.mode, t.logged_at).first<{ n: number }>();
-        const properties = toNotionProperties(t, Math.floor(((n?.n ?? 1) - 1) / 20) + 1);
+        const properties = toNotionProperties(t, Math.floor(((n?.n ?? 1) - 1) / 20) + 1, account_name);
         if (pageId) {
           const update = () => call(env, 'PATCH', `/pages/${pageId}`, { properties });
           // TradeGate is the source of truth: a row deleted by hand in Notion is restored, then updated.

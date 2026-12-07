@@ -138,6 +138,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
   const entryRules = enabledRules(rs, 'entry');
   const [armDelete, setArmDelete] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const account = useLive(() => (t.account_id ? db.challenges.get(t.account_id) : Promise.resolve(undefined)), [t.account_id]);
 
   useEffect(() => {
     closeBtn.current?.focus();
@@ -156,6 +157,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
   const rows: [string, string | number | null][] = [
     ['Entry', t.entry_price], ['Stop loss', t.sl], ['Take profit', t.tp], ['Risk %', t.risk_pct],
     ['Exit price', t.exit_price], ['P&L', t.pnl], ['Opened', when(t.opened_at)], ['Closed', when(t.closed_at)], ['Exit reason', t.exit_reason],
+    ...(t.mode === 'LIVE' ? [['Account', account?.name ?? (t.account_id ? 'Deleted challenge' : 'Personal')] as [string, string]] : []),
   ];
 
   return (

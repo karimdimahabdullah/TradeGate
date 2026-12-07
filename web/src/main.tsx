@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { DashboardPage } from './app/dashboard/Dashboard';
 import { JournalPage } from './app/journal/JournalPage';
+import { PropPage } from './app/prop/PropPage';
 import { SettingsPage } from './app/pages';
 import { TradesPage } from './app/TradesPage';
 import { purgeLocal } from './lib/backup';
@@ -21,6 +22,7 @@ const routes: Record<string, () => React.JSX.Element> = {
   '/dashboard': DashboardPage,
   '/trades': TradesPage,
   '/journal': JournalPage,
+  '/prop': PropPage,
   '/settings': SettingsPage,
   '/overlay': Overlay,
 };

@@ -15,6 +15,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
     env.DB.prepare('DELETE FROM notion_sync WHERE trade_id IN (SELECT id FROM trades WHERE deleted_at IS NOT NULL AND deleted_at < ?)').bind(cutoff),
     env.DB.prepare('DELETE FROM trades WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM journal_weeks WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
+    env.DB.prepare('DELETE FROM challenges WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
   ]).catch(() => {}));
   return Response.json({ trades: results.map(fromRow), cursor: results.at(-1)?.synced_at ?? since });
 };

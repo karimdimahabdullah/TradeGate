@@ -1,5 +1,7 @@
+import type Dexie from 'dexie';
 import { db } from './db';
 import type { Week } from '../shared/journal';
+import type { Challenge } from '../shared/prop';
 import type { Trade } from './trade';
 
 export type PushResult<T = Trade> =
@@ -40,7 +42,7 @@ const listeners = new Set<() => void>();
 const setStatus = (s: Partial<SyncStatus>) => { status = { ...status, ...s }; listeners.forEach((l) => l()); };
 export const syncStatus = { get: () => status, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) };
 export const clearConflict = () => setStatus({ conflict: undefined });
-const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count());
+const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count());
 
 const bump = (prev: string | undefined) => {
   const now = new Date().toISOString();
@@ -58,6 +60,65 @@ export async function saveWeek(w: Week): Promise<Week> {
   setStatus({ pending: await pendingCount() });
   void sync();
   return saved;
+}
+
+/** Local-first prop-challenge save (same LWW scheme as journal weeks). */
+export async function saveChallenge(c: Challenge): Promise<Challenge> {
+  const saved = await db.transaction('rw', db.challenges, db.challengeOutbox, async () => {
+    const next = { ...c, updated_at: bump((await db.challenges.get(c.id))?.updated_at) };
+    await db.challenges.put(next);
+    await db.challengeOutbox.put({ id: c.id });
+    return next;
+  });
+  setStatus({ pending: await pendingCount() });
+  void sync();
+  return saved;
+}
+
+// Journal weeks and prop challenges sync the same way: a JSON document per id, LWW by updated_at, pulled by cursor.
+type DocKind<T> = {
+  table: typeof db.weeks | typeof db.challenges; outbox: typeof db.weekOutbox; url: string; listKey: string; cursorKey: string;
+  kind: 'week' | 'challenge'; label: (d: T) => string;
+};
+const WEEKS: DocKind<Week> = { table: db.weeks, outbox: db.weekOutbox, url: '/api/journal', listKey: 'weeks', cursorKey: 'cursor:weeks', kind: 'week', label: (w) => `Week ${w.number}` };
+const CHALLENGES: DocKind<Challenge> = { table: db.challenges, outbox: db.challengeOutbox, url: '/api/challenges', listKey: 'challenges', cursorKey: 'cursor:challenges', kind: 'challenge', label: (c) => c.name };
+
+/** Pushes one document kind's outbox. Returns 'stop' when offline / signed out (keep everything queued). */
+async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind<T>, onError: (m: string) => void): Promise<'ok' | 'stop'> {
+  const table = k.table as unknown as Dexie.Table<T, string>;
+  for (const { id } of await k.outbox.toArray()) {
+    const d = await table.get(id);
+    if (!d) { await k.outbox.delete(id); continue; }
+    const r = await push<T>(`${k.url}/${id}`, JSON.stringify(d), 'application/json');
+    if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return 'stop'; }
+    if (r.kind === 'error') { onError(`${k.label(d)} save failed (${r.message})`); continue; }
+    await db.transaction('rw', k.table, k.outbox, db.conflicts, async () => {
+      const cur = await table.get(id);
+      if (r.kind === 'conflict') {
+        await db.conflicts.add({ at: new Date().toISOString(), kind: k.kind, local: (cur ?? d) as never, server: r.server as never });
+        await table.put(r.server);
+        await k.outbox.delete(id);
+      } else if (cur?.updated_at === d.updated_at) await k.outbox.delete(id);
+    });
+    if (r.kind === 'conflict') setStatus({ conflict: `${k.label(d)} was changed on another device; that newer version was kept (your copy is saved in conflicts).` });
+  }
+  return 'ok';
+}
+
+/** Pulls documents of one kind changed on other devices since its cursor. */
+async function pullDocs<T extends { id: string; updated_at: string }>(k: DocKind<T>): Promise<boolean> {
+  const table = k.table as unknown as Dexie.Table<T, string>;
+  const since = (await db.meta.get(k.cursorKey))?.value ?? '';
+  const res = await fetch(`${k.url}?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
+  if (authLost(res) || !res.ok) return false;
+  const body = (await res.json()) as Record<string, unknown> & { cursor: string };
+  await db.transaction('rw', k.table, k.outbox, db.meta, async () => {
+    for (const d of body[k.listKey] as T[]) {
+      if (acceptServer(await table.get(d.id), d, !!(await k.outbox.get(d.id)))) await table.put(d);
+    }
+    await db.meta.put({ key: k.cursorKey, value: body.cursor });
+  });
+  return true;
 }
 
 /** Stores a (compressed) screenshot locally and queues its upload. */
@@ -152,23 +213,9 @@ async function runOnce() {
     if (r.kind === 'error') { lastError = `Screenshot upload failed (${r.message})`; continue; } // kept locally, retried next time
     await db.imageOutbox.delete(id);
   }
-  for (const { id } of await db.weekOutbox.toArray()) {
-    const w = await db.weeks.get(id);
-    if (!w) { await db.weekOutbox.delete(id); continue; }
-    const r = await push<Week>(`/api/journal/${id}`, JSON.stringify(w), 'application/json');
-    if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return; }
-    if (r.kind === 'error') { lastError = `Journal save failed (${r.message})`; continue; }
-    await db.transaction('rw', db.weeks, db.weekOutbox, db.conflicts, async () => {
-      const cur = await db.weeks.get(id);
-      if (r.kind === 'conflict') {
-        await db.conflicts.add({ at: new Date().toISOString(), kind: 'week', local: cur ?? w, server: r.server });
-        await db.weeks.put(r.server);
-        await db.weekOutbox.delete(id);
-      } else if (cur?.updated_at === w.updated_at) await db.weekOutbox.delete(id);
-    });
-    if (r.kind === 'conflict') setStatus({ conflict: `Week ${w.number} was changed on another device; that newer version was kept (your copy is saved in conflicts).` });
-  }
-  const pulled = (await pull().catch(() => false)) && (await pullWeeks().catch(() => false));
+  const onError = (m: string) => { lastError = m; };
+  if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop') return;
+  const pulled = (await pull().catch(() => false)) && (await pullDocs(WEEKS).catch(() => false)) && (await pullDocs(CHALLENGES).catch(() => false));
   setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await pendingCount() });
 }
 
@@ -187,21 +234,6 @@ async function pull(): Promise<boolean> {
     });
     if (trades.length < 500) return true;
   }
-}
-
-/** Pull journal weeks changed on other devices (same cursor scheme as trades). */
-async function pullWeeks(): Promise<boolean> {
-  const since = (await db.meta.get('cursor:weeks'))?.value ?? '';
-  const res = await fetch(`/api/journal?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
-  if (authLost(res) || !res.ok) return false;
-  const { weeks, cursor } = (await res.json()) as { weeks: Week[]; cursor: string };
-  await db.transaction('rw', db.weeks, db.weekOutbox, db.meta, async () => {
-    for (const w of weeks) {
-      if (acceptServer(await db.weeks.get(w.id), w, !!(await db.weekOutbox.get(w.id)))) await db.weeks.put(w);
-    }
-    await db.meta.put({ key: 'cursor:weeks', value: cursor });
-  });
-  return true;
 }
 
 /** Start background sync: now, on reconnect, on focus, and every 15 s. */

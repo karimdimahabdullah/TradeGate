@@ -32,8 +32,19 @@ describe('parseTrade (untrusted PUT body)', () => {
     ['notes', 'x'.repeat(10_001)],
     ['screenshot_url', 'javascript:alert(1)'],
     ['pair', ''],
+    ['account_id', 'not-a-uuid'],
   ])('rejects bad %s', (field, value) => {
     expect(() => parseTrade({ ...base(), [field]: value }, ID)).toThrow(new RegExp(field));
+  });
+
+  test('account_id: a challenge UUID on LIVE trades only', () => {
+    expect(parseTrade({ ...base(), account_id: ID }, ID).account_id).toBe(ID);
+    expect(() => parseTrade({ ...base(), mode: 'BACKTEST', account_id: ID }, ID)).toThrow(/only LIVE/);
+  });
+
+  test('older clients without account_id → personal (null)', () => {
+    const { account_id: _, ...old } = base();
+    expect(parseTrade(old, ID).account_id).toBeNull();
   });
 
   test('ignores unknown extra fields', () => {

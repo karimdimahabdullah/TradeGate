@@ -5,6 +5,8 @@ import { db } from '../lib/db';
 import { usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
+import { evaluate } from '../lib/prop';
+import { band, money } from '../app/prop/PropPage';
 import { fmtPrice } from '../shared/prices';
 import { trackDocument } from '../lib/theme';
 import { LogoMark, ThemeToggle } from '../app/Shell';
@@ -95,9 +97,17 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const active = activeQ ?? [];
   const [selId, setSelId] = useState<string | null>(null); // null = most recent active; 'new' = setup
   const trade = selId === 'new' ? undefined : active.find((t) => t.id === selId) ?? active[0];
-  const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction }>({ mode: 'LIVE', pair: '', direction: 'long' });
+  const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction; account_id: string | null }>({ mode: 'LIVE', pair: '', direction: 'long', account_id: null });
+  // Prop challenges a LIVE trade can belong to (active ones; a trade already on a challenge keeps showing it).
+  const challenges = useLive(() => db.challenges.filter((c) => !c.deleted_at).toArray(), []) ?? [];
+  const allTrades = useLive(() => db.trades.toArray(), []) ?? [];
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
+  const accountId = mode === 'LIVE' ? (trade ? trade.account_id ?? null : setup.account_id) : null;
+  const account = challenges.find((c) => c.id === accountId);
+  const accountEval = account && evaluate(account, allTrades);
+  const pickable = challenges.filter((c) => c.id === accountId || evaluate(c, allTrades).status === 'ACTIVE');
+  const accountNames = ['Personal', ...pickable.map((c) => c.name)];
   const livePair = trade?.pair ?? setupPair;
   const quotes = useQuotes(pairs.includes(livePair) ? pairs : [...pairs, livePair].filter(Boolean));
   const quote = quotes[livePair];
@@ -156,7 +166,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
   const start = () => run(async () => {
     if (!rs) throw new Error('rules not loaded yet: connect once');
-    const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, pair: setupPair, now: now() }, rs));
+    const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, pair: setupPair, account_id: setup.mode === 'LIVE' ? setup.account_id : null, now: now() }, rs));
     setSelId(t.id);
   });
   const patchSetup = (p: Partial<typeof setup>) => {
@@ -200,7 +210,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const reset = () => {
     setError('');
     setConfirmOverride(null);
-    if (!trade) return setSetup({ mode: 'LIVE', pair: '', direction: 'long' });
+    if (!trade) return setSetup({ mode: 'LIVE', pair: '', direction: 'long', account_id: null });
     if (!armedReset) return setArmedReset(true); // delete needs a second click / Esc
     setArmedReset(false);
     void run(async () => {
@@ -312,6 +322,18 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       )}
 
       <Strip trades={logged} mode={mode} />
+      {account && accountEval && (
+        <a className={`ov-prop ${accountEval.status.toLowerCase()}`} href={`/prop?c=${account.id}`} title="Open this challenge"
+          onClick={(e) => { e.preventDefault(); if (win !== window) win.close(); location.assign(`/prop?c=${account.id}`); }}>
+          <strong>{account.name}</strong>
+          {accountEval.status === 'FAILED' ? <span className="bad">Failed: {accountEval.reason}</span> : <>
+            <span>Buffer <b className={`num t-${band(accountEval.bufferPct)}`}>{money(Math.max(0, accountEval.buffer))}</b> ({Math.round(accountEval.bufferPct)}%)</span>
+            {accountEval.dailyLeftToday != null && <span>Day left <b className="num">{money(Math.max(0, accountEval.dailyLeftToday))}</b></span>}
+            {accountEval.targetPct != null && <span>Target <b className="num">{Math.round(accountEval.targetPct)}%</b></span>}
+            {accountEval.status === 'PASSED' && <span className="ok">Passed</span>}
+          </>}
+        </a>
+      )}
 
       {active.length > 0 && (
         <nav className="tabs" aria-label="Active trades">
@@ -328,11 +350,15 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
       {/* hidden until local trades load, so it never paints the empty form and then jumps to the open trade */}
       <main className="ov-b" hidden={activeQ === undefined}>
-        {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}` : `${setupPair} · ${setup.direction} · ${setup.mode}`, !trade || editable, trade && !preOpen ? backTo('entry', 'setup') : (
+        {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}${account ? ` · ${account.name}` : ''}` : `${setupPair} · ${setup.direction} · ${setup.mode}${account ? ` · ${account.name}` : ''}`, !trade || editable, trade && !preOpen ? backTo('entry', 'setup') : (
           <>
             <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} />
             <Seg label="Direction" options={['long', 'short'] as const} value={trade?.direction ?? setup.direction} onPick={(direction) => patchSetup({ direction })} />
-            <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={trade?.mode ?? setup.mode} onPick={(m) => patchSetup({ mode: m })} />
+            <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={trade?.mode ?? setup.mode} onPick={(m) => patchSetup({ mode: m, ...(m === 'BACKTEST' ? { account_id: null } : {}) })} />
+            {mode === 'LIVE' && accountNames.length > 1 && (
+              <Seg label="Account" options={accountNames} value={account?.name ?? 'Personal'}
+                onPick={(n) => patchSetup({ account_id: pickable.find((c) => c.name === n)?.id ?? null })} />
+            )}
             {!trade && <button className="btn btn-primary go" onClick={start} disabled={!rs}>Start checklist <kbd>Enter</kbd></button>}
           </>
         ))}

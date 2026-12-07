@@ -31,7 +31,7 @@ describe('pageIdFromUrl', () => {
 describe('database layout (spec fields)', () => {
   test('has every property from the spec, Trade ID as the title', () => {
     expect(Object.keys(DATABASE_PROPERTIES)).toEqual(['Trade ID', 'Date Opened', 'Date Closed', 'Pair', 'Direction', 'Mode', 'Entry', 'SL', 'TP', 'Exit',
-      'Risk %', 'Result R', 'P&L', 'Rules Followed', 'Rules Broken', 'Exit Reason', 'Rules Version', 'Sample Block #', 'Notes', 'Screenshot URL']);
+      'Risk %', 'Result R', 'P&L', 'Rules Followed', 'Rules Broken', 'Exit Reason', 'Rules Version', 'Sample Block #', 'Notes', 'Screenshot URL', 'Account']);
     expect(DATABASE_PROPERTIES['Trade ID']).toEqual({ title: {} });
   });
 });
@@ -49,6 +49,10 @@ describe('toNotionProperties', () => {
     expect(p['Exit Reason']).toEqual({ multi_select: [{ name: 'trailed stop' }] });
     expect(p['Sample Block #']).toEqual({ number: 3 });
     expect(p['Screenshot URL']).toEqual({ url: 'https://tradingview.com/x' });
+  });
+  test('Account: challenge name, or Personal', () => {
+    expect(p.Account).toEqual({ select: { name: 'Personal' } });
+    expect(toNotionProperties(t, 3, 'FTMO 100K, Phase 1').Account).toEqual({ select: { name: 'FTMO 100K. Phase 1' } }); // commas aren't allowed in select names
   });
   test('notes are cut to Notion’s 2000-character text limit', () => {
     expect((p.Notes as { rich_text: { text: { content: string } }[] }).rich_text[0].text.content).toHaveLength(2000);

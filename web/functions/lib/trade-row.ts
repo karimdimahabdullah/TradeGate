@@ -3,7 +3,7 @@ import type { Trade } from '../../src/lib/trade';
 export const COLUMNS = [
   'id', 'mode', 'pair', 'direction', 'state', 'rules_version', 'entry_ticked', 'override', 'broken_rules',
   'entry_price', 'sl', 'tp', 'risk_pct', 'opened_at', 'exit_price', 'closed_at', 'exit_reason', 'exit_ticked',
-  'result_r', 'pnl', 'notes', 'screenshot_url', 'created_at', 'updated_at', 'logged_at', 'deleted_at',
+  'result_r', 'pnl', 'notes', 'screenshot_url', 'created_at', 'updated_at', 'logged_at', 'deleted_at', 'account_id',
 ] as const;
 
 export type Row = Record<(typeof COLUMNS)[number], string | number | null>;
@@ -45,6 +45,8 @@ export function parseTrade(input: unknown, urlId: string): Trade {
   str(b, 'notes', 10_000, true);
   str(b, 'screenshot_url', 2_000, true);
   if (b.screenshot_url != null && !/^https?:\/\//i.test(b.screenshot_url as string)) throw new Error('screenshot_url: must be http(s)');
+  if (b.account_id != null && (typeof b.account_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(b.account_id))) throw new Error('account_id: challenge UUID or null');
+  if (b.account_id != null && b.mode !== 'LIVE') throw new Error('account_id: only LIVE trades belong to a challenge');
   return Object.fromEntries(COLUMNS.map((k) => [k, b[k] ?? null])) as unknown as Trade;
 }
 
