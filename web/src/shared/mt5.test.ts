@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'vitest';
+import rulesFile from './rules.json';
+import { validateRuleSet } from './ruleset';
+import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
+import { applyEntry, autoClose, findMatch, guessExitReason, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
+
+const rs = validateRuleSet(rulesFile);
+const ALL = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
+const PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'];
+const pos = (o: Partial<Mt5Position> = {}): Mt5Position => ({
+  login: '1234567', position_id: '987', symbol: 'XAUUSD', direction: 'long', opened_at: '2026-12-08T10:00:00.000Z', open_price: 2000,
+  sl: 1990, tp: 2030, lots: 0.5, closed_at: null, close_price: null, profit: null, ...o,
+});
+let n = 0;
+const draft = (at: string, o: Partial<Trade> = {}): Trade => ({ ...newTrade({ id: `t${++n}`, mode: 'LIVE', pair: 'XAUUSD', direction: 'long', now: at }, rs), ...o });
+
+describe('parseImport (EA body, trust boundary)', () => {
+  const body = { login: 1234567, positions: [{ ...pos(), login: undefined, position_id: 987, direction: 'buy' }] };
+  test('normalises numbers to strings and buy/sell to long/short', () => {
+    const r = parseImport(body);
+    expect(r.login).toBe('1234567');
+    expect(r.positions[0]).toMatchObject({ login: '1234567', position_id: '987', direction: 'long', lots: 0.5 });
+  });
+  test.each([
+    ['bad login', { ...body, login: 'abc' }],
+    ['too many', { ...body, positions: Array.from({ length: 501 }, () => body.positions[0]) }],
+    ['bad time', { ...body, positions: [{ ...body.positions[0], opened_at: 'today' }] }],
+    ['bad lots', { ...body, positions: [{ ...body.positions[0], lots: -1 }] }],
+    ['close without price', { ...body, positions: [{ ...body.positions[0], closed_at: '2026-12-08T12:00:00.000Z', close_price: null }] }],
+  ])('rejects %s', (_, b) => expect(() => parseImport(b)).toThrow());
+});
+
+describe('normalizeSymbol', () => {
+  test.each([['XAUUSD.m', 'XAUUSD'], ['xauusdm', 'XAUUSD'], ['GOLD', 'XAUUSD'], ['USDJPY.pro', 'USDJPY'], ['GBPUSD#', 'GBPUSD'], ['US30.cash', 'US30CASH']])(
+    '%s → %s', (s, want) => expect(normalizeSymbol(s, PAIRS)).toBe(want));
+});
+
+describe('findMatch', () => {
+  test('a checklist started before the MT5 entry (same pair, direction, account) matches', () => {
+    const t = draft('2026-12-08T09:40:00.000Z');
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [t], null, new Set())?.id).toBe(t.id);
+  });
+  test('wrong direction, other account, too old, already linked, or BACKTEST → no match', () => {
+    const p = { pair: 'XAUUSD', ...pos() };
+    expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { direction: 'short' })], null, new Set())).toBeUndefined();
+    expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { account_id: 'c1' })], null, new Set())).toBeUndefined();
+    expect(findMatch(p, [draft('2026-12-08T04:00:00.000Z')], null, new Set())).toBeUndefined();
+    const linked = draft('2026-12-08T09:40:00.000Z');
+    expect(findMatch(p, [linked], null, new Set([linked.id]))).toBeUndefined();
+    expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { mode: 'BACKTEST' })], null, new Set())).toBeUndefined();
+  });
+  test('an already-open or logged trade matches when its open time is within 15 minutes (history backfill)', () => {
+    const logged = draft('2026-12-08T09:00:00.000Z', { state: 'LOGGED', opened_at: '2026-12-08T10:05:00.000Z', closed_at: '2026-12-08T12:03:00.000Z' });
+    expect(findMatch({ pair: 'XAUUSD', ...pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2010 }) }, [logged], null, new Set())?.id).toBe(logged.id);
+    const far = draft('2026-12-08T09:00:00.000Z', { state: 'OPEN', opened_at: '2026-12-08T10:30:00.000Z' }); // 30 min off
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [far], null, new Set())).toBeUndefined();
+  });
+  test('a still-open MT5 position never matches a finished (closed/logged) trade', () => {
+    const logged = draft('2026-12-08T09:00:00.000Z', { state: 'LOGGED', opened_at: '2026-12-08T09:58:00.000Z', closed_at: '2026-12-08T09:59:00.000Z' });
+    const fresh = draft('2026-12-08T09:59:30.000Z');
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [logged, fresh], null, new Set())?.id).toBe(fresh.id);
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [logged], null, new Set())).toBeUndefined();
+  });
+  test('a closed MT5 position matches a finished trade only if it also closed within 15 minutes', () => {
+    const p = { pair: 'XAUUSD', ...pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2010 }) };
+    const near = draft('2026-12-08T09:00:00.000Z', { state: 'LOGGED', opened_at: '2026-12-08T10:01:00.000Z', closed_at: '2026-12-08T12:05:00.000Z' });
+    const other = draft('2026-12-08T09:00:00.000Z', { state: 'LOGGED', opened_at: '2026-12-08T10:01:00.000Z', closed_at: '2026-12-08T10:20:00.000Z' });
+    expect(findMatch(p, [near], null, new Set())?.id).toBe(near.id);
+    expect(findMatch(p, [other], null, new Set())).toBeUndefined();
+  });
+  test('picks the closest candidate', () => {
+    const a = draft('2026-12-08T08:00:00.000Z'), b = draft('2026-12-08T09:55:00.000Z');
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [a, b], null, new Set())?.id).toBe(b.id);
+  });
+});
+
+describe('applyEntry', () => {
+  const ticked = () => ALL.reduce((t, id) => toggleEntry(t, id, rs), draft('2026-12-08T09:40:00.000Z'));
+  test('pre-open checklist → OPEN with MT5 entry, SL, TP, lots and time', () => {
+    expect(applyEntry(ticked(), pos(), rs)).toMatchObject({ state: 'OPEN', entry_price: 2000, sl: 1990, tp: 2030, lots: 0.5, opened_at: '2026-12-08T10:00:00.000Z', override: false });
+  });
+  test('checklist not finished → opened as an override (the trade was taken: never lose it, record the violation)', () => {
+    const t = applyEntry(draft('2026-12-08T09:40:00.000Z'), pos(), rs)!;
+    expect(t).toMatchObject({ state: 'OPEN', override: true });
+    expect(t.broken_rules).toEqual(ALL);
+  });
+  test('no SL in MT5 → left for the user (R needs a stop)', () => expect(applyEntry(ticked(), pos({ sl: null }), rs)).toBeNull());
+  test('already OPEN → exact entry, lots and time from MT5', () => {
+    const open = openTrade(ticked(), { entry_price: 2001, sl: 1991, tp: null, risk_pct: 1 }, rs, '2026-12-08T10:02:00.000Z');
+    expect(applyEntry(open, pos(), rs)).toMatchObject({ state: 'OPEN', entry_price: 2000, sl: 1990, tp: 2030, lots: 0.5, opened_at: '2026-12-08T10:00:00.000Z' });
+  });
+  test('closed / logged trades are never changed', () => {
+    expect(applyEntry({ ...ticked(), state: 'LOGGED' }, pos(), rs)).toBeNull();
+  });
+});
+
+describe('guessExitReason', () => {
+  test('closed at SL / TP / elsewhere', () => {
+    expect(guessExitReason(pos({ close_price: 1990.1 }))).toBe('SL hit');
+    expect(guessExitReason(pos({ close_price: 2029.9 }))).toBe('TP hit');
+    expect(guessExitReason(pos({ close_price: 2012 }))).toBeNull();
+  });
+});
+
+describe('noChecklistTrade (Inbox → "Log as no checklist")', () => {
+  test('a logged LIVE trade with every required entry rule broken, exact prices, lots, net P&L and R', () => {
+    const t = noChecklistTrade({ ...pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2020, profit: 985.5 }), pair: 'XAUUSD' }, rs, 'c1', 'id1', '2026-12-08T13:00:00.000Z');
+    expect(t).toMatchObject({ id: 'id1', mode: 'LIVE', state: 'LOGGED', account_id: 'c1', entry_price: 2000, exit_price: 2020, sl: 1990, lots: 0.5,
+      pnl: 985.5, result_r: 2, override: true, logged_at: '2026-12-08T13:00:00.000Z', rules_version: rs.version });
+    expect(t.broken_rules).toEqual(ALL);
+    expect(t.notes).toMatch(/MT5 position 987/);
+  });
+  test('an SL typed in the Inbox is used when MT5 had none', () => {
+    const t = noChecklistTrade({ ...pos({ sl: null, closed_at: '2026-12-08T12:00:00.000Z', close_price: 1995, profit: -250 }), pair: 'XAUUSD' }, rs, null, 'id2', '2026-12-08T13:00:00.000Z', 1990);
+    expect(t).toMatchObject({ sl: 1990, result_r: -0.5 });
+  });
+});
+
+describe('autoClose (MT5 closed a linked checklist trade: closed for you, you mark exit rules and log)', () => {
+  const opened = () => openTrade(ALL.reduce((t, id) => toggleEntry(t, id, rs), draft('2026-12-08T09:40:00.000Z')),
+    { entry_price: 2000, sl: 1990, tp: 2030, risk_pct: null, lots: 0.5 }, rs, '2026-12-08T10:00:00.000Z');
+  test('CLOSED with MT5 exit, time, net P&L and R; exit rules left for you; reason guessed', () => {
+    const t = autoClose(opened(), pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2030, profit: 1497 }), rs)!;
+    expect(t).toMatchObject({ state: 'CLOSED', exit_price: 2030, closed_at: '2026-12-08T12:00:00.000Z', pnl: 1497, result_r: 3, exit_reason: 'TP hit', exit_ticked: [], broken_rules: [] });
+  });
+  test('held past the Friday 22:00 UTC close → X5 recorded as broken', () => {
+    expect(autoClose(opened(), pos({ closed_at: '2026-12-14T08:00:00.000Z', close_price: 2010, profit: 490 }), rs)!.broken_rules).toEqual(['X5']);
+  });
+  test('only OPEN trades with an SL, and only closed positions', () => {
+    expect(autoClose(opened(), pos(), rs)).toBeNull();
+    expect(autoClose(draft('2026-12-08T09:40:00.000Z'), pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2030, profit: 1 }), rs)).toBeNull();
+  });
+});

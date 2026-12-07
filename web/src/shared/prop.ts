@@ -36,6 +36,7 @@ export interface Challenge {
   start_date: string; // YYYY-MM-DD: trades closed before this day don't count
   rules: ChallengeRules;
   txns: Txn[];
+  mt5_login?: string | null; // MT5 account number: trades the EA imports from it belong to this challenge
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -61,7 +62,7 @@ const futures = (firm: string, program: string, phase: string, table: Record<num
   rules: (size) => ({ start_balance: size, max_dd: table[size][1], dd_type: o.dd, lock_level: null, daily_loss: o.daily?.[size] ?? null,
     profit_target: table[size][0], min_days: o.days, consistency_pct: o.consistency ?? null, day_boundary: 'ny17' }),
 });
-export const SIZES = [10_000, 25_000, 50_000, 100_000, 200_000];
+export const SIZES = [5_000, 10_000, 25_000, 50_000, 100_000, 200_000];
 
 // shortcut: hand-entered Dec 2026 from each firm's public rules (third-party summaries where the firm's page was unclear);
 // programs and numbers change often, so the form says "check with your firm". Update this table when a firm changes rules.
@@ -156,10 +157,12 @@ export function parseChallenge(input: unknown, urlId: string): Challenge {
     if (typeof t.date !== 'string' || !YMD.test(t.date)) throw new Error(`txns[${i}].date: YYYY-MM-DD required`);
     return { id: t.id, kind: t.kind, amount: money(t.amount, `txns[${i}].amount`)!, date: t.date, note: text(t.note ?? '', `txns[${i}].note`, 200) } as Txn;
   });
+  if (c.mt5_login != null && c.mt5_login !== '' && (typeof c.mt5_login !== 'string' || !/^\d{1,20}$/.test(c.mt5_login))) throw new Error('mt5_login: account number (digits) or empty');
   const name = text(c.name, 'name', 80);
   if (!name.trim()) throw new Error('name: required');
   return {
     id: urlId, name, firm: text(c.firm, 'firm', 60), phase: text(c.phase, 'phase', 40), start_date: c.start_date, rules: parseRules(c.rules), txns,
+    mt5_login: (c.mt5_login as string | null | undefined) || null,
     created_at: c.created_at as string, updated_at: c.updated_at as string, deleted_at: (c.deleted_at as string | null) ?? null,
   };
 }

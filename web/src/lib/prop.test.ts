@@ -147,7 +147,12 @@ describe('simulate (retroactive, R-based)', () => {
 
 describe('parseChallenge (untrusted PUT body)', () => {
   const ID = '7d2c4f0e-1b2a-4c3d-9e8f-0a1b2c3d4e5f';
-  const good = () => ({ ...ch(), id: ID, txns: [{ id: 'x1', kind: 'deposit', amount: 155, date: '2026-12-01', note: 'FTMO fee' }] });
+  const good = () => ({ ...ch(), id: ID, mt5_login: null, txns: [{ id: 'x1', kind: 'deposit', amount: 155, date: '2026-12-01', note: 'FTMO fee' }] });
+  test('MT5 account number: digits or empty', () => {
+    expect(parseChallenge({ ...good(), mt5_login: '5012345' }, ID).mt5_login).toBe('5012345');
+    expect(parseChallenge({ ...good(), mt5_login: '' }, ID).mt5_login).toBeNull();
+    expect(() => parseChallenge({ ...good(), mt5_login: '50-12' }, ID)).toThrow(/mt5_login/);
+  });
   test('accepts a valid challenge and drops unknown fields', () => {
     const c = parseChallenge({ ...good(), evil: 1 }, ID);
     expect(c).toEqual(good());
@@ -236,4 +241,10 @@ describe('parseProfiles (custom firm profiles)', () => {
     expect(() => parseProfiles([{ ...prof, name: '' }])).toThrow();
     expect(() => parseProfiles(Array.from({ length: 101 }, (_, i) => ({ ...prof, id: `p${i}` })))).toThrow();
   });
+});
+
+test('account sizes include $5,000 for percentage-based presets', () => {
+  const ftmo = PRESETS.find((x) => x.firm === 'FTMO' && x.phase === 'Phase 1')!;
+  expect(ftmo.sizes[0]).toBe(5_000);
+  expect(presetRules(ftmo, 5_000)).toMatchObject({ max_dd: 500, daily_loss: 250, profit_target: 500 });
 });

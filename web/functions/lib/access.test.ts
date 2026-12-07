@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type CryptoKey, type JWTVerifyGetKey } from 'jose';
-import { verifyAccessJwt } from './access';
+import { verifyAccessJwt, verifyServiceJwt } from './access';
 
 const TEAM = 'myteam.cloudflareaccess.com';
 const AUD = 'aud-tag-123';
@@ -61,5 +61,21 @@ describe('verifyAccessJwt', () => {
 
   test('rejects a token signed by another key', async () => {
     await expect(verifyAccessJwt(await sign({ email: EMAIL }, { key: otherPriv }), cfg())).rejects.toThrow();
+  });
+});
+
+describe('verifyServiceJwt (MT5 EA via an Access service token)', () => {
+  const CLIENT = 'abc123.access';
+  const scfg = () => ({ teamDomain: TEAM, aud: AUD, clientId: CLIENT, keys });
+  test('accepts the configured service token', async () => {
+    expect(await verifyServiceJwt(await sign({ common_name: CLIENT }), scfg())).toBe(CLIENT);
+  });
+  test('rejects another service token, a user token, and an unset client id', async () => {
+    await expect(verifyServiceJwt(await sign({ common_name: 'other.access' }), scfg())).rejects.toThrow(/not allowed/);
+    await expect(verifyServiceJwt(await sign({ email: EMAIL }), scfg())).rejects.toThrow(/not allowed/);
+    await expect(verifyServiceJwt(await sign({ common_name: CLIENT }), { ...scfg(), clientId: '' })).rejects.toThrow(/not configured/);
+  });
+  test('rejects a token signed by another key', async () => {
+    await expect(verifyServiceJwt(await sign({ common_name: CLIENT }, { key: otherPriv }), scfg())).rejects.toThrow();
   });
 });

@@ -2,6 +2,7 @@ import type Dexie from 'dexie';
 import { db } from './db';
 import type { Week } from '../shared/journal';
 import type { Challenge } from '../shared/prop';
+import type { Mt5Doc } from '../shared/mt5';
 import type { Trade } from './trade';
 
 export type PushResult<T = Trade> =
@@ -42,7 +43,7 @@ const listeners = new Set<() => void>();
 const setStatus = (s: Partial<SyncStatus>) => { status = { ...status, ...s }; listeners.forEach((l) => l()); };
 export const syncStatus = { get: () => status, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) };
 export const clearConflict = () => setStatus({ conflict: undefined });
-const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count());
+const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count()) + (await db.mt5Outbox.count());
 
 const bump = (prev: string | undefined) => {
   const now = new Date().toISOString();
@@ -75,12 +76,26 @@ export async function saveChallenge(c: Challenge): Promise<Challenge> {
   return saved;
 }
 
+/** Inbox action on an imported MT5 position (attach / logged / dismissed): local first, then synced. */
+export async function saveMt5(d: Mt5Doc): Promise<Mt5Doc> {
+  const saved = await db.transaction('rw', db.mt5, db.mt5Outbox, async () => {
+    const next = { ...d, updated_at: bump((await db.mt5.get(d.id))?.updated_at) };
+    await db.mt5.put(next);
+    await db.mt5Outbox.put({ id: d.id });
+    return next;
+  });
+  setStatus({ pending: await pendingCount() });
+  void sync();
+  return saved;
+}
+
 // Journal weeks and prop challenges sync the same way: a JSON document per id, LWW by updated_at, pulled by cursor.
 type DocKind<T> = {
-  table: typeof db.weeks | typeof db.challenges; outbox: typeof db.weekOutbox; url: string; listKey: string; cursorKey: string;
-  kind: 'week' | 'challenge'; label: (d: T) => string;
+  table: typeof db.weeks | typeof db.challenges | typeof db.mt5; outbox: typeof db.weekOutbox; url: string; listKey: string; cursorKey: string;
+  kind: 'week' | 'challenge' | 'mt5'; label: (d: T) => string;
 };
 const WEEKS: DocKind<Week> = { table: db.weeks, outbox: db.weekOutbox, url: '/api/journal', listKey: 'weeks', cursorKey: 'cursor:weeks', kind: 'week', label: (w) => `Week ${w.number}` };
+const MT5: DocKind<Mt5Doc> = { table: db.mt5, outbox: db.mt5Outbox, url: '/api/import/mt5', listKey: 'positions', cursorKey: 'cursor:mt5', kind: 'mt5', label: (d) => `MT5 position ${d.position_id}` };
 const CHALLENGES: DocKind<Challenge> = { table: db.challenges, outbox: db.challengeOutbox, url: '/api/challenges', listKey: 'challenges', cursorKey: 'cursor:challenges', kind: 'challenge', label: (c) => c.name };
 
 /** Pushes one document kind's outbox. Returns 'stop' when offline / signed out (keep everything queued). */
@@ -214,8 +229,8 @@ async function runOnce() {
     await db.imageOutbox.delete(id);
   }
   const onError = (m: string) => { lastError = m; };
-  if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop') return;
-  const pulled = (await pull().catch(() => false)) && (await pullDocs(WEEKS).catch(() => false)) && (await pullDocs(CHALLENGES).catch(() => false));
+  if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop' || (await pushDocs(MT5, onError)) === 'stop') return;
+  const pulled = (await pull().catch(() => false)) && (await pullDocs(WEEKS).catch(() => false)) && (await pullDocs(CHALLENGES).catch(() => false)) && (await pullDocs(MT5).catch(() => false));
   setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await pendingCount() });
 }
 

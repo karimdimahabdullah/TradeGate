@@ -25,7 +25,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // API calls always hit the network (sync handles offline); /cdn-cgi/ is Cloudflare Access's login
         // callback, which must reach the edge or sign-in ends on the app's "Page not found".
-        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//, /\.(mq5|ex5)$/],
         runtimeCaching: [{
           // Journal screenshots never change (new picture = new id), so cache-first keeps them viewable offline.
           urlPattern: ({ url }) => url.pathname.startsWith('/api/images/'),

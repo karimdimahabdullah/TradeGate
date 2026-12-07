@@ -6,6 +6,8 @@ import { usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate } from '../lib/prop';
+import { useMt5For } from '../app/mt5/Mt5';
+import { guessExitReason } from '../shared/mt5';
 import { band, money } from '../app/prop/PropPage';
 import { fmtPrice } from '../shared/prices';
 import { trackDocument } from '../lib/theme';
@@ -132,6 +134,21 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     setConfirmOverride(null);
     setError('');
   }, [trade?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // MT5 import: the linked position fills the details (before entry) and the exit (after MT5 closed it).
+  const mt5 = useMt5For(trade?.id);
+  useEffect(() => {
+    if (!mt5 || !trade) return;
+    const s = (v: number | null) => (v == null ? '' : String(v));
+    if (trade.state === 'DRAFT' || trade.state === 'TRADEABLE') {
+      setDet((d) => ({ ...d, entry: d.entry || s(mt5.open_price), sl: d.sl || s(mt5.sl), tp: d.tp || s(mt5.tp), lots: d.lots || s(mt5.lots) }));
+    }
+    if (trade.state === 'OPEN' && mt5.closed_at) {
+      setEx((x) => ({
+        ...x, price: x.price || s(mt5.close_price), pnl: x.pnl || s(mt5.profit), reason: x.reason || guessExitReason(mt5) || '',
+        time: x.time || toLocalInput(mt5.closed_at!), orig: x.orig ?? mt5.closed_at, // exact MT5 close time unless edited
+      }));
+    }
+  }, [mt5?.updated_at, trade?.id, trade?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setExpanded(null), [trade?.id]);
   // Moving forward (open, close) returns to the default step; stepping back sets its own step.
   const prevState = useRef(trade?.state);
@@ -203,8 +220,18 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     await saveTrade(closed);
   });
   const doLog = () => run(async () => {
-    if (!trade) return;
-    await saveTrade(logTrade(trade, now()));
+    if (!trade || !rs) return;
+    let t = trade;
+    if (needsMarks) {
+      // Re-apply the MT5 close with your exit-rule marks (closeTrade validates them and re-adds X5 if due).
+      const reason = ex.reason || trade.exit_reason;
+      if (!reason) throw new Error('pick an exit reason');
+      t = closeTrade(reopen(trade, 'exit', rs), {
+        exit_price: trade.exit_price!, closed_at: trade.closed_at!, exit_reason: reason, marks: ex.marks,
+        pnl: trade.pnl, notes: trade.notes, screenshot_url: trade.screenshot_url,
+      }, rs);
+    }
+    await saveTrade(logTrade(t, now()));
     setSelId(null);
   });
   const stepBack = (to: 'entry' | 'exit') => run(async () => {
@@ -232,6 +259,28 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
   const entryRules = rs ? enabledRules(rs, 'entry') : [];
   const exitRules = rs ? enabledRules(rs, 'exit') : [];
+  // MT5 closed this trade for you: exit rules still need your marks before it is logged.
+  const needsMarks = !!mt5 && trade?.state === 'CLOSED' && trade.exit_ticked.length === 0
+    && !trade.broken_rules.some((id) => id !== 'X5' && exitRules.some((r) => r.id === id));
+  const exitMarks = (
+    <ul className="rules">
+      {exitRules.map((r, i) => {
+        const m = ex.marks[r.id] ?? 'na';
+        return (
+          <li key={r.id} className="xrule">
+            <span className="rule-l" title={r.text}><kbd>{i + 1}</kbd> {r.label}</span>
+            <div className="tri" role="radiogroup" aria-label={r.label}>
+              {(['followed', 'broken', 'na'] as const).map((v) => (
+                <button key={v} role="radio" aria-checked={m === v} className={`t-${v}`} onClick={() => setEx((x) => ({ ...x, marks: { ...x.marks, [r.id]: v } }))}>
+                  {v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
+                </button>
+              ))}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   // Keyboard: 1–9 tick rules, Enter advances, Esc cancels.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -260,7 +309,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (typing || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
     const i = Number(e.key) - 1;
     if (preOpen && entryRules[i]) void toggle(entryRules[i].id);
-    else if (trade?.state === 'OPEN' && exitRules[i]) cycleExit(exitRules[i].id);
+    else if ((trade?.state === 'OPEN' || needsMarks) && exitRules[i]) cycleExit(exitRules[i].id);
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyRef.current(e);
@@ -388,6 +437,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
         {sec('details', 'Trade details', trade && !preOpen ? `${trade.entry_price} / SL ${trade.sl}${trade.tp != null ? ` / TP ${trade.tp}` : ''}` : '', editable, !preOpen ? backTo('entry', 'details') : (
           <>
+            {mt5 && <p className="ov-mt5" role="status">MT5 position #{mt5.position_id} · {mt5.lots} lots at {mt5.open_price}{mt5.sl == null ? ' · add the SL you used' : ''}</p>}
             {marketLine}
             <div className="grid2">
               <Field label="Entry" value={det.entry} onChange={(entry) => setDet({ ...det, entry })} inputRef={entryInput} />
@@ -416,26 +466,11 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
           </>
         ))}
 
-        {sec('exit', 'Exit rules', trade?.state === 'CLOSED' ? `${trade.exit_reason} · ${fmtR(trade.result_r)}` : '', trade?.state === 'OPEN' || trade?.state === 'CLOSED', trade?.state === 'CLOSED' ? backTo('exit', 'exit') : (
+        {sec('exit', 'Exit rules', trade?.state === 'CLOSED' ? `${trade.exit_reason ?? 'closed in MT5'} · ${fmtR(trade.result_r)}` : '', trade?.state === 'OPEN' || trade?.state === 'CLOSED', trade?.state === 'CLOSED' ? backTo('exit', 'exit') : (
           <>
+            {mt5?.closed_at && <p className="ov-mt5" role="status">Closed in MT5 at <strong className="num">{mt5.close_price}</strong>{mt5.profit != null && <> · <strong className="num">{money(mt5.profit, true)}</strong> net</>}. Exit filled in: mark the exit rules and close.</p>}
             {marketLine}
-            <ul className="rules">
-              {exitRules.map((r, i) => {
-                const m = ex.marks[r.id] ?? 'na';
-                return (
-                  <li key={r.id} className="xrule">
-                    <span className="rule-l" title={r.text}><kbd>{i + 1}</kbd> {r.label}</span>
-                    <div className="tri" role="radiogroup" aria-label={r.label}>
-                      {(['followed', 'broken', 'na'] as const).map((v) => (
-                        <button key={v} role="radio" aria-checked={m === v} className={`t-${v}`} onClick={() => setEx((x) => ({ ...x, marks: { ...x.marks, [r.id]: v } }))}>
-                          {v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            {exitMarks}
             <p className="hint">X5 is marked Broken automatically if the trade was held past Friday 22:00 UTC.</p>
             <Seg label="Exit reason" options={EXIT_REASONS} value={ex.reason} onPick={pickReason} />
             <div className="grid2">
@@ -461,6 +496,11 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
         {sec('log', 'Log', '', trade?.state === 'CLOSED', trade && (
           <>
+            {needsMarks && <>
+              <p className="ov-mt5" role="status">Closed in MT5 at <strong className="num">{trade.exit_price}</strong>{trade.pnl != null && <> · <strong className="num">{money(trade.pnl, true)}</strong> net</>}. Mark the exit rules, then log.</p>
+              {exitMarks}
+              {!trade.exit_reason && <Seg label="Exit reason" options={EXIT_REASONS} value={ex.reason} onPick={(reason) => setEx((x) => ({ ...x, reason }))} />}
+            </>}
             <p className="result">
               <span className={(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}>{fmtR(trade.result_r)}</span>
               {isViolation(trade)

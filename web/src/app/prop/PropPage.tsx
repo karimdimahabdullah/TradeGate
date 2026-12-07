@@ -492,6 +492,9 @@ function ChallengeForm({ existing, onDone }: { existing?: Challenge; onDone: (id
             <datalist id="phases"><option>Phase 1</option><option>Phase 2</option><option>Funded</option></datalist></label>
           <label className="field"><span>Start date</span><input type="date" value={c.start_date} onChange={(e) => setC({ ...c, start_date: e.target.value || today() })} />
             <small className="muted">Trades closed before this day don't count</small></label>
+          <label className="field"><span>MT5 account number <small className="muted">(optional)</small></span>
+            <input inputMode="numeric" value={c.mt5_login ?? ''} maxLength={20} onChange={(e) => setC({ ...c, mt5_login: e.target.value.replace(/\D/g, '') || null })} />
+            <small className="muted">Trades the MT5 EA imports from this account belong to this challenge</small></label>
         </div>
       </section>
       <section className="card panel">

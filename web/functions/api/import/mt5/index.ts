@@ -1,0 +1,84 @@
+import { parseImport, applyEntry, autoClose, findMatch, normalizeSymbol, type InboxState, type Mt5Doc } from '../../../../src/shared/mt5';
+import { validateRuleSet } from '../../../../src/shared/ruleset';
+import { DEFAULT_PAIRS } from '../../../../src/shared/settings';
+import type { Env } from '../../../lib/env';
+import { COLUMNS, fromRow, toRow, type Row } from '../../../lib/trade-row';
+
+const MAX_BODY = 1_000_000;
+type PosRow = { id: string; doc: string; trade_id: string | null; inbox: InboxState; created_at: string; updated_at: string };
+export const docOf = (r: PosRow): Mt5Doc => ({ ...JSON.parse(r.doc), id: r.id, trade_id: r.trade_id, inbox: r.inbox, created_at: r.created_at, updated_at: r.updated_at, deleted_at: null });
+
+const cols = [...COLUMNS, 'synced_at'];
+const UPSERT_TRADE = `INSERT INTO trades (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}`;
+const later = (prev: string) => { const now = new Date().toISOString(); return now > prev ? now : new Date(Date.parse(prev) + 1).toISOString(); };
+
+// POST /api/import/mt5 — from the TradeGateSync EA (service token). Stores positions, links them to checklist trades,
+// and fills a matched checklist trade's entry from MT5. Unmatched closed positions wait in the Inbox.
+export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) return Response.json({ error: 'too large: send at most 500 positions per request' }, { status: 413 });
+  let body;
+  try {
+    body = parseImport(JSON.parse(raw));
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 400 });
+  }
+  const [pairsRow, rulesRow, challenge] = await Promise.all([
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'pairs'").first<{ value: string }>(),
+    env.DB.prepare('SELECT rules_json FROM rule_sets ORDER BY version DESC LIMIT 1').first<{ rules_json: string }>(),
+    env.DB.prepare("SELECT id FROM challenges WHERE deleted_at IS NULL AND json_extract(doc, '$.mt5_login') = ? ORDER BY created_at DESC LIMIT 1").bind(body.login).first<{ id: string }>(),
+  ]);
+  if (!rulesRow) return Response.json({ error: 'rules not set up yet: open the app once' }, { status: 409 });
+  const rs = validateRuleSet(JSON.parse(rulesRow.rules_json));
+  const pairs: string[] = pairsRow ? JSON.parse(pairsRow.value) : DEFAULT_PAIRS;
+  const accountId = challenge?.id ?? null;
+
+  const { results: tradeRows } = await env.DB.prepare("SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL").all<Row>();
+  const trades = new Map(tradeRows.map((r) => { const t = fromRow(r); return [t.id, t]; }));
+  const { results: linkedRows } = await env.DB.prepare('SELECT trade_id FROM mt5_positions WHERE trade_id IS NOT NULL').all<{ trade_id: string }>();
+  const linked = new Set(linkedRows.map((r) => r.trade_id));
+  const now = new Date().toISOString();
+  const stmts: D1PreparedStatement[] = [];
+  const count = { received: body.positions.length, linked: 0, inbox: 0, open: 0 };
+
+  for (const p of body.positions) {
+    const id = `${p.login}-${p.position_id}`;
+    const prev = await env.DB.prepare('SELECT id, doc, trade_id, inbox, created_at, updated_at FROM mt5_positions WHERE id = ?').bind(id).first<PosRow>();
+    const pair = normalizeSymbol(p.symbol, pairs);
+    let tradeId = prev?.trade_id ?? null;
+    if (!tradeId && prev?.inbox !== 'dismissed' && prev?.inbox !== 'logged') {
+      const m = findMatch({ ...p, pair }, [...trades.values()], accountId, linked);
+      if (m) { tradeId = m.id; linked.add(m.id); }
+    }
+    const t = tradeId ? trades.get(tradeId) : undefined;
+    if (t) {
+      const entered = applyEntry(t, p, rs) ?? t;
+      const next = (p.closed_at ? autoClose(entered, p, rs) : null) ?? (entered !== t ? entered : null);
+      if (next) {
+        const saved = { ...next, updated_at: later(t.updated_at) };
+        trades.set(t.id, saved);
+        const row = toRow(saved);
+        stmts.push(env.DB.prepare(UPSERT_TRADE).bind(...COLUMNS.map((c) => row[c]), now));
+      }
+    }
+    const inbox: InboxState = prev && (prev.inbox === 'logged' || prev.inbox === 'dismissed') ? prev.inbox
+      : !p.closed_at ? 'open' : tradeId ? 'linked' : 'pending';
+    count[inbox === 'linked' ? 'linked' : inbox === 'pending' ? 'inbox' : 'open']++;
+    const doc = { ...p, pair };
+    stmts.push(env.DB.prepare(`INSERT INTO mt5_positions (id, doc, trade_id, inbox, created_at, updated_at, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET doc = excluded.doc, trade_id = excluded.trade_id, inbox = excluded.inbox, updated_at = excluded.updated_at, synced_at = excluded.synced_at`)
+      .bind(id, JSON.stringify(doc), tradeId, inbox, prev?.created_at ?? now, later(prev?.updated_at ?? ''), now));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return Response.json({ ok: true, ...count, account: accountId ? 'challenge' : 'personal' });
+};
+
+// GET /api/import/mt5?since=<synced_at cursor> — positions changed since the cursor (owner only).
+export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const since = new URL(request.url).searchParams.get('since') ?? '';
+  const { results } = await env.DB.prepare(
+    'SELECT id, doc, trade_id, inbox, created_at, updated_at, synced_at FROM mt5_positions WHERE synced_at >= ? ORDER BY synced_at LIMIT 500',
+  ).bind(since).all<PosRow & { synced_at: string }>();
+  return Response.json({ positions: results.map(({ synced_at: _, ...r }) => docOf(r)), cursor: results.at(-1)?.synced_at ?? since });
+};

@@ -5,6 +5,7 @@ import { fmtR } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks, loggedInOrder, type Summary } from '../lib/metrics';
 import { deleteTrade, saveTrade } from '../lib/sync';
+import { Mt5Inbox } from './mt5/Mt5';
 import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
 import { BacktestActions } from './BacktestTools';
@@ -37,6 +38,7 @@ export function TradesPage() {
       subtitle={`${mode === 'LIVE' ? 'Live' : 'Backtest'} trades · 20-trade samples`}
       actions={<>{mode === 'BACKTEST' && rs && <BacktestActions rs={rs} />}<Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={pickMode} /></>}
     >
+      {mode === 'LIVE' && <Mt5Inbox rs={rs} />}
       {logged.length === 0 ? (
         <Placeholder icon={Table2} title={`No ${mode.toLowerCase()} trades logged yet`} text={mode === 'BACKTEST' ? 'Add backtest trades one by one or import a CSV file with the buttons above.' : 'Trades you log in the checklist overlay appear here, grouped into 20-trade samples.'} />
       ) : (

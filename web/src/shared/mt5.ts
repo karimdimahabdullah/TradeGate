@@ -1,0 +1,148 @@
+// MT5 import: validate what the TradeGateSync EA sends, map broker symbols, match MT5 positions to checklist trades.
+// Shared by the import Pages Function (entry matching) and the client (Inbox, exit prefill).
+import { enabledRules, heldOverWeekend, missingEntry, openTrade, type Trade } from '../lib/trade';
+import type { RuleSet } from './ruleset';
+
+export interface Mt5Position {
+  login: string; position_id: string; symbol: string; direction: 'long' | 'short';
+  opened_at: string; open_price: number; sl: number | null; tp: number | null; lots: number;
+  closed_at: string | null; close_price: number | null; profit: number | null; // net of commission and swap
+}
+export type InboxState = 'open' | 'pending' | 'linked' | 'logged' | 'dismissed';
+/** Stored per MT5 account + position ticket; `id` = `${login}-${position_id}`. */
+export interface Mt5Doc extends Mt5Position {
+  id: string; pair: string; trade_id: string | null; inbox: InboxState; created_at: string; updated_at: string; deleted_at: null;
+}
+
+const MAX = 500;
+type Obj = Record<string, unknown>;
+const time = (v: unknown, k: string): string => {
+  const ms = typeof v === 'number' ? v * 1000 : typeof v === 'string' ? Date.parse(v) : NaN; // unix seconds (UTC) or ISO
+  if (!Number.isFinite(ms) || ms < Date.UTC(2000, 0, 1) || ms > Date.now() + 86_400_000) throw new Error(`${k}: time required`);
+  return new Date(ms).toISOString();
+};
+const price = (v: unknown, k: string, opt = false): number | null => {
+  if (opt && (v == null || v === 0)) return null; // MT5 sends 0 for "no SL/TP"
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) throw new Error(`${k}: positive number required`);
+  return v;
+};
+
+/** Validates an untrusted EA body: { login, positions: [...] } (at most 500 per request). */
+export function parseImport(input: unknown): { login: string; positions: Mt5Position[] } {
+  const b = (input && typeof input === 'object' ? input : {}) as Obj;
+  const login = String(b.login ?? '');
+  if (!/^\d{1,20}$/.test(login)) throw new Error('login: MT5 account number required');
+  if (!Array.isArray(b.positions) || b.positions.length > MAX) throw new Error(`positions: list of at most ${MAX} required`);
+  const positions = b.positions.map((x, i) => {
+    const o = (x && typeof x === 'object' ? x : {}) as Obj;
+    const at = `positions[${i}]`;
+    const position_id = String(o.position_id ?? '');
+    if (!/^\d{1,30}$/.test(position_id)) throw new Error(`${at}.position_id: ticket number required`);
+    if (typeof o.symbol !== 'string' || !o.symbol.trim() || o.symbol.length > 30) throw new Error(`${at}.symbol: required`);
+    const dir = o.direction === 'buy' || o.direction === 'long' ? 'long' : o.direction === 'sell' || o.direction === 'short' ? 'short' : null;
+    if (!dir) throw new Error(`${at}.direction: buy or sell`);
+    if (typeof o.lots !== 'number' || !Number.isFinite(o.lots) || o.lots <= 0 || o.lots > 10_000) throw new Error(`${at}.lots: above 0 required`);
+    const closed_at = o.closed_at == null || o.closed_at === 0 ? null : time(o.closed_at, `${at}.closed_at`);
+    if (o.profit != null && (typeof o.profit !== 'number' || !Number.isFinite(o.profit))) throw new Error(`${at}.profit: number or null`);
+    return {
+      login, position_id, symbol: o.symbol.trim(), direction: dir, opened_at: time(o.opened_at, `${at}.opened_at`), open_price: price(o.open_price, `${at}.open_price`)!,
+      sl: price(o.sl, `${at}.sl`, true), tp: price(o.tp, `${at}.tp`, true), lots: o.lots,
+      closed_at, close_price: closed_at ? price(o.close_price, `${at}.close_price`) : null, profit: (o.profit as number | null) ?? null,
+    } satisfies Mt5Position;
+  });
+  return { login, positions };
+}
+
+const ALIASES: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' };
+
+/** Broker symbol → TradeGate pair: "XAUUSD.m" / "xauusdm" / "GOLD" → "XAUUSD"; unknown symbols keep their letters and digits. */
+export function normalizeSymbol(symbol: string, pairs: string[]): string {
+  const s = symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (ALIASES[s]) return ALIASES[s];
+  const known = pairs.find((p) => s.startsWith(p));
+  if (known) return known;
+  return /^[A-Z]{6}[A-Z]?$/.test(s) ? s.slice(0, 6) : s; // FX with a one-letter broker suffix
+}
+
+const MIN = 60_000;
+/**
+ * The checklist trade an MT5 position belongs to: same pair, direction and account (LIVE, not deleted, not linked yet).
+ * A checklist still before entry matches if started up to 4 h before (or 15 min after) the MT5 entry; an open trade matches if
+ * its open time is within 15 min. A finished (closed/logged) trade only matches a finished MT5 position whose open AND close
+ * are within 15 min of it (history backfill), so a new entry never attaches to a trade already logged. The closest wins.
+ */
+export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'closed_at'> & { pair: string }, trades: Trade[], accountId: string | null, linked: Set<string>): Trade | undefined {
+  const open = Date.parse(p.opened_at);
+  let best: { t: Trade; d: number } | undefined;
+  for (const t of trades) {
+    if (t.mode !== 'LIVE' || t.deleted_at || t.pair !== p.pair || t.direction !== p.direction || (t.account_id ?? null) !== accountId || linked.has(t.id)) continue;
+    let d: number;
+    if (t.state === 'DRAFT' || t.state === 'TRADEABLE') {
+      const c = Date.parse(t.created_at);
+      if (c < open - 240 * MIN || c > open + 15 * MIN) continue;
+      d = Math.abs(open - c);
+    } else {
+      if (!t.opened_at) continue;
+      d = Math.abs(open - Date.parse(t.opened_at));
+      if (d > 15 * MIN) continue;
+      if (t.state === 'CLOSED' || t.state === 'LOGGED') {
+        if (!p.closed_at || !t.closed_at || Math.abs(Date.parse(p.closed_at) - Date.parse(t.closed_at)) > 15 * MIN) continue;
+      }
+    }
+    if (!best || d < best.d) best = { t, d };
+  }
+  return best?.t;
+}
+
+/**
+ * MT5 entry → the matched checklist trade. Before entry: opened with MT5's price/SL/TP/lots/time (unticked required rules are
+ * recorded as an override: the trade was taken, so it is never dropped). Already open: exact price, lots and time.
+ * Returns null when nothing changes (closed/logged trades, or no SL in MT5 so R can't be set).
+ */
+export function applyEntry(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null {
+  if (t.state === 'OPEN') return { ...t, entry_price: p.open_price, lots: p.lots, opened_at: p.opened_at, sl: p.sl ?? t.sl, tp: p.tp ?? t.tp };
+  if ((t.state !== 'DRAFT' && t.state !== 'TRADEABLE') || p.sl == null) return null;
+  try {
+    return openTrade(t, { entry_price: p.open_price, sl: p.sl, tp: p.tp, risk_pct: t.risk_pct, lots: p.lots }, rs, p.opened_at, { override: true });
+  } catch {
+    return null; // e.g. SL on the wrong side for the checklist's direction: leave it for the user
+  }
+}
+
+/**
+ * MT5 closed a linked OPEN trade: close it with MT5's exit, time, net P&L and lots (user choice: "auto close, you log").
+ * Exit rules stay unmarked for the user to review before logging; X5 is recorded if held past the Friday close.
+ */
+export function autoClose(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null {
+  if (t.state !== 'OPEN' || !p.closed_at || p.close_price == null || t.entry_price == null || t.sl == null || !t.opened_at) return null;
+  const exitIds = enabledRules(rs, 'exit').map((r) => r.id);
+  const closed_at = p.closed_at < t.opened_at ? t.opened_at : p.closed_at;
+  return {
+    ...t, state: 'CLOSED', exit_price: p.close_price, closed_at, exit_reason: guessExitReason(p), exit_ticked: [],
+    broken_rules: [...t.broken_rules.filter((id) => !exitIds.includes(id)), ...(heldOverWeekend(t.opened_at, closed_at) ? ['X5'] : [])],
+    result_r: (p.close_price - t.entry_price) / (t.entry_price - t.sl), pnl: p.profit ?? t.pnl, lots: t.lots ?? p.lots,
+  };
+}
+
+/** Exit reason when MT5 closed at (about) the SL or TP; null otherwise (the user picks). */
+export function guessExitReason(p: Pick<Mt5Position, 'sl' | 'tp' | 'close_price' | 'open_price'>): 'SL hit' | 'TP hit' | null {
+  if (p.close_price == null) return null;
+  const tol = p.open_price * 0.0002;
+  if (p.sl != null && Math.abs(p.close_price - p.sl) <= tol) return 'SL hit';
+  if (p.tp != null && Math.abs(p.close_price - p.tp) <= tol) return 'TP hit';
+  return null;
+}
+
+/** Inbox → "Log as no checklist": a logged LIVE trade with every required entry rule recorded as broken. */
+export function noChecklistTrade(p: Mt5Position & { pair: string }, rs: RuleSet, accountId: string | null, id: string, now: string, slTyped?: number): Trade {
+  if (!p.closed_at || p.close_price == null) throw new Error('only closed MT5 positions can be logged');
+  const sl = p.sl ?? slTyped ?? null;
+  const base: Trade = {
+    id, mode: 'LIVE', pair: p.pair, direction: p.direction, state: 'LOGGED', rules_version: rs.version, entry_ticked: [], override: true, broken_rules: [],
+    entry_price: p.open_price, sl, tp: p.tp, risk_pct: null, opened_at: p.opened_at, exit_price: p.close_price, closed_at: p.closed_at,
+    exit_reason: guessExitReason(p), exit_ticked: [], result_r: sl != null && sl !== p.open_price ? (p.close_price - p.open_price) / (p.open_price - sl) : null,
+    pnl: p.profit, notes: `Imported from MT5 position ${p.position_id} without a checklist.`, screenshot_url: null,
+    created_at: now, updated_at: now, logged_at: now, deleted_at: null, account_id: accountId, lots: p.lots,
+  };
+  return { ...base, broken_rules: missingEntry(base, rs) };
+}
