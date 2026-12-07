@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7.x launcher icon: the full favicon.svg (blue rounded square + gate mark). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M56 0 H200 A56 56 0 0 1 256 56 V200 A56 56 0 0 1 200 256 H56 A56 56 0 0 1 0 200 V56 A56 56 0 0 1 56 0 Z" />
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="25.6"
+        android:translateY="25.6">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M40 48 H216 A8 8 0 0 1 224 56 V200 A8 8 0 0 1 216 208 H204 A8 8 0 0 1 196 200 V76 H60 V200 A8 8 0 0 1 52 208 H40 A8 8 0 0 1 32 200 V56 A8 8 0 0 1 40 48 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M80.1 149.9 L107.1 176.9 A14 14 0 0 0 126.9 176.9 L177.9 125.9 A14 14 0 0 0 158.1 106.1 L117 147.2 L99.9 130.1 A14 14 0 0 0 80.1 149.9 Z" />
+    </group>
+</vector>

@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tradegate.app",
+      "sha256_cert_fingerprints": ["8D:C9:47:3C:E7:06:6B:DD:BF:D9:F1:9F:4F:06:46:C4:F5:78:AD:1F:BD:2F:72:A8:1A:DE:BB:98:33:76:70:7F"]
+    }
+  }
+]

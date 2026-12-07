@@ -1,0 +1,39 @@
+name: android-apk
+
+# Android changes on any branch → lint + build the unsigned release APK (workflow artifact).
+# The owner signs it locally with apksigner and attaches it to a GitHub Release (android/README.md).
+on:
+  push:
+    branches: ['**']
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+
+      - name: Lint + build
+        working-directory: android
+        run: gradle --no-daemon lintRelease assembleRelease
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: tradegate-android-unsigned
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/reports/lint-results-release.*
+          if-no-files-found: error
