@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.12"
+#property version   "1.14"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -14,7 +14,8 @@ input string AccessClientId     = "";                        // Cloudflare Acces
 input string AccessClientSecret = "";                        // Cloudflare Access service token: Client Secret
 input bool   ImportAllHistory   = true;                      // First run: send the whole account history
 
-const int    BATCH = 200;      // positions per request (server limit 500)
+int          g_batch = 10;     // positions per request: MT5's HTTP client drops large uploads; halves on connection errors
+int          g_lastCode = 0;   // last WebRequest result (above 999 = MT5 connection error, no HTTP reply)
 string       g_queue[];        // position tickets waiting to be sent (retried every 30 s)
 string       g_status = "starting";
 int          g_sent = 0;
@@ -163,6 +164,7 @@ bool Post(string positions_json)
                     + "\r\nCF-Access-Client-Secret: " + g_secret + "\r\n";
    ResetLastError();
    int code = WebRequest("POST", TradeGateUrl + "/api/import/mt5", headers, 15000, data, result, result_headers);
+   g_lastCode = code;
    if(code == -1)
      {
       int err = GetLastError();
@@ -173,6 +175,9 @@ bool Post(string positions_json)
    if(code != 200)
      {
       string reply = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+      string hdr = result_headers;
+      StringReplace(hdr, "\r\n", " | ");
+      Print("TradeGateSync: reply ", code, " headers: ", StringSubstr(hdr, 0, 400), " · body bytes: ", ArraySize(result));
       SetStatus(StringFormat("refused (%d): %s", code, Reason(reply)));
       return false;
      }
@@ -194,7 +199,7 @@ void Flush()
   {
    while(ArraySize(g_queue) > 0)
      {
-      int take = MathMin(BATCH, ArraySize(g_queue));
+      int take = MathMin(g_batch, ArraySize(g_queue));
       string parts = "";
       int count = 0;
       for(int i = 0; i < take; i++)
@@ -203,7 +208,11 @@ void Flush()
          if(j == "") continue;
          parts += (count++ > 0 ? "," : "") + j;
         }
-      if(count > 0 && !Post(parts)) break;
+      if(count > 0 && !Post(parts))
+        {
+         if((g_lastCode > 999 || g_lastCode == -1) && g_batch > 1) g_batch = MathMax(1, g_batch / 2);   // retry smaller next tick
+         break;
+        }
       g_sent += count;
       ArrayRemove(g_queue, 0, take);
      }
