@@ -22,6 +22,12 @@ export function fmtUnit(v: number | null, unit: Unit): string {
   if (unit === '$') return `${sign(v)}$${Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return `${sign(v)}${Math.abs(v).toFixed(2)}%`;
 }
+/** Calendar tiles on phones: short form that fits a 7-column grid (+2.4, +$1.2k, +1.2%). */
+function fmtShort(v: number, unit: Unit): string {
+  const a = Math.abs(v);
+  if (unit === '$') return `${sign(v)}$${a >= 1000 ? `${(a / 1000).toFixed(1)}k` : Math.round(a)}`;
+  return `${sign(v)}${a.toFixed(1)}${unit === '%' ? '%' : ''}`;
+}
 const fmtTick = (unit: Unit) => (v: number) => (unit === 'R' ? `${v}R` : unit === '$' ? `$${v.toLocaleString()}` : `${v}%`);
 const dur = (ms: number) => {
   const m = Math.round(ms / 60_000);
@@ -313,18 +319,18 @@ function Calendar({ days, unit }: { days: ReturnType<typeof dailyTotals>; unit: 
             <div role="row" className="cal-row" key={i}>
               {wk.map((d, j) => {
                 const v = d ? days.get(d) : undefined;
-                const cls = !d ? 'out' : !v ? 'none' : v.value > 0 ? 'pos' : v.value < 0 ? 'neg' : 'flat';
+                const cls = (!d ? 'out' : !v ? 'none' : v.value > 0 ? 'pos' : v.value < 0 ? 'neg' : 'flat') + (j >= 5 ? ' wkend' : '') + (d === today() ? ' today' : '');
                 return (
                   <div role="cell" key={j} className={`cal-cell ${cls}`} title={v ? `${d}: ${fmtUnit(v.value, unit)} · ${v.count} trade${v.count > 1 ? 's' : ''}` : undefined}>
                     {d && <span className="cal-d num">{Number(d.slice(8))}</span>}
-                    {v && <><span className="cal-v num">{fmtUnit(v.value, unit)}</span><span className="cal-n">{v.count} trade{v.count > 1 ? 's' : ''}</span></>}
+                    {v && <><span className="cal-v num"><span className="full">{fmtUnit(v.value, unit)}</span><span className="short">{fmtShort(v.value, unit)}</span></span><span className="cal-n">{v.count} trade{v.count > 1 ? 's' : ''}</span></>}
                   </div>
                 );
               })}
               <div role="cell" className={`cal-cell week ${wCount ? (wTotal >= 0 ? 'pos-t' : 'neg-t') : ''}`}>
                 <span className="cal-d">Week {i + 1}</span>
                 <span className="cal-v num">{wCount ? fmtUnit(wTotal, unit) : '–'}</span>
-                <span className="cal-n">{wCount} trade{wCount === 1 ? '' : 's'}</span>
+                <span className="cal-n">{wCount ? `${wCount} trade${wCount === 1 ? '' : 's'}` : 'No trades'}</span>
               </div>
             </div>
           );
