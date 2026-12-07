@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Trusted Web Activity: a thin launcher for the hosted app (https://tradegate.cc.cd).
      No business logic here; the web app updates itself. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Android 13+: lets the web app's push alerts show as this app's notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -13,7 +14,8 @@
     </queries>
 
     <application
-        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -25,8 +27,7 @@
 
         <activity
             android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
-            android:exported="true"
-            android:label="@string/app_name">
+            android:exported="true">
             <meta-data
                 android:name="android.support.customtabs.trusted.DEFAULT_URL"
                 android:value="@string/launch_url" />
@@ -54,10 +55,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Exported so the browser can bind to it (notification delegation); the library checks the
+             caller is the verified TWA browser. -->
         <service
             android:name="com.google.androidbrowserhelper.trusted.DelegationService"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedService">
             <meta-data
                 android:name="android.support.customtabs.trusted.SMALL_ICON"
                 android:resource="@drawable/ic_notification" />

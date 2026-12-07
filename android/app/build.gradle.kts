@@ -4,12 +4,12 @@ plugins {
 
 android {
     namespace = "com.tradegate.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.tradegate.app"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
     }
@@ -24,6 +24,7 @@ android {
 
     lint {
         abortOnError = true
+        warningsAsErrors = true
         checkReleaseBuilds = true
     }
 }

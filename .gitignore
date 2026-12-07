@@ -7,3 +7,8 @@ desktop/src-tauri/gen/
 *.log
 *.tsbuildinfo
 handoff*.md
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
