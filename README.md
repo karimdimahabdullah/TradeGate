@@ -64,6 +64,13 @@ only when `desktop/` itself changes (a new release tag).
 Window position, size, on-top and opacity are remembered. If the PC is offline at launch, a retry screen
 appears; "Open saved copy" works offline once the app has been opened online before.
 
+## Install the Android app
+
+On the phone, download **TradeGate-<version>.apk** from the latest `android-v*` release on GitHub
+(Releases), open it, allow "Install unknown apps" when Android asks, tap **Install**. It opens
+`https://tradegate.cc.cd/` full screen in Chrome/Brave/Edge; sign-in, alerts and offline work as on the
+website. Build, signing and key backup: [`android/README.md`](android/README.md).
+
 ## Use it in the browser (Chrome / Edge / Brave)
 
 Open `https://tradegate.cc.cd/overlay` and click **Pop out**: the overlay moves into a small
