@@ -14,11 +14,38 @@ export interface Evaluation {
   rTotal: number; rAvg: number; trades: number; missingDollars: number; days: DayPoint[];
 }
 
-/** Dollar result: the typed P&L, else R × risk % × starting balance (null if neither is known). */
+const METALS: Record<string, number> = { XAU: 100, XAG: 5_000, XPT: 50, XPD: 100 }; // units per standard lot
+const CRYPTO = new Set(['BTC', 'ETH']);
+
+/**
+ * Exact $ result from price move × lots × contract size (before commission/swap), for USD-quoted pairs and USD-base FX.
+ * null when lots or prices are missing or the pair has no USD leg (e.g. EURJPY) — the caller falls back to R × risk %.
+ */
+export function lotPnl(t: Pick<Trade, 'pair' | 'direction' | 'entry_price' | 'exit_price' | 'lots'>): number | null {
+  if (t.lots == null || t.entry_price == null || t.exit_price == null || !/^[A-Z]{6}$/.test(t.pair)) return null;
+  const [base, quote] = [t.pair.slice(0, 3), t.pair.slice(3)];
+  const size = METALS[base] ?? (CRYPTO.has(base) ? 1 : 100_000);
+  const move = (t.exit_price - t.entry_price) * (t.direction === 'long' ? 1 : -1) * t.lots * size; // in the quote currency
+  if (quote === 'USD') return move;
+  if (base === 'USD') return move / t.exit_price;
+  return null;
+}
+
+/** Dollar result: the typed P&L, else lots × price move, else R × risk % × starting balance (null if none is known). */
 export function tradeDollars(t: Trade, startBalance: number): number | null {
   if (t.pnl != null) return t.pnl;
+  const exact = lotPnl(t);
+  if (exact != null) return exact;
   if (t.result_r != null && t.risk_pct != null) return (t.result_r * t.risk_pct * startBalance) / 100;
   return null;
+}
+
+/** P&L filled in automatically when a challenge trade closes: lots if given, else R × risk % × the balance before the trade. */
+export function autoPnl(t: Trade, currentBalance: number): number | null {
+  const exact = lotPnl(t);
+  if (exact != null) return Math.round(exact * 100) / 100;
+  if (t.result_r == null || t.risk_pct == null) return null;
+  return Math.round(t.result_r * t.risk_pct * currentBalance) / 100;
 }
 
 const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -112,4 +139,25 @@ export function simulate(r: ChallengeRules, trades: Trade[], windowDays: number)
     return replay(r, inWin, byR).status === 'PASSED';
   }).length;
   return { full, windows: starts.length, passRate: starts.length ? (passed / starts.length) * 100 : 0 };
+}
+
+/** Account value over time from realized P&L plus (optionally) deposits and minus withdrawals, by date. */
+export function equityCurve(c: Challenge, e: Evaluation, include: { deposits: boolean; withdrawals: boolean }) {
+  const flows = new Map<string, number>();
+  const add = (d: string, v: number) => flows.set(d, (flows.get(d) ?? 0) + v);
+  for (const d of e.days) add(d.day, d.close - d.open);
+  for (const t of c.txns) {
+    if (t.kind === 'deposit' && include.deposits) add(t.date, t.amount);
+    if (t.kind === 'withdrawal' && include.withdrawals) add(t.date, -t.amount);
+  }
+  let v = 0;
+  const points = [...flows].sort(([a], [b]) => a.localeCompare(b)).map(([date, delta]) => ({ date, value: (v += delta) }));
+  const start = points[0]?.value ?? 0;
+  const end = points.at(-1)?.value ?? 0;
+  let peak = -Infinity, maxDDPct: number | null = null;
+  for (const p of points) {
+    peak = Math.max(peak, p.value);
+    if (peak > 0) maxDDPct = Math.max(maxDDPct ?? 0, ((peak - p.value) / peak) * 100);
+  }
+  return { points, start, end, changePct: start > 0 ? ((end - start) / start) * 100 : null, maxDDPct };
 }

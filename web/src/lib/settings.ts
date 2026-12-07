@@ -1,36 +1,45 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
+import { parseProfiles, type Profile } from '../shared/prop';
 import { DEFAULT_PAIRS, parsePairs } from '../shared/settings';
 import { db } from './db';
 
-const CACHE = 'settings:pairs';
 const isJson = (r: Response) => r.ok && (r.headers.get('content-type') ?? '').includes('json');
 
-/** Pair list: cached in Dexie for offline use, refreshed from the server. */
-export function usePairs(): string[] {
-  const [pairs, setPairs] = useState<string[]>(DEFAULT_PAIRS);
+/** A server setting cached in Dexie for offline use, refreshed from the server on mount. */
+function useSetting<T>(key: string, parse: (v: unknown) => T, fallback: T): T {
+  const [value, setValue] = useState<T>(fallback);
   useEffect(() => {
-    const sub = liveQuery(() => db.meta.get(CACHE)).subscribe({ next: (row) => row && setPairs(JSON.parse(row.value)) });
-    fetch('/api/settings/pairs', { redirect: 'manual' })
+    const sub = liveQuery(() => db.meta.get(`settings:${key}`)).subscribe({ next: (row) => row && setValue(JSON.parse(row.value)) });
+    fetch(`/api/settings/${key}`, { redirect: 'manual' })
       .then((r) => (isJson(r) ? r.json() : null))
-      .then((b) => b && db.meta.put({ key: CACHE, value: JSON.stringify(parsePairs(b.value)) }))
+      .then((b) => b && db.meta.put({ key: `settings:${key}`, value: JSON.stringify(parse(b.value)) }))
       .catch(() => {}); // offline: cached copy
     return () => sub.unsubscribe();
-  }, []);
-  return pairs;
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return value;
 }
 
-/** Saves the pair list. Settings edits need a connection (trades never do). */
-export async function savePairs(input: string[]): Promise<string[]> {
-  const value = parsePairs(input);
+/** Saves a setting. Settings edits need a connection (trades never do). */
+async function saveSetting<T>(key: string, parse: (v: unknown) => T, input: unknown): Promise<T> {
+  const value = parse(input);
   let res: Response;
   try {
-    res = await fetch('/api/settings/pairs', { method: 'PUT', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) });
+    res = await fetch(`/api/settings/${key}`, { method: 'PUT', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) });
   } catch {
     throw new Error('You are offline: settings can be changed once you reconnect.');
   }
   if (!isJson(res)) throw new Error(res.status === 400 ? (await res.json()).error : 'Could not save: sign in again and retry.');
-  const saved = parsePairs((await res.json()).value);
-  await db.meta.put({ key: CACHE, value: JSON.stringify(saved) });
+  const saved = parse((await res.json()).value);
+  await db.meta.put({ key: `settings:${key}`, value: JSON.stringify(saved) });
   return saved;
 }
+
+/** Pair list. */
+export const usePairs = () => useSetting('pairs', parsePairs, DEFAULT_PAIRS);
+export const savePairs = (input: string[]) => saveSetting('pairs', parsePairs, input);
+
+/** Custom prop-firm profiles ("My profiles"). */
+const NO_PROFILES: Profile[] = [];
+export const useProfiles = () => useSetting('prop_profiles', parseProfiles, NO_PROFILES);
+export const saveProfiles = (input: Profile[]) => saveSetting('prop_profiles', parseProfiles, input);

@@ -3,14 +3,14 @@ import type { Trade } from '../../src/lib/trade';
 export const COLUMNS = [
   'id', 'mode', 'pair', 'direction', 'state', 'rules_version', 'entry_ticked', 'override', 'broken_rules',
   'entry_price', 'sl', 'tp', 'risk_pct', 'opened_at', 'exit_price', 'closed_at', 'exit_reason', 'exit_ticked',
-  'result_r', 'pnl', 'notes', 'screenshot_url', 'created_at', 'updated_at', 'logged_at', 'deleted_at', 'account_id',
+  'result_r', 'pnl', 'notes', 'screenshot_url', 'created_at', 'updated_at', 'logged_at', 'deleted_at', 'account_id', 'lots',
 ] as const;
 
 export type Row = Record<(typeof COLUMNS)[number], string | number | null>;
 
 // Exact toISOString() shape so updated_at strings compare correctly for last-write-wins.
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-const NUMS = ['entry_price', 'sl', 'tp', 'risk_pct', 'exit_price', 'result_r', 'pnl'] as const;
+const NUMS = ['entry_price', 'sl', 'tp', 'risk_pct', 'exit_price', 'result_r', 'pnl', 'lots'] as const;
 const OPT_TIMES = ['opened_at', 'closed_at', 'logged_at', 'deleted_at'] as const;
 const LISTS: readonly string[] = ['entry_ticked', 'broken_rules', 'exit_ticked'];
 
@@ -46,6 +46,7 @@ export function parseTrade(input: unknown, urlId: string): Trade {
   str(b, 'screenshot_url', 2_000, true);
   if (b.screenshot_url != null && !/^https?:\/\//i.test(b.screenshot_url as string)) throw new Error('screenshot_url: must be http(s)');
   if (b.account_id != null && (typeof b.account_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(b.account_id))) throw new Error('account_id: challenge UUID or null');
+  if (b.lots != null && ((b.lots as number) <= 0 || (b.lots as number) > 10_000)) throw new Error('lots: above 0 and at most 10,000, or null');
   if (b.account_id != null && b.mode !== 'LIVE') throw new Error('account_id: only LIVE trades belong to a challenge');
   return Object.fromEntries(COLUMNS.map((k) => [k, b[k] ?? null])) as unknown as Trade;
 }

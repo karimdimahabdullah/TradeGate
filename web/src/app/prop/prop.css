@@ -120,3 +120,12 @@
   .pform-grid, .ppreset { grid-template-columns: minmax(0, 1fr); }
   .psim-run .field { width: 100%; }
 }
+.ptx-toggles { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 var(--space-3); font-size: 13px; color: var(--text-2); }
+.ptx-toggles input { accent-color: var(--accent); margin-right: 6px; }
+.ptx-card .chart { margin: 0 0 var(--space-4); }
+.psave { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); align-items: end; }
+.psave .form-msg { grid-column: 1 / -1; margin: 0; }
+.ppreset-wide { grid-column: span 2; }
+.ptx li > strong { white-space: nowrap; }
+.ptx li > .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+@media (max-width: 700px) { .ppreset-wide { grid-column: auto; } .psave { grid-template-columns: minmax(0, 1fr); } }

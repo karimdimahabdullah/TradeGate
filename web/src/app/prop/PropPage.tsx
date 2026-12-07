@@ -1,13 +1,15 @@
-import { AlertTriangle, ArrowLeft, Pencil, Play, Plus, Trash2, Trophy } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookmarkPlus, Pencil, Play, Plus, Trash2, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { useLive } from '../../lib/live';
-import { challengeTrades, evaluate, simulate, tradeDollars, type Evaluation, type Status } from '../../lib/prop';
+import { challengeTrades, equityCurve, evaluate, lotPnl, simulate, tradeDollars, type Evaluation, type Status } from '../../lib/prop';
+import { saveProfiles, useProfiles } from '../../lib/settings';
+import { LineChart } from '../dashboard/charts';
 import { saveChallenge } from '../../lib/sync';
 import type { Trade } from '../../lib/trade';
 import {
-  DAY_LABEL, DD_LABEL, PRESETS, SIZES, presetRules, tradingDay, type Challenge, type ChallengeRules, type DayBoundary, type DrawdownType, type Txn,
+  DAY_LABEL, DD_LABEL, PRESETS, presetRules, tradingDay, type Challenge, type ChallengeRules, type DayBoundary, type DrawdownType, type Profile, type Txn,
 } from '../../shared/prop';
 import { Placeholder, Shell } from '../Shell';
 import { FloorChart } from './FloorChart';
@@ -78,6 +80,7 @@ export function PropPage() {
           {all.length > 0 && <AccountsTable rows={all} onOpen={(id) => go({ kind: 'detail', id })} />}
         </>
       )}
+      <MyProfiles />
       <Simulator trades={trades} />
     </Shell>
   );
@@ -166,8 +169,6 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
   const r = c.rules;
   const [arm, setArm] = useState(false);
   const mine = challengeTrades(c, trades).sort((a, b) => b.closed_at!.localeCompare(a.closed_at!));
-  const fees = c.txns.filter((t) => t.kind === 'fee').reduce((a, t) => a + t.amount, 0);
-  const payouts = c.txns.filter((t) => t.kind === 'payout').reduce((a, t) => a + t.amount, 0);
   const remove = async () => {
     if (!arm) return setArm(true);
     await saveChallenge({ ...c, deleted_at: new Date().toISOString() });
@@ -186,7 +187,7 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
         <span className="muted">{e.trades} trade{e.trades === 1 ? '' : 's'} · {DD_LABEL[r.dd_type]} drawdown · day ends {DAY_LABEL[r.day_boundary]}</span>
       </div>
       {e.reason && <div className="banner-fail" role="alert"><AlertTriangle className="icon" aria-hidden /><span><strong>{e.reason}</strong> on {e.failedOn}.</span></div>}
-      {e.missingDollars > 0 && <p className="banner-note" role="note">{e.missingDollars} trade{e.missingDollars > 1 ? 's have' : ' has'} no P&L and no risk %, so {e.missingDollars > 1 ? 'they count' : 'it counts'} as $0. Add risk % or P&L when closing challenge trades.</p>}
+      {e.missingDollars > 0 && <p className="banner-note" role="note">{e.missingDollars} older trade{e.missingDollars > 1 ? 's have' : ' has'} no P&L, lots or risk %, so {e.missingDollars > 1 ? 'they count' : 'it counts'} as $0. New challenge trades always get a dollar result.</p>}
 
       <div className="pwidgets">
         <Widget title="Drawdown buffer" value={money(Math.max(0, e.buffer))} tone={`t-${band(e.bufferPct)}`}>
@@ -230,7 +231,7 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
       </section>
 
       <div className="prop-two">
-        <Payouts c={c} fees={fees} payouts={payouts} />
+        <Transactions c={c} e={e} />
         <section className="card panel" aria-labelledby="ct-h">
           <h2 id="ct-h">Trades on this account</h2>
           {mine.length === 0 ? <p className="muted">None yet. In the overlay, choose <strong>{c.name}</strong> as the Account before starting the checklist.</p> : (
@@ -242,8 +243,9 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
                     <span className="num muted">{tradingDay(t.closed_at!, r.day_boundary)}</span>
                     <strong>{t.pair}</strong><span className="muted">{t.direction === 'long' ? 'buy' : 'sell'}</span>
                     <span className={`num ${(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{fmtR(t.result_r)}</span>
-                    <span className={`num r ${(d ?? 0) >= 0 ? 'ok' : 'bad'}`} title={t.pnl == null ? 'Estimated: R × risk % × starting balance' : 'P&L you entered'}>
-                      {d == null ? '–' : money(d, true)}{t.pnl == null && d != null ? ' est.' : ''}
+                    <span className={`num r ${(d ?? 0) >= 0 ? 'ok' : 'bad'}`}
+                      title={t.pnl != null ? 'P&L recorded at close' : lotPnl(t) != null ? 'From lots × price move' : 'Estimated: R × risk % × starting balance'}>
+                      {d == null ? '–' : money(d, true)}{t.pnl == null && lotPnl(t) == null && d != null ? ' est.' : ''}
                     </span>
                   </li>
                 );
@@ -256,8 +258,9 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
   );
 }
 
-function Payouts({ c, fees, payouts }: { c: Challenge; fees: number; payouts: number }) {
-  const [f, setF] = useState({ kind: 'fee' as Txn['kind'], amount: '', date: today(), note: '' });
+function Transactions({ c, e }: { c: Challenge; e: Evaluation }) {
+  const [f, setF] = useState({ kind: 'deposit' as Txn['kind'], amount: '', date: today(), note: '' });
+  const [inc, setInc] = useState({ deposits: true, withdrawals: true });
   const [err, setErr] = useState('');
   const add = async () => {
     const amount = Number(f.amount);
@@ -266,23 +269,35 @@ function Payouts({ c, fees, payouts }: { c: Challenge; fees: number; payouts: nu
     await saveChallenge({ ...c, txns: [...c.txns, { id: crypto.randomUUID(), kind: f.kind, amount, date: f.date || today(), note: f.note.trim() }] });
     setF({ ...f, amount: '', note: '' });
   };
-  const net = payouts - fees;
+  const sum = (k: Txn['kind']) => c.txns.filter((t) => t.kind === k).reduce((a, t) => a + t.amount, 0);
+  const q = equityCurve(c, e, inc);
   return (
-    <section className="card panel" aria-labelledby="pf-h">
-      <h2 id="pf-h">Payouts & fees</h2>
-      <p className="muted">Challenge fees and resets you paid, payouts you received. They don't change the rules' balance.</p>
+    <section className="card panel ptx-card" aria-labelledby="pf-h">
+      <h2 id="pf-h">Deposits, withdrawals & equity</h2>
+      <p className="muted">Record challenge fees and resets as <strong>deposits</strong> and payouts as <strong>withdrawals</strong>. They shape the equity curve and your return; the rules' balance is unaffected.</p>
+      <div className="ptx-toggles">
+        <label><input type="checkbox" checked={inc.deposits} onChange={(ev) => setInc({ ...inc, deposits: ev.target.checked })} /> Include deposits</label>
+        <label><input type="checkbox" checked={inc.withdrawals} onChange={(ev) => setInc({ ...inc, withdrawals: ev.target.checked })} /> Include withdrawals</label>
+      </div>
       <dl className="pnet">
-        <div><dt>Fees</dt><dd className="num bad">{money(fees)}</dd></div>
-        <div><dt>Payouts</dt><dd className="num ok">{money(payouts)}</dd></div>
-        <div><dt>Your net</dt><dd className={`num ${net >= 0 ? 'ok' : 'bad'}`}>{money(net, true)}</dd></div>
+        <div><dt>Start equity</dt><dd className="num">{money(q.start)}</dd></div>
+        <div><dt>End equity</dt><dd className={`num ${q.end >= 0 ? 'ok' : 'bad'}`}>{money(q.end)}</dd></div>
+        <div><dt>Change</dt><dd className="num">{q.changePct == null ? 'N/A' : `${q.changePct.toFixed(1)}%`}</dd></div>
+        <div><dt>Max drawdown</dt><dd className="num">{q.maxDDPct == null ? 'N/A' : `${q.maxDDPct.toFixed(1)}%`}</dd></div>
+        <div><dt>Deposits</dt><dd className="num">{money(sum('deposit'))}</dd></div>
+        <div><dt>Withdrawals</dt><dd className="num ok">{money(sum('withdrawal'))}</dd></div>
       </dl>
+      {q.points.length > 0 && (
+        <LineChart title="Equity curve" summary={`From ${money(q.start)} to ${money(q.end)}`} height={200} format={(v) => money(v).replace(/\.\d\d$/, '')}
+          points={[{ x: 'Start', y: 0, label: 'Before the first entry' }, ...q.points.map((p) => ({ x: p.date.slice(5), y: p.value, label: p.date }))]} />
+      )}
       <div className="ptx-form">
         <label className="field"><span>Type</span>
-          <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as Txn['kind'] })}><option value="fee">Fee / reset</option><option value="payout">Payout</option></select>
+          <select value={f.kind} onChange={(ev) => setF({ ...f, kind: ev.target.value as Txn['kind'] })}><option value="deposit">Deposit (fee / reset)</option><option value="withdrawal">Withdrawal (payout)</option></select>
         </label>
-        <label className="field"><span>Amount ($)</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
-        <label className="field"><span>Date</span><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
-        <label className="field"><span>Note</span><input value={f.note} maxLength={200} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+        <label className="field"><span>Amount ($)</span><input inputMode="decimal" value={f.amount} onChange={(ev) => setF({ ...f, amount: ev.target.value })} /></label>
+        <label className="field"><span>Date</span><input type="date" value={f.date} onChange={(ev) => setF({ ...f, date: ev.target.value })} /></label>
+        <label className="field"><span>Note</span><input value={f.note} maxLength={200} placeholder="e.g. Payout #1" onChange={(ev) => setF({ ...f, note: ev.target.value })} /></label>
         <button className="btn btn-primary" onClick={() => void add()}><Plus className="icon" aria-hidden />Add</button>
       </div>
       {err && <p className="form-msg bad" role="alert">{err}</p>}
@@ -290,8 +305,8 @@ function Payouts({ c, fees, payouts }: { c: Challenge; fees: number; payouts: nu
         <ul className="ptx">
           {[...c.txns].sort((a, b) => b.date.localeCompare(a.date)).map((t) => (
             <li key={t.id}>
-              <span className="num muted">{t.date}</span><span>{t.kind === 'fee' ? 'Fee' : 'Payout'}{t.note ? ` · ${t.note}` : ''}</span>
-              <span className={`num ${t.kind === 'fee' ? 'bad' : 'ok'}`}>{t.kind === 'fee' ? '−' : '+'}{money(t.amount)}</span>
+              <span className="num muted">{t.date}</span><span>{t.kind === 'deposit' ? 'Deposit' : 'Withdrawal'}{t.note ? ` · ${t.note}` : ''}</span>
+              <span className={`num ${t.kind === 'deposit' ? '' : 'ok'}`}>{t.kind === 'deposit' ? '+' : '−'}{money(t.amount)}</span>
               <button className="btn btn-icon" aria-label={`Remove ${t.kind} of ${money(t.amount)}`} onClick={() => void saveChallenge({ ...c, txns: c.txns.filter((x) => x.id !== t.id) })}><Trash2 className="icon" /></button>
             </li>
           ))}
@@ -349,19 +364,98 @@ function RulesFields({ r, set }: { r: ChallengeRules; set: (r: ChallengeRules) =
   );
 }
 
-function PresetPicker({ onApply }: { onApply: (p: (typeof PRESETS)[number], size: number) => void }) {
+type Picked = { firm: string; phase: string; name: string; rules: ChallengeRules };
+const MINE = 'My profiles';
+
+/** Firm presets (programs × phases × sizes) plus the user's own saved profiles. */
+function PresetPicker({ onApply }: { onApply: (p: Picked) => void }) {
+  const profiles = useProfiles();
   const [firm, setFirm] = useState(FIRMS[0]);
-  const [phase, setPhase] = useState('Phase 1');
+  const programs = PRESETS.filter((x) => x.firm === firm);
+  const [pi, setPi] = useState(0);
+  const p = programs[Math.min(pi, programs.length - 1)];
   const [size, setSize] = useState(100_000);
-  const p = PRESETS.find((x) => x.firm === firm && x.phase === phase)!;
+  const sz = p?.sizes.includes(size) ? size : p?.sizes[Math.floor(p.sizes.length / 2)];
+  const [prof, setProf] = useState('');
+  const mine = firm === MINE;
+  const chosen = profiles.find((x) => x.id === prof) ?? profiles[0];
+  const apply = () => {
+    if (mine) { if (chosen) onApply({ firm: chosen.firm, phase: chosen.phase, name: chosen.name, rules: chosen.rules }); return; }
+    onApply({ firm: p.firm, phase: p.phase, name: `${p.firm} ${sz! / 1000}K ${p.phase}`, rules: presetRules(p, sz!) });
+  };
   return (
     <div className="ppreset">
-      <label className="field"><span>Firm preset</span><select value={firm} onChange={(e) => setFirm(e.target.value)}>{FIRMS.map((f) => <option key={f}>{f}</option>)}</select></label>
-      <label className="field"><span>Phase</span><select value={phase} onChange={(e) => setPhase(e.target.value)}>{['Phase 1', 'Phase 2', 'Funded'].map((f) => <option key={f}>{f}</option>)}</select></label>
-      <label className="field"><span>Account size</span><select value={size} onChange={(e) => setSize(Number(e.target.value))}>{SIZES.map((s) => <option key={s} value={s}>${s.toLocaleString('en-US')}</option>)}</select></label>
-      <button className="btn" onClick={() => onApply(p, size)}>Apply preset</button>
-      <p className="muted ppreset-note">Presets start from each firm's public 2-step rules. Firms change rules: check yours and edit the values.</p>
+      <label className="field"><span>Firm</span>
+        <select value={firm} onChange={(e) => { setFirm(e.target.value); setPi(0); }}>
+          {profiles.length > 0 && <option>{MINE}</option>}
+          {FIRMS.map((f) => <option key={f}>{f}</option>)}
+        </select>
+      </label>
+      {mine ? (
+        <label className="field ppreset-wide"><span>Profile</span>
+          <select value={chosen?.id ?? ''} onChange={(e) => setProf(e.target.value)}>{profiles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        </label>
+      ) : <>
+        <label className="field"><span>Program · phase</span>
+          <select value={Math.min(pi, programs.length - 1)} onChange={(e) => setPi(Number(e.target.value))}>
+            {programs.map((x, i) => <option key={i} value={i}>{x.program} · {x.phase}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Account size</span>
+          <select value={sz} onChange={(e) => setSize(Number(e.target.value))}>{p.sizes.map((s) => <option key={s} value={s}>${s.toLocaleString('en-US')}</option>)}</select>
+        </label>
+      </>}
+      <button className="btn" onClick={apply}>Apply</button>
+      <p className="muted ppreset-note">{mine ? 'Your saved profile.' : 'Presets start from each firm\'s public rules. Firms change rules: check yours and edit the values.'}</p>
     </div>
+  );
+}
+
+/** Saves the current rules as a named custom profile. */
+function SaveProfile({ firm, phase, rules, name }: { firm: string; phase: string; rules: ChallengeRules; name: string }) {
+  const profiles = useProfiles();
+  const [n, setN] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const save = async () => {
+    const label = (n || name).trim();
+    if (!label) return setMsg({ ok: false, text: 'Name the profile.' });
+    try {
+      const rest = profiles.filter((x) => x.name !== label); // same name = update
+      await saveProfiles([...rest, { id: crypto.randomUUID(), name: label, firm: firm || 'Custom', phase: phase || 'Phase 1', rules }]);
+      setMsg({ ok: true, text: `Saved "${label}" to My profiles.` });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    }
+  };
+  return (
+    <div className="psave">
+      <label className="field"><span>Save these rules as my profile</span><input value={n} placeholder={name} maxLength={80} onChange={(e) => setN(e.target.value)} /></label>
+      <button className="btn" onClick={() => void save()}><BookmarkPlus className="icon" aria-hidden />Save profile</button>
+      {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
+    </div>
+  );
+}
+
+function MyProfiles() {
+  const profiles = useProfiles();
+  const [err, setErr] = useState('');
+  if (!profiles.length) return null;
+  const remove = (p: Profile) => saveProfiles(profiles.filter((x) => x.id !== p.id)).then(() => setErr('')).catch((e) => setErr((e as Error).message));
+  return (
+    <section className="card panel" aria-labelledby="mp-h">
+      <h2 id="mp-h">My profiles</h2>
+      <p className="muted">Your own firm rule sets. Pick <strong>{MINE}</strong> as the firm when creating a challenge or running the simulator.</p>
+      <ul className="ptx">
+        {profiles.map((p) => (
+          <li key={p.id}>
+            <strong>{p.name}</strong>
+            <span className="muted">{p.firm} · {p.phase} · {money(p.rules.start_balance)} · max DD {money(p.rules.max_dd)} {DD_LABEL[p.rules.dd_type].toLowerCase()}{p.rules.profit_target != null ? ` · target ${money(p.rules.profit_target)}` : ''}</span>
+            <button className="btn btn-icon" aria-label={`Delete profile ${p.name}`} onClick={() => void remove(p)}><Trash2 className="icon" /></button>
+          </li>
+        ))}
+      </ul>
+      {err && <p className="form-msg bad" role="alert">{err}</p>}
+    </section>
   );
 }
 
@@ -387,7 +481,7 @@ function ChallengeForm({ existing, onDone }: { existing?: Challenge; onDone: (id
       actions={<button className="btn" onClick={() => onDone(existing?.id ?? null)}><ArrowLeft className="icon" aria-hidden />Cancel</button>}>
       <section className="card panel">
         <h2>Start from a firm</h2>
-        <PresetPicker onApply={(p, size) => setC({ ...c, firm: p.firm, phase: p.phase, name: `${p.firm} ${size / 1000}K ${p.phase}`, rules: presetRules(p, size) })} />
+        <PresetPicker onApply={(p) => setC({ ...c, ...p })} />
       </section>
       <section className="card panel">
         <h2>Account</h2>
@@ -406,6 +500,11 @@ function ChallengeForm({ existing, onDone }: { existing?: Challenge; onDone: (id
         {err && <p className="form-msg bad" role="alert">{err}</p>}
         <div className="row"><button className="btn btn-primary" onClick={() => void save()}>{existing ? 'Save changes' : 'Create challenge'}</button></div>
       </section>
+      <section className="card panel">
+        <h2>Custom profile</h2>
+        <p className="muted">Using a firm that isn't listed, or your own variant? Save these rules once and reuse them for every new challenge.</p>
+        <SaveProfile firm={c.firm} phase={c.phase} rules={c.rules} name={c.name} />
+      </section>
     </Shell>
   );
 }
@@ -419,7 +518,7 @@ function Simulator({ trades }: { trades: Trade[] }) {
     <section className="card panel psim" aria-labelledby="sim-h">
       <h2 id="sim-h">Retroactive simulator</h2>
       <p className="muted">Would these rules have passed on your past LIVE trades ({live})? Dollars = R × risk % × the account size, so trades need risk %.</p>
-      <PresetPicker onApply={(p, size) => { setRules(presetRules(p, size)); setRes(null); }} />
+      <PresetPicker onApply={(p) => { setRules(p.rules); setRes(null); }} />
       <RulesFields r={rules} set={(r) => { setRules(r); setRes(null); }} />
       <div className="row psim-run">
         <label className="field"><span>Rolling window (days)</span><input inputMode="numeric" value={win} onChange={(e) => setWin(e.target.value)} /></label>

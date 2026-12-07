@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from './trade';
-import { evaluate, simulate, tradeDollars } from './prop';
-import { PRESETS, parseChallenge, presetRules, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
+import { autoPnl, equityCurve, evaluate, lotPnl, simulate, tradeDollars } from './prop';
+import { PRESETS, parseChallenge, parseProfiles, parseRules, presetRules, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
 import rulesFile from '../shared/rules.json';
 import { validateRuleSet } from '../shared/ruleset';
 
@@ -147,7 +147,7 @@ describe('simulate (retroactive, R-based)', () => {
 
 describe('parseChallenge (untrusted PUT body)', () => {
   const ID = '7d2c4f0e-1b2a-4c3d-9e8f-0a1b2c3d4e5f';
-  const good = () => ({ ...ch(), id: ID, txns: [{ id: 'x1', kind: 'fee', amount: 155, date: '2026-12-01', note: 'FTMO fee' }] });
+  const good = () => ({ ...ch(), id: ID, txns: [{ id: 'x1', kind: 'deposit', amount: 155, date: '2026-12-01', note: 'FTMO fee' }] });
   test('accepts a valid challenge and drops unknown fields', () => {
     const c = parseChallenge({ ...good(), evil: 1 }, ID);
     expect(c).toEqual(good());
@@ -164,5 +164,76 @@ describe('parseChallenge (untrusted PUT body)', () => {
     ['bad txn kind', { txns: [{ id: 'x', kind: 'gift', amount: 1, date: '2026-12-01', note: '' }] }],
   ])('rejects %s', (_, patch) => {
     expect(() => parseChallenge({ ...good(), ...patch }, ID)).toThrow();
+  });
+});
+
+describe('lotPnl (exact $ from price move × lots × contract size)', () => {
+  const tr = (pair: string, direction: 'long' | 'short', entry: number, exit: number, lots: number | null) =>
+    ({ ...t(null, '2026-12-01T10:00:00.000Z'), pair, direction, entry_price: entry, exit_price: exit, lots });
+  test('XAUUSD: 100 oz per lot', () => expect(lotPnl(tr('XAUUSD', 'long', 2000, 2010, 0.5))).toBeCloseTo(500));
+  test('EURUSD: quote in USD', () => expect(lotPnl(tr('EURUSD', 'long', 1.08, 1.081, 1))).toBeCloseTo(100));
+  test('USDJPY: converted to $ at the exit price; shorts gain when price falls', () =>
+    expect(lotPnl(tr('USDJPY', 'short', 150, 149, 1))).toBeCloseTo(100_000 / 149));
+  test('crosses without a USD leg, or no lots → null', () => {
+    expect(lotPnl(tr('EURJPY', 'long', 160, 161, 1))).toBeNull();
+    expect(lotPnl(tr('XAUUSD', 'long', 2000, 2010, null))).toBeNull();
+  });
+  test('tradeDollars order: typed P&L, then lots, then R × risk % × start', () => {
+    expect(tradeDollars({ ...tr('XAUUSD', 'long', 2000, 2010, 1), pnl: 42 }, 100_000)).toBe(42);
+    expect(tradeDollars(tr('XAUUSD', 'long', 2000, 2010, 1), 100_000)).toBeCloseTo(1_000);
+  });
+});
+
+describe('autoPnl (filled in at close for challenge trades)', () => {
+  test('lots when given, else R × risk % × the current balance', () => {
+    const base = { ...t(null, '2026-12-01T10:00:00.000Z'), pair: 'XAUUSD', entry_price: 2000, exit_price: 2010, result_r: 2, risk_pct: 0.5 };
+    expect(autoPnl({ ...base, lots: 0.2 }, 103_000)).toBeCloseTo(200);
+    expect(autoPnl({ ...base, lots: null }, 103_000)).toBeCloseTo(1_030); // 2R × 0.5% × 103k
+    expect(autoPnl({ ...base, lots: null, risk_pct: null }, 103_000)).toBeNull();
+  });
+});
+
+describe('equityCurve (deposits & withdrawals, like an account statement)', () => {
+  const c = { ...ch(), txns: [
+    { id: 'a', kind: 'deposit' as const, amount: 500, date: '2026-11-30', note: 'challenge fee' },
+    { id: 'b', kind: 'withdrawal' as const, amount: 1_000, date: '2026-12-03', note: 'payout #1' },
+  ] };
+  const e = evaluate(c, [t(2_000, '2026-12-01T10:00:00.000Z'), t(-500, '2026-12-02T10:00:00.000Z')]);
+  test('both included: deposits add, withdrawals subtract, P&L by trading day', () => {
+    const q = equityCurve(c, e, { deposits: true, withdrawals: true });
+    expect(q.points.map((p) => [p.date, p.value])).toEqual([['2026-11-30', 500], ['2026-12-01', 2_500], ['2026-12-02', 2_000], ['2026-12-03', 1_000]]);
+    expect(q).toMatchObject({ start: 500, end: 1_000 });
+    expect(q.changePct).toBeCloseTo(100);
+    expect(q.maxDDPct).toBeCloseTo(60); // 2,500 → 1,000
+  });
+  test('P&L only when both are excluded; change % is N/A from a zero start', () => {
+    const q = equityCurve(c, e, { deposits: false, withdrawals: false });
+    expect(q.points.map((p) => p.value)).toEqual([2_000, 1_500]);
+    expect(q.start).toBe(2_000);
+  });
+});
+
+describe('presets (more firms)', () => {
+  test('futures: Topstep 50K uses fixed dollars and a trailing end-of-day loss limit', () => {
+    const p = PRESETS.find((x) => x.firm === 'Topstep' && x.phase === 'Combine')!;
+    expect(presetRules(p, 50_000)).toMatchObject({ profit_target: 3_000, max_dd: 2_000, dd_type: 'trailing_eod', day_boundary: 'ny17' });
+  });
+  test('Apex 50K: trailing intraday', () => {
+    const p = PRESETS.find((x) => x.firm === 'Apex Trader Funding')!;
+    expect(presetRules(p, 50_000)).toMatchObject({ profit_target: 3_000, max_dd: 2_500, dd_type: 'trailing_intraday' });
+  });
+  test('every preset builds valid rules for each of its sizes', () => {
+    for (const p of PRESETS) for (const s of p.sizes) expect(() => parseRules(presetRules(p, s))).not.toThrow();
+    expect(new Set(PRESETS.map((p) => p.firm)).size).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('parseProfiles (custom firm profiles)', () => {
+  const prof = { id: 'p1', name: 'My firm 50K P1', firm: 'My firm', phase: 'Phase 1', rules: base };
+  test('valid list round-trips', () => expect(parseProfiles([prof])).toEqual([prof]));
+  test('rejects bad rules, empty names and too many', () => {
+    expect(() => parseProfiles([{ ...prof, rules: { ...base, max_dd: 0 } }])).toThrow();
+    expect(() => parseProfiles([{ ...prof, name: '' }])).toThrow();
+    expect(() => parseProfiles(Array.from({ length: 101 }, (_, i) => ({ ...prof, id: `p${i}` })))).toThrow();
   });
 });

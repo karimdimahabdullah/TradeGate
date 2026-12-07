@@ -37,6 +37,7 @@ export interface Trade {
   logged_at: string | null;
   deleted_at: string | null;
   account_id: string | null; // prop challenge this LIVE trade belongs to; null = personal
+  lots: number | null; // position size, used for the exact $ result of challenge trades
 }
 
 export function newTrade(p: { id: string; mode: Mode; pair: string; direction: Direction; now: string; account_id?: string | null }, rs: RuleSet): Trade {
@@ -45,7 +46,7 @@ export function newTrade(p: { id: string; mode: Mode; pair: string; direction: D
     entry_ticked: [], override: false, broken_rules: [], entry_price: null, sl: null, tp: null, risk_pct: null,
     opened_at: null, exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, pnl: null,
     notes: null, screenshot_url: null, created_at: p.now, updated_at: p.now, logged_at: null, deleted_at: null,
-    account_id: p.account_id ?? null,
+    account_id: p.account_id ?? null, lots: null,
   };
 }
 
@@ -79,7 +80,7 @@ export const RR_RULE = 'E7'; // rules v1: "Not near a significant level; RR ≥ 
 
 export function openTrade(
   t: Trade,
-  d: { entry_price: number; sl: number; tp: number | null; risk_pct: number | null },
+  d: { entry_price: number; sl: number; tp: number | null; risk_pct: number | null; lots?: number | null },
   rs: RuleSet,
   now: string,
   opts: { override?: boolean } = {},

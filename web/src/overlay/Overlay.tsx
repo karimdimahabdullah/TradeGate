@@ -5,7 +5,7 @@ import { db } from '../lib/db';
 import { usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
-import { evaluate } from '../lib/prop';
+import { autoPnl, evaluate } from '../lib/prop';
 import { band, money } from '../app/prop/PropPage';
 import { fmtPrice } from '../shared/prices';
 import { trackDocument } from '../lib/theme';
@@ -120,14 +120,14 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const [error, setError] = useState('');
   const [confirmOverride, setConfirmOverride] = useState<string[] | null>(null);
   const [armedReset, setArmedReset] = useState(false);
-  const [det, setDet] = useState({ entry: '', sl: '', tp: '', risk: '' });
+  const [det, setDet] = useState({ entry: '', sl: '', tp: '', risk: '', lots: '' });
   const [ex, setEx] = useState(emptyExit);
   const entryInput = useRef<HTMLInputElement>(null);
 
   // Fresh forms whenever we switch to another trade.
   useEffect(() => {
     const s = (v: number | null) => (v == null ? '' : String(v));
-    setDet({ entry: s(trade?.entry_price ?? null), sl: s(trade?.sl ?? null), tp: s(trade?.tp ?? null), risk: s(trade?.risk_pct ?? null) });
+    setDet({ entry: s(trade?.entry_price ?? null), sl: s(trade?.sl ?? null), tp: s(trade?.tp ?? null), risk: s(trade?.risk_pct ?? null), lots: s(trade?.lots ?? null) });
     setEx(emptyExit());
     setConfirmOverride(null);
     setError('');
@@ -176,7 +176,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const toggle = (id: string) => trade && rs && preOpen && run(() => saveTrade(toggleEntry(trade, id, rs)));
   const doOpen = (override: boolean) => run(async () => {
     if (!trade || !rs) return;
-    const d = { entry_price: num(det.entry, 'Entry', true)!, sl: num(det.sl, 'Stop loss', true)!, tp: num(det.tp, 'Take profit'), risk_pct: num(det.risk, 'Risk %') };
+    const d = { entry_price: num(det.entry, 'Entry', true)!, sl: num(det.sl, 'Stop loss', true)!, tp: num(det.tp, 'Take profit'), risk_pct: num(det.risk, 'Risk %'), lots: num(det.lots, 'Lots') };
+    if (d.lots != null && d.lots <= 0) throw new Error('Lots must be above 0');
+    // Challenge trades always get a dollar result: from lots (exact) or, failing that, R × risk %.
+    if (account && d.lots == null && d.risk_pct == null) throw new Error('Enter Lots or Risk % for a challenge trade (used for its dollar result)');
     try {
       await saveTrade(openTrade(trade, d, rs, now(), { override }));
       setConfirmOverride(null);
@@ -190,11 +193,14 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (!trade || !rs) return;
     if (!ex.reason) throw new Error('pick an exit reason');
     const exitPrice = num(ex.price, 'Exit price', true)!;
-    await saveTrade(closeTrade(trade, {
+    const closed = closeTrade(trade, {
       exit_price: exitPrice, closed_at: ex.orig && ex.time === toLocalInput(ex.orig) ? ex.orig : ex.time ? new Date(ex.time).toISOString() : now(),
       exit_reason: ex.reason, marks: ex.marks,
       pnl: num(ex.pnl, 'P&L'), notes: ex.notes.trim() || null, screenshot_url: ex.url.trim() || null,
-    }, rs));
+    }, rs);
+    // Challenge trade without a typed P&L: fill it in (lots × price move, else R × risk % × balance before this trade).
+    if (account && accountEval && closed.pnl == null) closed.pnl = autoPnl(closed, accountEval.balance);
+    await saveTrade(closed);
   });
   const doLog = () => run(async () => {
     if (!trade) return;
@@ -388,6 +394,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
               <Field label="Stop loss" value={det.sl} onChange={(sl) => setDet({ ...det, sl })} />
               <Field label="Take profit" value={det.tp} onChange={(tp) => setDet({ ...det, tp })} />
               <Field label="Risk %" value={det.risk} onChange={(risk) => setDet({ ...det, risk })} />
+              {account && <Field label="Lots" value={det.lots} onChange={(lots) => setDet({ ...det, lots })} />}
             </div>
             <p className={`hint${ratio != null && ratio < 2 ? ' bad' : ''}`}>
               RR {ratio != null && Number.isFinite(ratio) ? `${ratio.toFixed(2)} : 1` : '–'}{ratio != null && ratio < 2 ? ' (below 2:1, so E7 counts as broken)' : ''}
@@ -433,8 +440,13 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <Seg label="Exit reason" options={EXIT_REASONS} value={ex.reason} onPick={pickReason} />
             <div className="grid2">
               <Field label="Exit price" value={ex.price} onChange={(price) => setEx({ ...ex, price })} />
-              <Field label="P&L (optional)" value={ex.pnl} onChange={(pnl) => setEx({ ...ex, pnl })} />
+              <Field label={account ? 'P&L (auto if empty)' : 'P&L (optional)'} value={ex.pnl} onChange={(pnl) => setEx({ ...ex, pnl })} />
             </div>
+            {account && accountEval && trade?.entry_price != null && trade.sl != null && ex.price !== '' && !ex.pnl && (() => {
+              const exit = Number(ex.price);
+              const est = Number.isFinite(exit) ? autoPnl({ ...trade, exit_price: exit, result_r: (exit - trade.entry_price) / (trade.entry_price - trade.sl) }, accountEval.balance) : null;
+              return est != null && <p className="hint">Auto P&L <strong className={`num ${est >= 0 ? 'ok' : 'bad'}`}>{money(est, true)}</strong> ({trade.lots != null ? `${trade.lots} lots × price move` : `R × ${trade.risk_pct}% of ${money(accountEval.balance)}`})</p>;
+            })()}
             <label className="field">
               <span>Exit time <small className="muted">(empty = now)</small></span>
               <input type="datetime-local" value={ex.time}

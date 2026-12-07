@@ -25,7 +25,8 @@ export interface ChallengeRules {
   day_boundary: DayBoundary;
 }
 
-export interface Txn { id: string; kind: 'fee' | 'payout'; amount: number; date: string; note: string }
+/** Account cash flows (as in an account statement): fees/resets paid in = deposit, payouts = withdrawal. */
+export interface Txn { id: string; kind: 'deposit' | 'withdrawal'; amount: number; date: string; note: string }
 
 export interface Challenge {
   id: string;
@@ -40,25 +41,60 @@ export interface Challenge {
   deleted_at: string | null;
 }
 
-// ───────────── presets (percent of account size; editable after applying) ─────────────
-export interface Preset {
-  firm: string; phase: string; target_pct: number | null; daily_pct: number; max_pct: number;
-  dd_type: DrawdownType; min_days: number; day_boundary: DayBoundary;
-}
-const firm = (name: string, p1: number, minDays: number, day_boundary: DayBoundary): Preset[] =>
-  ([['Phase 1', p1], ['Phase 2', 5], ['Funded', null]] as const).map(([phase, target]) => ({
-    firm: name, phase, target_pct: target, daily_pct: 5, max_pct: 10, dd_type: 'static', min_days: phase === 'Funded' ? 0 : minDays, day_boundary,
+// ───────────── presets (editable after applying) ─────────────
+export interface Preset { firm: string; program: string; phase: string; sizes: number[]; rules: (size: number) => ChallengeRules }
+
+const pctRules = (o: { target: number | null; daily: number; max: number; dd: DrawdownType; days: number; day: DayBoundary }) => (size: number): ChallengeRules => {
+  const pct = (x: number) => Math.round((size * x) / 100);
+  return { start_balance: size, max_dd: pct(o.max), dd_type: o.dd, lock_level: null, daily_loss: pct(o.daily), profit_target: o.target == null ? null : pct(o.target),
+    min_days: o.days, consistency_pct: null, day_boundary: o.day };
+};
+/** A 2-step forex/CFD program: Phase 1, Phase 2 and the funded account share drawdown rules. */
+const twoStep = (firm: string, program: string, o: { p1: number; p2: number; daily: number; max: number; dd?: DrawdownType; days: number; day: DayBoundary; sizes?: number[] }): Preset[] =>
+  ([['Phase 1', o.p1], ['Phase 2', o.p2], ['Funded', null]] as const).map(([phase, target]) => ({
+    firm, program, phase, sizes: o.sizes ?? SIZES,
+    rules: pctRules({ target, daily: o.daily, max: o.max, dd: o.dd ?? 'static', days: phase === 'Funded' ? 0 : o.days, day: o.day }),
   }));
-// shortcut: hand-entered from the firms' public 2-step rules (Dec 2026); firms change rules, so the form says "check with your firm".
-export const PRESETS: Preset[] = [...firm('FTMO', 10, 4, 'prague'), ...firm('FundedNext', 8, 5, 'mt5'), ...firm('The5ers', 8, 3, 'mt5')];
+/** A futures evaluation with fixed dollar amounts per account size. */
+const futures = (firm: string, program: string, phase: string, table: Record<number, [target: number | null, maxLoss: number]>, o: { dd: DrawdownType; daily?: Record<number, number>; days: number; consistency?: number }): Preset => ({
+  firm, program, phase, sizes: Object.keys(table).map(Number),
+  rules: (size) => ({ start_balance: size, max_dd: table[size][1], dd_type: o.dd, lock_level: null, daily_loss: o.daily?.[size] ?? null,
+    profit_target: table[size][0], min_days: o.days, consistency_pct: o.consistency ?? null, day_boundary: 'ny17' }),
+});
 export const SIZES = [10_000, 25_000, 50_000, 100_000, 200_000];
 
-export function presetRules(p: Preset, size: number): ChallengeRules {
-  const pct = (x: number) => Math.round((size * x) / 100);
-  return {
-    start_balance: size, max_dd: pct(p.max_pct), dd_type: p.dd_type, lock_level: null, daily_loss: pct(p.daily_pct),
-    profit_target: p.target_pct == null ? null : pct(p.target_pct), min_days: p.min_days, consistency_pct: null, day_boundary: p.day_boundary,
-  };
+// shortcut: hand-entered Dec 2026 from each firm's public rules (third-party summaries where the firm's page was unclear);
+// programs and numbers change often, so the form says "check with your firm". Update this table when a firm changes rules.
+export const PRESETS: Preset[] = [
+  ...twoStep('FTMO', '2-Step Challenge', { p1: 10, p2: 5, daily: 5, max: 10, days: 4, day: 'prague' }),
+  ...twoStep('FundedNext', 'Stellar 2-Step', { p1: 8, p2: 5, daily: 5, max: 10, days: 5, day: 'mt5' }),
+  ...twoStep('The5ers', 'High Stakes', { p1: 8, p2: 5, daily: 5, max: 10, days: 3, day: 'mt5' }),
+  ...twoStep('FundingPips', '2-Step', { p1: 8, p2: 5, daily: 5, max: 10, days: 3, day: 'mt5' }),
+  ...twoStep('Alpha Capital Group', 'Alpha Pro 8%', { p1: 8, p2: 5, daily: 4, max: 8, days: 3, day: 'mt5' }),
+  ...twoStep('Alpha Capital Group', 'Alpha Pro 10%', { p1: 10, p2: 5, daily: 5, max: 10, days: 3, day: 'mt5' }),
+  ...twoStep('FXIFY', 'Two Phase Standard', { p1: 10, p2: 5, daily: 4, max: 10, dd: 'trailing_eod', days: 5, day: 'ny17' }),
+  ...twoStep('Blue Guardian', 'Standard 2-Step', { p1: 8, p2: 4, daily: 4, max: 8, days: 0, day: 'mt5' }),
+  ...twoStep('Maven Trading', '2-Step', { p1: 8, p2: 5, daily: 4, max: 8, days: 3, day: 'mt5' }),
+  futures('Topstep', 'Trading Combine', 'Combine', { 50_000: [3_000, 2_000], 100_000: [6_000, 3_000], 150_000: [9_000, 4_500] }, { dd: 'trailing_eod', days: 0, consistency: 50 }),
+  futures('Topstep', 'Express Funded', 'Funded', { 50_000: [null, 2_000], 100_000: [null, 3_000], 150_000: [null, 4_500] }, { dd: 'trailing_eod', days: 0 }),
+  futures('Apex Trader Funding', 'Intraday Trail Evaluation', 'Evaluation', { 25_000: [1_500, 1_500], 50_000: [3_000, 2_500], 100_000: [6_000, 3_000] }, { dd: 'trailing_intraday', days: 0 }),
+];
+
+export const presetRules = (p: Preset, size: number): ChallengeRules => p.rules(size);
+
+// ───────────── custom profiles ("My profiles": saved rule sets, reusable for new challenges) ─────────────
+export interface Profile { id: string; name: string; firm: string; phase: string; rules: ChallengeRules }
+
+/** Validates the custom-profile list stored in settings (server trust boundary). */
+export function parseProfiles(input: unknown): Profile[] {
+  if (!Array.isArray(input) || input.length > 100) throw new Error('profiles: list of at most 100 required');
+  return input.map((x, i) => {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    if (typeof o.id !== 'string' || !/^[\w-]{1,64}$/.test(o.id)) throw new Error(`profiles[${i}].id: invalid`);
+    const name = text(o.name, `profiles[${i}].name`, 80);
+    if (!name.trim()) throw new Error(`profiles[${i}].name: required`);
+    return { id: o.id, name, firm: text(o.firm, `profiles[${i}].firm`, 60), phase: text(o.phase, `profiles[${i}].phase`, 40), rules: parseRules(o.rules) };
+  });
 }
 
 // ───────────── trading day ─────────────
@@ -115,7 +151,7 @@ export function parseChallenge(input: unknown, urlId: string): Challenge {
   if (!Array.isArray(c.txns) || c.txns.length > 500) throw new Error('txns: list of at most 500 required');
   const txns = c.txns.map((x, i) => {
     const t = (x && typeof x === 'object' ? x : {}) as Obj;
-    if (t.kind !== 'fee' && t.kind !== 'payout') throw new Error(`txns[${i}].kind: fee or payout`);
+    if (t.kind !== 'deposit' && t.kind !== 'withdrawal') throw new Error(`txns[${i}].kind: deposit or withdrawal`);
     if (typeof t.id !== 'string' || !/^[\w-]{1,64}$/.test(t.id)) throw new Error(`txns[${i}].id: invalid`);
     if (typeof t.date !== 'string' || !YMD.test(t.date)) throw new Error(`txns[${i}].date: YYYY-MM-DD required`);
     return { id: t.id, kind: t.kind, amount: money(t.amount, `txns[${i}].amount`)!, date: t.date, note: text(t.note ?? '', `txns[${i}].note`, 200) } as Txn;

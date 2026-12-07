@@ -1,9 +1,11 @@
+import { parseProfiles } from '../../../src/shared/prop';
 import { DEFAULT_PAIRS, parsePairs } from '../../../src/shared/settings';
 import type { Env } from '../../lib/env';
 
 // Whitelisted settings keys → validator + default. Anything else is 404.
 const KEYS: Record<string, { parse: (v: unknown) => unknown; fallback: unknown }> = {
   pairs: { parse: parsePairs, fallback: DEFAULT_PAIRS },
+  prop_profiles: { parse: parseProfiles, fallback: [] },
 };
 
 export const onRequestGet: PagesFunction<Env> = async ({ env, params }) => {
