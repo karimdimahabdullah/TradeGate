@@ -92,11 +92,11 @@ export async function saveMt5(d: Mt5Doc): Promise<Mt5Doc> {
 // Journal weeks and prop challenges sync the same way: a JSON document per id, LWW by updated_at, pulled by cursor.
 type DocKind<T> = {
   table: typeof db.weeks | typeof db.challenges | typeof db.mt5; outbox: typeof db.weekOutbox; url: string; listKey: string; cursorKey: string;
-  kind: 'week' | 'challenge' | 'mt5'; label: (d: T) => string;
+  kind: 'week' | 'challenge' | 'mt5'; label: (d: T) => string; page: number; // server page size
 };
-const WEEKS: DocKind<Week> = { table: db.weeks, outbox: db.weekOutbox, url: '/api/journal', listKey: 'weeks', cursorKey: 'cursor:weeks', kind: 'week', label: (w) => `Week ${w.number}` };
-const MT5: DocKind<Mt5Doc> = { table: db.mt5, outbox: db.mt5Outbox, url: '/api/import/mt5', listKey: 'positions', cursorKey: 'cursor:mt5', kind: 'mt5', label: (d) => `MT5 position ${d.position_id}` };
-const CHALLENGES: DocKind<Challenge> = { table: db.challenges, outbox: db.challengeOutbox, url: '/api/challenges', listKey: 'challenges', cursorKey: 'cursor:challenges', kind: 'challenge', label: (c) => c.name };
+const WEEKS: DocKind<Week> = { table: db.weeks, outbox: db.weekOutbox, url: '/api/journal', listKey: 'weeks', cursorKey: 'cursor:weeks', kind: 'week', label: (w) => `Week ${w.number}`, page: 100 };
+const MT5: DocKind<Mt5Doc> = { table: db.mt5, outbox: db.mt5Outbox, url: '/api/import/mt5', listKey: 'positions', cursorKey: 'cursor:mt5', kind: 'mt5', label: (d) => `MT5 position ${d.position_id}`, page: 500 };
+const CHALLENGES: DocKind<Challenge> = { table: db.challenges, outbox: db.challengeOutbox, url: '/api/challenges', listKey: 'challenges', cursorKey: 'cursor:challenges', kind: 'challenge', label: (c) => c.name, page: 100 };
 
 /** Pushes one document kind's outbox. Returns 'stop' when offline / signed out (keep everything queued). */
 async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind<T>, onError: (m: string) => void): Promise<'ok' | 'stop'> {
@@ -123,16 +123,21 @@ async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind
 /** Pulls documents of one kind changed on other devices since its cursor. */
 async function pullDocs<T extends { id: string; updated_at: string }>(k: DocKind<T>): Promise<boolean> {
   const table = k.table as unknown as Dexie.Table<T, string>;
-  const since = (await db.meta.get(k.cursorKey))?.value ?? '';
-  const res = await fetch(`${k.url}?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
-  if (authLost(res) || !res.ok) return false;
-  const body = (await res.json()) as Record<string, unknown> & { cursor: string };
-  await db.transaction('rw', k.table, k.outbox, db.meta, async () => {
-    for (const d of body[k.listKey] as T[]) {
-      if (acceptServer(await table.get(d.id), d, !!(await k.outbox.get(d.id)))) await table.put(d);
-    }
-    await db.meta.put({ key: k.cursorKey, value: body.cursor });
-  });
+  // Page until the server has nothing newer (a full page means more may follow; an unmoved cursor means we're done).
+  for (let pages = 0; pages < 50; pages++) {
+    const since = (await db.meta.get(k.cursorKey))?.value ?? '';
+    const res = await fetch(`${k.url}?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
+    if (authLost(res) || !res.ok) return false;
+    const body = (await res.json()) as Record<string, unknown> & { cursor: string };
+    const list = body[k.listKey] as T[];
+    await db.transaction('rw', k.table, k.outbox, db.meta, async () => {
+      for (const d of list) {
+        if (acceptServer(await table.get(d.id), d, !!(await k.outbox.get(d.id)))) await table.put(d);
+      }
+      await db.meta.put({ key: k.cursorKey, value: body.cursor });
+    });
+    if (list.length < k.page || body.cursor === since) return true;
+  }
   return true;
 }
 

@@ -2,6 +2,7 @@
 // Shared by the import Pages Function (entry matching) and the client (Inbox, exit prefill).
 import { enabledRules, heldOverWeekend, missingEntry, openTrade, type Trade } from '../lib/trade';
 import type { RuleSet } from './ruleset';
+import { PRESETS, parseRules, type Challenge, type ChallengeRules } from './prop';
 
 export interface Mt5Position {
   login: string; position_id: string; symbol: string; direction: 'long' | 'short';
@@ -28,7 +29,10 @@ const price = (v: unknown, k: string, opt = false): number | null => {
 };
 
 /** Validates an untrusted EA body: { login, positions: [...] } (at most 500 per request). */
-export function parseImport(input: unknown): { login: string; positions: Mt5Position[] } {
+export interface Mt5Account { company: string; server: string; deposit: number | null; depositAt: string | null }
+
+/** Validates an untrusted EA body: { login, positions, company?, server?, first_deposit?, first_deposit_at? }. */
+export function parseImport(input: unknown): { login: string; positions: Mt5Position[]; account: Mt5Account } {
   const b = (input && typeof input === 'object' ? input : {}) as Obj;
   const login = String(b.login ?? '');
   if (!/^\d{1,20}$/.test(login)) throw new Error('login: MT5 account number required');
@@ -50,7 +54,43 @@ export function parseImport(input: unknown): { login: string; positions: Mt5Posi
       closed_at, close_price: closed_at ? price(o.close_price, `${at}.close_price`) : null, profit: (o.profit as number | null) ?? null,
     } satisfies Mt5Position;
   });
-  return { login, positions };
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 100) : '');
+  const dep = typeof b.first_deposit === 'number' && Number.isFinite(b.first_deposit) && b.first_deposit > 0 ? b.first_deposit : null;
+  const account: Mt5Account = { company: str(b.company), server: str(b.server), deposit: dep, depositAt: dep != null && b.first_deposit_at != null ? time(b.first_deposit_at, 'first_deposit_at') : null };
+  return { login, positions, account };
+}
+
+// Firm names as they appear in MT5 company / server names (letters only, lower case) → TradeGate preset firm.
+const FIRM_KEYS: [RegExp, string][] = [
+  [/fundingpips/, 'FundingPips'], [/ftmo/, 'FTMO'], [/fundednext|growthnext/, 'FundedNext'], [/the5ers|fivepercent/, 'The5ers'],
+  [/alphacapital|acgmarkets/, 'Alpha Capital Group'], [/fxify/, 'FXIFY'], [/blueguardian/, 'Blue Guardian'], [/maven/, 'Maven Trading'],
+  [/topstep/, 'Topstep'], [/apextrader|apexfunding/, 'Apex Trader Funding'],
+];
+
+/** The prop firm behind an MT5 account, from its company or server name; null for an ordinary broker. */
+export function detectFirm(company: string, server: string): string | null {
+  const s = `${company} ${server}`.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return FIRM_KEYS.find(([re]) => re.test(s))?.[1] ?? null;
+}
+
+/**
+ * A prop account seen for the first time (user decision: auto-create): the firm's Phase 1 preset sized by the first deposit
+ * (nearest listed size for fixed-size futures programs), started on the deposit date, linked to the MT5 login. Editable later.
+ */
+export function autoChallenge(o: { firm: string; login: string; deposit: number | null; depositAt: string | null; id: string; now: string }): Challenge | null {
+  if (o.deposit == null || !o.depositAt) return null;
+  const presets = PRESETS.filter((p) => p.firm === o.firm);
+  const p = presets.find((x) => x.phase === 'Phase 1') ?? presets[0];
+  if (!p) return null;
+  const pct = p.sizes.includes(10_000) && p.sizes.includes(25_000); // percentage presets accept any size
+  const size = pct ? Math.round(o.deposit) : p.sizes.reduce((a, b) => (Math.abs(b - o.deposit!) < Math.abs(a - o.deposit!) ? b : a));
+  let rules: ChallengeRules;
+  try { rules = parseRules(p.rules(size)); } catch { return null; }
+  const k = size >= 1000 ? `${+(size / 1000).toFixed(1)}K` : String(size);
+  return {
+    id: o.id, name: `${o.firm} ${k} ${p.phase}`, firm: o.firm, phase: p.phase, start_date: o.depositAt.slice(0, 10), rules, txns: [],
+    mt5_login: o.login, created_at: o.now, updated_at: o.now, deleted_at: null,
+  };
 }
 
 const ALIASES: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' };

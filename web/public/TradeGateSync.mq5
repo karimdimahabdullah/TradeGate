@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.16"
+#property version   "1.17"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -123,7 +123,7 @@ void Draw()
    int H = g_collapsed ? 24 : 254;
 
    Rect("bg", X, Y, W, H, C'240,240,240', C'160,160,160');
-   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. 1.16)", clrBlack, 10, "Arial Bold");
+   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. 1.17)", clrBlack, 10, "Arial Bold");
    Btn("min", X + W - 24, Y + 3, 18, 18, g_collapsed ? "□" : "_", 8);
    if(g_collapsed) { ObjectsDeleteAll(0, PFX + "b_"); ChartRedraw(); return; }
 
@@ -145,6 +145,31 @@ void Draw()
   }
 
 //--- integer field from the server's JSON reply ("received":10 → 10)
+//--- string field from the server's JSON reply ("challenge":"FundingPips 5K Phase 1"); "" if null/absent
+string JsonStr(string s, string key)
+  {
+   int i = StringFind(s, "\"" + key + "\":\"");
+   if(i < 0) return "";
+   int a = i + StringLen(key) + 4, b = StringFind(s, "\"", a);
+   return b > a ? StringSubstr(s, a, b - a) : "";
+  }
+
+//--- what MT5 knows about the account: firm/broker, server, first deposit (account size) and its time (UTC)
+string AccountJson()
+  {
+   double dep = 0; long depAt = 0;
+   if(HistorySelect(0, TimeCurrent() + 86400))
+      for(int i = 0; i < HistoryDealsTotal(); i++)
+        {
+         ulong d = HistoryDealGetTicket(i);
+         if(HistoryDealGetInteger(d, DEAL_TYPE) == DEAL_TYPE_BALANCE && HistoryDealGetDouble(d, DEAL_PROFIT) > 0)
+           { dep = HistoryDealGetDouble(d, DEAL_PROFIT); depAt = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME)); break; }
+        }
+   return StringFormat(",\"company\":\"%s\",\"server\":\"%s\",\"first_deposit\":%s,\"first_deposit_at\":%s",
+                       JsonEscape(AccountInfoString(ACCOUNT_COMPANY)), JsonEscape(AccountInfoString(ACCOUNT_SERVER)),
+                       dep > 0 ? DoubleToString(dep, 2) : "null", depAt > 0 ? IntegerToString(depAt) : "null");
+  }
+
 long JsonInt(string s, string key)
   {
    int i = StringFind(s, "\"" + key + "\":");
@@ -247,7 +272,7 @@ string PositionJson(ulong position_id)
 //--- POST a batch; true on HTTP 200
 bool Post(string positions_json)
   {
-   string body = StringFormat("{\"login\":\"%I64d\",\"positions\":[%s]}", AccountInfoInteger(ACCOUNT_LOGIN), positions_json);
+   string body = StringFormat("{\"login\":\"%I64d\"%s,\"positions\":[%s]}", AccountInfoInteger(ACCOUNT_LOGIN), AccountJson(), positions_json);
    char data[], result[];
    string result_headers;
    int len = StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8) - 1;   // drop the terminating zero
@@ -277,7 +302,10 @@ bool Post(string positions_json)
    string ok = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
    g_lastSync = TimeToString(TimeLocal(), TIME_DATE | TIME_SECONDS);
    g_lastBatch = StringFormat("%I64d sent · %I64d linked · %I64d Inbox", JsonInt(ok, "received"), JsonInt(ok, "linked"), JsonInt(ok, "inbox"));
-   g_account = StringFormat("%I64d · %s", AccountInfoInteger(ACCOUNT_LOGIN), StringFind(ok, "\"challenge\"") >= 0 ? "Prop challenge" : "Personal");
+   string ch = JsonStr(ok, "challenge"), firm = JsonStr(ok, "firm");
+   g_account = IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + " · "
+               + (ch != "" ? "Prop · " + ch : firm != "" ? "Prop · " + firm + " (not set up)" : "Personal");
+   if(StringFind(ok, "\"created\":true") >= 0) Print("TradeGateSync: created prop challenge '", ch, "' in TradeGate (check phase and rules there)");
    SetStatus("last sync " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + ok + ")");
    return true;
   }

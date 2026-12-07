@@ -1,4 +1,4 @@
-import { parseImport, applyEntry, autoClose, findMatch, normalizeSymbol, type InboxState, type Mt5Doc } from '../../../../src/shared/mt5';
+import { parseImport, applyEntry, autoChallenge, autoClose, detectFirm, findMatch, normalizeSymbol, type InboxState, type Mt5Doc } from '../../../../src/shared/mt5';
 import { validateRuleSet } from '../../../../src/shared/ruleset';
 import { DEFAULT_PAIRS } from '../../../../src/shared/settings';
 import type { Env } from '../../../lib/env';
@@ -27,12 +27,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const [pairsRow, rulesRow, challenge] = await Promise.all([
     env.DB.prepare("SELECT value FROM settings WHERE key = 'pairs'").first<{ value: string }>(),
     env.DB.prepare('SELECT rules_json FROM rule_sets ORDER BY version DESC LIMIT 1').first<{ rules_json: string }>(),
-    env.DB.prepare("SELECT id FROM challenges WHERE deleted_at IS NULL AND json_extract(doc, '$.mt5_login') = ? ORDER BY created_at DESC LIMIT 1").bind(body.login).first<{ id: string }>(),
+    env.DB.prepare("SELECT id, json_extract(doc, '$.name') AS name FROM challenges WHERE deleted_at IS NULL AND json_extract(doc, '$.mt5_login') = ? ORDER BY created_at DESC LIMIT 1").bind(body.login).first<{ id: string; name: string }>(),
   ]);
   if (!rulesRow) return Response.json({ error: 'rules not set up yet: open the app once' }, { status: 409 });
   const rs = validateRuleSet(JSON.parse(rulesRow.rules_json));
   const pairs: string[] = pairsRow ? JSON.parse(pairsRow.value) : DEFAULT_PAIRS;
-  const accountId = challenge?.id ?? null;
+  // Prop account: linked challenge, else auto-created from the firm detected in MT5's company/server name (user decision).
+  const firm = detectFirm(body.account.company, body.account.server);
+  let linked_challenge = challenge ?? null;
+  let created = false;
+  if (!linked_challenge && firm) {
+    const c = autoChallenge({ firm, login: body.login, deposit: body.account.deposit, depositAt: body.account.depositAt, id: crypto.randomUUID(), now: new Date().toISOString() });
+    if (c) {
+      const { id, created_at, updated_at, deleted_at, ...doc } = c;
+      await env.DB.prepare('INSERT INTO challenges (id, doc, created_at, updated_at, deleted_at, synced_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(id, JSON.stringify(doc), created_at, updated_at, deleted_at, new Date().toISOString()).run();
+      linked_challenge = { id, name: c.name };
+      created = true;
+    }
+  }
+  const accountId = linked_challenge?.id ?? null;
 
   const { results: tradeRows } = await env.DB.prepare("SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL").all<Row>();
   const trades = new Map(tradeRows.map((r) => { const t = fromRow(r); return [t.id, t]; }));
@@ -71,7 +85,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       .bind(id, JSON.stringify(doc), tradeId, inbox, prev?.created_at ?? now, later(prev?.updated_at ?? ''), now));
   }
   if (stmts.length) await env.DB.batch(stmts);
-  return Response.json({ ok: true, ...count, account: accountId ? 'challenge' : 'personal' });
+  return Response.json({ ok: true, ...count, account: accountId ? 'challenge' : 'personal', challenge: linked_challenge?.name ?? null, firm, created });
 };
 
 // GET /api/import/mt5?since=<synced_at cursor> — positions changed since the cursor (owner only).

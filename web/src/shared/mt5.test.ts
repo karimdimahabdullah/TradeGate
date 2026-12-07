@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from './rules.json';
 import { validateRuleSet } from './ruleset';
 import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
-import { applyEntry, autoClose, findMatch, guessExitReason, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
+import { applyEntry, autoChallenge, autoClose, detectFirm, findMatch, guessExitReason, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
 
 const rs = validateRuleSet(rulesFile);
 const ALL = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
@@ -130,4 +130,38 @@ describe('autoClose (MT5 closed a linked checklist trade: closed for you, you ma
     expect(autoClose(opened(), pos(), rs)).toBeNull();
     expect(autoClose(draft('2026-12-08T09:40:00.000Z'), pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2030, profit: 1 }), rs)).toBeNull();
   });
+});
+
+describe('detectFirm (prop firm from MT5 company / server name)', () => {
+  test.each([
+    ['FundingPips Corp', 'FundingPips2-SIM', 'FundingPips'],
+    ['FTMO S.R.O.', 'FTMO-Demo', 'FTMO'],
+    ['GrowthNext - F.Z.C', 'FundedNext-Server 2', 'FundedNext'],
+    ['FIVE PERCENT ONLINE LTD', 'The5ers-Server', 'The5ers'],
+    ['Alpha Capital Group', 'ACGMarkets-Live', 'Alpha Capital Group'],
+    ['Blue Guardian Ltd', 'BlueGuardian-Server', 'Blue Guardian'],
+  ])('%s / %s → %s', (company, server, want) => expect(detectFirm(company, server)).toBe(want));
+  test('an ordinary broker is not a prop firm', () => expect(detectFirm('Exness Technologies Ltd', 'Exness-MT5Real8')).toBeNull());
+});
+
+describe('autoChallenge (prop account seen for the first time)', () => {
+  test('firm Phase 1 preset sized by the first deposit, started on its date, linked to the login', () => {
+    const c = autoChallenge({ firm: 'FundingPips', login: '11270489', deposit: 5000, depositAt: '2026-01-08T10:00:00.000Z', id: 'c-1', now: '2026-12-07T14:00:00.000Z' })!;
+    expect(c).toMatchObject({ id: 'c-1', name: 'FundingPips 5K Phase 1', firm: 'FundingPips', phase: 'Phase 1', start_date: '2026-01-08', mt5_login: '11270489', txns: [], deleted_at: null });
+    expect(c.rules).toMatchObject({ start_balance: 5000, max_dd: 500, daily_loss: 250, profit_target: 400 });
+  });
+  test('futures firms use their nearest listed size', () => {
+    expect(autoChallenge({ firm: 'Topstep', login: '1', deposit: 48_000, depositAt: '2026-01-08T10:00:00.000Z', id: 'c', now: '2026-12-07T14:00:00.000Z' })!.rules)
+      .toMatchObject({ start_balance: 50_000, profit_target: 3_000, max_dd: 2_000 });
+  });
+  test('no deposit known → null (cannot size the account)', () =>
+    expect(autoChallenge({ firm: 'FTMO', login: '1', deposit: null, depositAt: null, id: 'c', now: '2026-12-07T14:00:00.000Z' })).toBeNull());
+});
+
+describe('parseImport account info', () => {
+  test('company, server and first deposit are read when sent', () => {
+    const r = parseImport({ login: 1, company: 'FundingPips Corp', server: 'FundingPips2-SIM', first_deposit: 5000, first_deposit_at: 1767866400, positions: [] });
+    expect(r.account).toEqual({ company: 'FundingPips Corp', server: 'FundingPips2-SIM', deposit: 5000, depositAt: new Date(1767866400 * 1000).toISOString() });
+  });
+  test('older EAs without it still work', () => expect(parseImport({ login: 1, positions: [] }).account).toEqual({ company: '', server: '', deposit: null, depositAt: null }));
 });
