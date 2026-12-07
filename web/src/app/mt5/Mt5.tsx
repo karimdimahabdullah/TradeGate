@@ -166,7 +166,7 @@ export function Mt5Panel() {
         <li><strong>Tell TradeGate the Client ID</strong>: in PowerShell in the <code>web</code> folder run <code>npx wrangler pages secret put ACCESS_SERVICE_CLIENT_ID --project-name tradegate</code> and paste the Client ID (only that token can post imports).</li>
         <li><strong>MT5</strong>: Tools → Options → <em>Expert Advisors</em> → tick <em>Allow WebRequest for listed URL</em> and add <code>{url}</code>.</li>
         <li><strong>Install the EA</strong>: download it below, then in MT5 File → <em>Open Data Folder</em> → <code>MQL5\Experts</code> → paste. In the Navigator right-click <em>Expert Advisors</em> → Refresh, drag <strong>TradeGateSync</strong> onto any chart, paste the Client ID and Secret in <em>Inputs</em>, and make sure <em>Algo Trading</em> is on. The chart shows "TradeGate sync · last sync …".</li>
-        <li><strong>Prop accounts</strong>: put each challenge's MT5 account number in its settings (Prop challenges → Edit rules). Other accounts import as Personal.</li>
+        <li><strong>Prop accounts are automatic</strong>: TradeGate recognises the prop firm from MT5's company and server name and creates the challenge (the firm's Phase 1 preset, sized by your first deposit); the EA panel shows "Prop · challenge name". Check its target, limits and phase once under Prop challenges → Edit rules. Accounts at ordinary brokers import as Personal.</li>
       </ol>
       <div className="row">
         <a className="btn btn-primary" href="/TradeGateSync.ex5" download><Download className="icon" aria-hidden />TradeGateSync.ex5 (ready to use)</a>
