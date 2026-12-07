@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, BookOpenText, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
@@ -7,6 +7,7 @@ import { useLive } from '../../lib/live';
 import { parseBlocks, toggleBullets, toggleMark, type Span } from '../../lib/richtext';
 import { usePairs } from '../../lib/settings';
 import { saveWeek } from '../../lib/sync';
+import { downloadWeekPdf, weekPreview } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
   defaultWeekStart, newWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, type Scenario, type Section, type Week, type WeekDoc,
@@ -45,10 +46,13 @@ export function JournalPage() {
         <div className="journal">
           <nav className="weeks" aria-label="Journal weeks">
             {weeks.map((w) => (
-              <button key={w.id} className="week-item" aria-current={w.id === week.id ? 'page' : undefined} onClick={() => { setSelId(w.id); select(w.id); }}>
-                <strong>Week {w.number}</strong>
-                <span className="muted">{weekLabel(w).split(' · ')[1]}</span>
-              </button>
+              <div key={w.id} className="week-row">
+                <button className="week-item" aria-current={w.id === week.id ? 'page' : undefined} onClick={() => { setSelId(w.id); select(w.id); }}>
+                  <strong>Week {w.number}</strong>
+                  <span className="muted">{weekLabel(w).split(' · ')[1]}</span>
+                </button>
+                <PdfThumb week={w} trades={trades} />
+              </div>
             ))}
           </nav>
           <WeekEditor key={week.id} stored={week} trades={trades} />
@@ -102,6 +106,17 @@ function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
     if (missing) update((d) => syncReviews(d, weekTrades.map((t) => t.id)));
   }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdf = async () => {
+    setPdfBusy(true);
+    try {
+      await flush();
+      await downloadWeekPdf(latest.current, trades);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const remove = async () => {
     if (!armDelete) return setArmDelete(true);
     await saveWeek({ ...latest.current, deleted_at: new Date().toISOString() });
@@ -123,6 +138,9 @@ function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
           <span className="muted">{weekLabel(draft).split(' · ')[1]}</span>
         </div>
         <span className={`badge ${status === 'saved' ? 'ok' : ''}`} role="status">{status === 'saved' ? 'Saved' : 'Saving…'}</span>
+        <button className="btn btn-sm" disabled={pdfBusy} onClick={() => void pdf()}>
+          <FileDown className="icon" aria-hidden />{pdfBusy ? 'Building PDF…' : 'Download PDF'}
+        </button>
         <button className={`btn btn-sm ${armDelete ? 'btn-danger' : ''}`} onClick={() => void remove()}>
           <Trash2 className="icon" aria-hidden />{armDelete ? 'Confirm delete week' : 'Delete'}
         </button>
@@ -190,6 +208,28 @@ function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
         </div>
       )}
     </article>
+  );
+}
+
+/** Small image of the week's first PDF page; click downloads the PDF. */
+function PdfThumb({ week, trades }: { week: Week; trades: Trade[] }) {
+  const [src, setSrc] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    weekPreview(week, trades).then((u) => live && setSrc(u)).catch(() => {});
+    return () => { live = false; };
+  }, [week.id, week.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const download = async () => {
+    setBusy(true);
+    try { await downloadWeekPdf(week, trades); } finally { setBusy(false); }
+  };
+  return (
+    <button className="pdf-thumb" onClick={() => void download()} disabled={busy}
+      aria-label={`Download week ${week.number} as PDF`} title={`Download week ${week.number} as PDF`}>
+      {src ? <img src={src} alt="" width={62} height={88} /> : <span className="pdf-ph" aria-hidden />}
+      <span className="pdf-tag"><FileDown className="icon" aria-hidden />{busy ? '…' : 'PDF'}</span>
+    </button>
   );
 }
 
@@ -336,6 +376,8 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null); // null = not selecting
+  const [armDel, setArmDel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const latest = useRef(section);
   latest.current = section;
@@ -361,20 +403,50 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
   };
   const onDrop = (e: DragEvent) => { e.preventDefault(); void add([...e.dataTransfer.files]); };
 
+  const removeIds = (ids: string[]) => onChange({ ...latest.current, images: latest.current.images.filter((x) => !ids.includes(x)) });
+  const stopSelecting = () => { setPicked(null); setArmDel(false); };
+  const deletePicked = () => {
+    if (!picked?.length) return;
+    if (!armDel) return setArmDel(true);
+    removeIds(picked);
+    stopSelecting();
+  };
+  const n = section.images.length;
+
   return (
     <div className="shots" onPaste={onPaste} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <h3 className="shots-h">{title}</h3>
-      {section.images.length > 0 && (
+      <div className="shots-top">
+        <h3 className="shots-h">{title}{n > 1 && <span className="muted"> · {n} images</span>}</h3>
+        {n > 1 && (picked ? (
+          <div className="row shots-sel" role="group" aria-label="Selected images">
+            <button className="btn btn-sm" onClick={() => setPicked(picked.length === n ? [] : [...section.images])}>{picked.length === n ? 'Select none' : 'Select all'}</button>
+            <button className={`btn btn-sm ${armDel ? 'btn-danger' : ''}`} disabled={!picked.length} onClick={deletePicked}>
+              <Trash2 className="icon" aria-hidden />{armDel ? `Delete ${picked.length} image${picked.length > 1 ? 's' : ''}?` : `Delete selected (${picked.length})`}
+            </button>
+            <button className="btn btn-sm" onClick={stopSelecting}>Done</button>
+          </div>
+        ) : <button className="btn btn-sm" onClick={() => setPicked([])}>Select</button>)}
+      </div>
+      {n > 0 ? (
         <div className="thumbs">
           {section.images.map((id) => (
-            <Thumb key={id} id={id} onOpen={() => setOpen(id)} onRemove={() => onChange({ ...latest.current, images: latest.current.images.filter((x) => x !== id) })} />
+            <Thumb key={id} id={id} picked={picked ? picked.includes(id) : undefined}
+              onOpen={() => (picked ? (setArmDel(false), setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])) : setOpen(id))}
+              onRemove={() => removeIds([id])} />
           ))}
+          {!picked && (
+            <button className="thumb-add" onClick={() => fileRef.current?.click()} disabled={busy} aria-label={`Add images to ${title}`}>
+              <Plus className="icon" aria-hidden />{busy ? 'Compressing…' : 'Add image'}
+              <small>or paste / drop</small>
+            </button>
+          )}
         </div>
+      ) : (
+        <button className="drop" onClick={() => fileRef.current?.click()} disabled={busy}>
+          <ImagePlus className="icon" aria-hidden />
+          {busy ? 'Compressing…' : 'Paste a screenshot (Ctrl+V), drop it here, or click to choose (several at once is fine)'}
+        </button>
       )}
-      <button className="drop" onClick={() => fileRef.current?.click()} disabled={busy}>
-        <ImagePlus className="icon" aria-hidden />
-        {busy ? 'Compressing…' : 'Paste a screenshot (Ctrl+V), drop it here, or click to choose'}
-      </button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {error && <p className="form-msg bad" role="alert">{error}</p>}
       {!noText && <AutoText label={`${title} notes`} value={section.text} onChange={(text) => onChange({ ...latest.current, text })} rows={4} />}
@@ -383,12 +455,19 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
   );
 }
 
-function Thumb({ id, onOpen, onRemove }: { id: string; onOpen: () => void; onRemove: () => void }) {
+/** picked: undefined = normal (click opens, X removes); boolean = selecting (click toggles). */
+function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean; onOpen: () => void; onRemove: () => void }) {
   const url = useImageUrl(id);
+  const selecting = picked !== undefined;
   return (
-    <figure className="thumb">
-      <button className="thumb-img" onClick={onOpen} aria-label="Open screenshot full size"><img src={url} alt="" loading="lazy" /></button>
-      <button className="thumb-x" onClick={onRemove} aria-label="Remove screenshot"><X className="icon" /></button>
+    <figure className={`thumb${picked ? ' is-picked' : ''}`}>
+      <button className={`thumb-img${selecting ? ' selecting' : ''}`} onClick={onOpen}
+        {...(selecting ? { role: 'checkbox', 'aria-checked': picked, 'aria-label': 'Select screenshot' } : { 'aria-label': 'Open screenshot full size' })}>
+        <img src={url} alt="" loading="lazy" />
+      </button>
+      {selecting
+        ? <span className="thumb-check" aria-hidden>{picked && <Check className="icon" strokeWidth={3} />}</span>
+        : <button className="thumb-x" onClick={onRemove} aria-label="Remove screenshot"><X className="icon" /></button>}
     </figure>
   );
 }

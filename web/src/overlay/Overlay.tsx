@@ -1,20 +1,22 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, PictureInPicture2, RotateCcw, ShieldAlert } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, Pencil, PictureInPicture2, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
 import { usePairs } from '../lib/settings';
-import { clearConflict, saveTrade, syncStatus } from '../lib/sync';
+import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
+import { ago, useQuotes } from '../lib/prices';
+import { fmtPrice } from '../shared/prices';
 import { trackDocument } from '../lib/theme';
 import { LogoMark, ThemeToggle } from '../app/Shell';
 import { SyncPill } from './SyncPill';
 import {
-  EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, rr,
-  toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
+  EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr,
+  ruleText, toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
 } from '../lib/trade';
 import { fmtR, num, toLocalInput } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks } from '../lib/metrics';
-import { Field, SampleBoxes, Seg } from '../app/controls';
+import { Field, SampleBoxes, Seg, UndoBar } from '../app/controls';
 import './overlay.css';
 
 type Step = 'setup' | 'entry' | 'details' | 'exit' | 'log';
@@ -23,7 +25,14 @@ type Step = 'setup' | 'entry' | 'details' | 'exit' | 'log';
 
 const NEXT_MARK: Record<ExitMark, ExitMark> = { na: 'followed', followed: 'broken', broken: 'na' };
 
-const emptyExit = () => ({ marks: {} as Record<string, ExitMark>, reason: '', price: '', time: '', pnl: '', notes: '', url: '' });
+const emptyExit = () => ({ marks: {} as Record<string, ExitMark>, reason: '', price: '', time: '', pnl: '', notes: '', url: '', orig: null as string | null });
+/** Exit form filled from a closed trade, so stepping back to edit the exit starts from what was entered. */
+const exitFrom = (t: Trade) => ({
+  marks: Object.fromEntries([...t.exit_ticked.map((id) => [id, 'followed']), ...t.broken_rules.filter((id) => id.startsWith('X')).map((id) => [id, 'broken'])]) as Record<string, ExitMark>,
+  reason: t.exit_reason ?? '', price: t.exit_price == null ? '' : String(t.exit_price), time: t.closed_at ? toLocalInput(t.closed_at) : '',
+  pnl: t.pnl == null ? '' : String(t.pnl), notes: t.notes ?? '', url: t.screenshot_url ?? '',
+  orig: t.closed_at, // the time field has minute precision: an untouched field keeps the exact close time
+});
 
 // Set by the Tauri shell's start page; kept for the session so returning from the app (/overlay link) stays desktop mode.
 if (new URLSearchParams(location.search).has('desktop')) sessionStorage.setItem('desktop', '1');
@@ -89,6 +98,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction }>({ mode: 'LIVE', pair: '', direction: 'long' });
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
+  const livePair = trade?.pair ?? setupPair;
+  const quotes = useQuotes(pairs.includes(livePair) ? pairs : [...pairs, livePair].filter(Boolean));
+  const quote = quotes[livePair];
   const logged = useLive(
     () => db.trades.where('[mode+logged_at]').between([mode, ''], [mode, '￿']).filter((t) => !t.deleted_at).toArray(),
     [mode],
@@ -110,7 +122,14 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     setConfirmOverride(null);
     setError('');
   }, [trade?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setExpanded(null), [trade?.id, trade?.state]);
+  useEffect(() => setExpanded(null), [trade?.id]);
+  // Moving forward (open, close) returns to the default step; stepping back sets its own step.
+  const prevState = useRef(trade?.state);
+  useEffect(() => {
+    const order = ['DRAFT', 'TRADEABLE', 'OPEN', 'CLOSED', 'LOGGED'];
+    if (prevState.current && trade && order.indexOf(trade.state) > order.indexOf(prevState.current)) setExpanded(null);
+    prevState.current = trade?.state;
+  }, [trade?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!armedReset) return;
     const t = setTimeout(() => setArmedReset(false), 3000);
@@ -160,8 +179,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const doClose = () => run(async () => {
     if (!trade || !rs) return;
     if (!ex.reason) throw new Error('pick an exit reason');
+    const exitPrice = num(ex.price, 'Exit price', true)!;
     await saveTrade(closeTrade(trade, {
-      exit_price: num(ex.price, 'Exit price', true)!, closed_at: ex.time ? new Date(ex.time).toISOString() : now(),
+      exit_price: exitPrice, closed_at: ex.orig && ex.time === toLocalInput(ex.orig) ? ex.orig : ex.time ? new Date(ex.time).toISOString() : now(),
       exit_reason: ex.reason, marks: ex.marks,
       pnl: num(ex.pnl, 'P&L'), notes: ex.notes.trim() || null, screenshot_url: ex.url.trim() || null,
     }, rs));
@@ -171,14 +191,20 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     await saveTrade(logTrade(trade, now()));
     setSelId(null);
   });
+  const stepBack = (to: 'entry' | 'exit') => run(async () => {
+    if (!trade || !rs) return;
+    if (to === 'exit') setEx(exitFrom(trade));
+    await saveTrade(reopen(trade, to, rs));
+    setExpanded(to === 'exit' ? 'exit' : 'details');
+  });
   const reset = () => {
     setError('');
     setConfirmOverride(null);
     if (!trade) return setSetup({ mode: 'LIVE', pair: '', direction: 'long' });
-    if (!preOpen && !armedReset) return setArmedReset(true); // an open/closed trade needs a second click
+    if (!armedReset) return setArmedReset(true); // delete needs a second click / Esc
     setArmedReset(false);
     void run(async () => {
-      await saveTrade({ ...trade, deleted_at: now() }); // soft delete: recoverable, synced to other clients
+      await deleteTrade(trade); // soft delete with an Undo window, then synced (and archived in Notion)
       setSelId(null);
     });
   };
@@ -206,6 +232,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (e.key === 'Enter') {
       if (is('button, a, textarea')) return; // let the focused control act
       e.preventDefault();
+      const done = trade && ((step !== 'exit' && step !== 'log' && !preOpen) || (step === 'exit' && trade.state === 'CLOSED'));
+      if (done) return; // a finished step shows only its Edit button
       if (step === 'setup') void start();
       else if (step === 'entry') setExpanded('details');
       else if (step === 'details') void doOpen(!!confirmOverride);
@@ -234,13 +262,27 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     </section>
   );
 
+  const dir = trade?.direction ?? setup.direction;
+  const editable = !!trade && trade.state !== 'LOGGED';
+  const backTo = (to: 'entry' | 'exit', what: string) => (
+    <div className="stepback">
+      <p className="hint">This step is done. Editing moves the trade back to it{to === 'entry' && trade?.state === 'CLOSED' ? ' and clears the exit' : ''}; the open time is kept.</p>
+      <button className="btn btn-sm" onClick={() => void stepBack(to)}><Pencil className="icon" aria-hidden />Edit {what}</button>
+    </div>
+  );
+  const marketLine = mode === 'LIVE' && (
+    <p className="hint market">
+      {quote ? <>Market {livePair} <strong className="num">{fmtPrice(quote.price)}</strong> · {ago(quote.fetched)} · for reference (stop orders can be anywhere)</> : `No market price for ${livePair} yet`}
+    </p>
+  );
   const ratio = det.entry && det.sl && det.tp ? rr(Number(det.entry), Number(det.sl), Number(det.tp)) : null;
   const missing = trade && rs ? missingEntry(trade, rs) : [];
 
   return (
     <div className="ov">
       <header className="ov-h">
-        <span className="ov-brand"><LogoMark />TradeGate</span>
+        <a className="ov-brand" href="/dashboard" title="Performance dashboard"
+          onClick={(e) => { e.preventDefault(); if (win !== window) win.close(); location.assign('/dashboard'); }}><LogoMark />TradeGate</a>
         <SyncPill />
         <div className="ov-actions">
           {/* From the pop-out: close it and send the main tab to the app. */}
@@ -253,9 +295,13 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             </button>
           )}
           <ThemeToggle compact />
-          <button className={`btn btn-sm${armedReset ? ' btn-danger' : ''}`} onClick={reset} title="Reset (Esc)">
-            <RotateCcw className="icon" aria-hidden />{armedReset ? 'Confirm reset' : 'Reset'}
-          </button>
+          {trade ? (
+            <button className={`btn btn-sm${armedReset ? ' btn-danger' : ''}`} onClick={reset} title="Delete this trade (Esc)">
+              <Trash2 className="icon" aria-hidden />{armedReset ? 'Delete this trade?' : 'Delete'}
+            </button>
+          ) : (
+            <button className="btn btn-sm" onClick={reset} title="Reset (Esc)"><RotateCcw className="icon" aria-hidden />Reset</button>
+          )}
         </div>
       </header>
 
@@ -282,7 +328,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
       {/* hidden until local trades load, so it never paints the empty form and then jumps to the open trade */}
       <main className="ov-b" hidden={activeQ === undefined}>
-        {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}` : `${setupPair} · ${setup.direction} · ${setup.mode}`, !trade || preOpen, (
+        {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}` : `${setupPair} · ${setup.direction} · ${setup.mode}`, !trade || editable, trade && !preOpen ? backTo('entry', 'setup') : (
           <>
             <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} />
             <Seg label="Direction" options={['long', 'short'] as const} value={trade?.direction ?? setup.direction} onPick={(direction) => patchSetup({ direction })} />
@@ -291,15 +337,15 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
           </>
         ))}
 
-        {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className="badge ok"><Check className="icon" aria-hidden />Tradeable</span>) : '', !!trade && preOpen, (
+        {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className="badge ok"><Check className="icon" aria-hidden />Tradeable</span>) : '', editable, !preOpen ? backTo('entry', 'entry rules') : (
           <ul className="rules">
             {entryRules.map((r, i) => {
               const on = !!trade?.entry_ticked.includes(r.id);
               return (
                 <li key={r.id}>
-                  <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} title={r.text}>
+                  <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} title={ruleText(r, dir).text}>
                     <span className="box" aria-hidden>{on && <Check className="icon" strokeWidth={3} />}</span>
-                    <span className="rule-l">{r.label}</span>
+                    <span className="rule-l">{ruleText(r, dir).label}</span>
                     <kbd>{i + 1}</kbd>
                   </button>
                 </li>
@@ -308,8 +354,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
           </ul>
         ))}
 
-        {sec('details', 'Trade details', trade && !preOpen ? `${trade.entry_price} / SL ${trade.sl}${trade.tp != null ? ` / TP ${trade.tp}` : ''}` : '', !!trade && preOpen, (
+        {sec('details', 'Trade details', trade && !preOpen ? `${trade.entry_price} / SL ${trade.sl}${trade.tp != null ? ` / TP ${trade.tp}` : ''}` : '', editable, !preOpen ? backTo('entry', 'details') : (
           <>
+            {marketLine}
             <div className="grid2">
               <Field label="Entry" value={det.entry} onChange={(entry) => setDet({ ...det, entry })} inputRef={entryInput} />
               <Field label="Stop loss" value={det.sl} onChange={(sl) => setDet({ ...det, sl })} />
@@ -322,7 +369,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             {confirmOverride ? (
               <div className="override" role="alertdialog" aria-label="Override confirmation">
                 <p><ShieldAlert className="icon" aria-hidden /> <strong>Not tradeable.</strong> Taking it logs a violation of:</p>
-                <ul>{confirmOverride.map((id) => <li key={id}>{id}: {rs?.rules.find((r) => r.id === id)?.label}</li>)}</ul>
+                <ul>{confirmOverride.map((id) => <li key={id}>{id}: {ruleText(rs!.rules.find((r) => r.id === id)!, dir).label}</li>)}</ul>
                 <div className="row">
                   <button className="btn btn-danger go" onClick={() => doOpen(true)}>Take anyway <kbd>Enter</kbd></button>
                   <button className="btn" onClick={() => setConfirmOverride(null)}>Cancel <kbd>Esc</kbd></button>
@@ -336,8 +383,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
           </>
         ))}
 
-        {sec('exit', 'Exit rules', trade?.state === 'CLOSED' ? `${trade.exit_reason} · ${fmtR(trade.result_r)}` : '', trade?.state === 'OPEN', (
+        {sec('exit', 'Exit rules', trade?.state === 'CLOSED' ? `${trade.exit_reason} · ${fmtR(trade.result_r)}` : '', trade?.state === 'OPEN' || trade?.state === 'CLOSED', trade?.state === 'CLOSED' ? backTo('exit', 'exit') : (
           <>
+            {marketLine}
             <ul className="rules">
               {exitRules.map((r, i) => {
                 const m = ex.marks[r.id] ?? 'na';
@@ -387,6 +435,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
         {error && <p className="banner err" role="alert">{error}</p>}
       </main>
+      <UndoBar />
     </div>
   );
 }

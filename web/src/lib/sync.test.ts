@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade } from './trade';
-import { acceptServer, pushOne } from './sync';
+import { GRACE_MS, acceptServer, graceLeft, pushOne } from './sync';
 
 const t = newTrade({ id: 'a', mode: 'LIVE', pair: 'EURUSD', direction: 'long', now: '2026-12-07T10:00:00.000Z' }, { version: 1, rules: [] });
 const fetchReturning = (res: Response | Error) => (async () => {
@@ -41,4 +41,12 @@ describe('acceptServer (pull merge)', () => {
   test('older than local → keep local', () => expect(acceptServer(newer, t, false)).toBe(false));
   // The server re-sends the cursor row (synced_at >= cursor, so same-ms twins are never skipped); don't rewrite it.
   test('same version as local → no rewrite', () => expect(acceptServer(t, { ...t }, false)).toBe(false));
+});
+
+describe('graceLeft (a delete reaches the server and Notion only after the Undo window)', () => {
+  const t0 = Date.parse('2026-12-07T10:00:00.000Z');
+  const del = (iso: string | null) => ({ deleted_at: iso });
+  test('just deleted → still in the window', () => expect(graceLeft(del('2026-12-07T10:00:00.000Z'), t0 + 4000)).toBe(GRACE_MS - 4000));
+  test('window over → 0 (push now)', () => expect(graceLeft(del('2026-12-07T10:00:00.000Z'), t0 + GRACE_MS)).toBe(0));
+  test('not deleted → 0', () => expect(graceLeft(del(null), t0)).toBe(0));
 });

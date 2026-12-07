@@ -4,8 +4,8 @@ import { db } from '../lib/db';
 import { fmtR } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks, loggedInOrder, type Summary } from '../lib/metrics';
-import { saveTrade } from '../lib/sync';
-import { enabledRules, isViolation, type Mode, type Trade } from '../lib/trade';
+import { deleteTrade, saveTrade } from '../lib/sync';
+import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
 import { BacktestActions } from './BacktestTools';
 import { SampleBoxes, Seg } from './controls';
@@ -148,7 +148,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
 
   const remove = async () => {
     if (!armDelete) return setArmDelete(true);
-    await saveTrade({ ...t, deleted_at: new Date().toISOString() });
+    await deleteTrade(t);
     onClose();
   };
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
@@ -193,7 +193,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
             <ul>
               {entryRules.map((r) => (
                 <li key={r.id} className={t.entry_ticked.includes(r.id) ? 'ok' : t.broken_rules.includes(r.id) ? 'bad' : 'muted'}>
-                  <span className="num">{r.id}</span> {r.label} · {t.entry_ticked.includes(r.id) ? 'met' : t.broken_rules.includes(r.id) ? 'broken (override)' : 'not ticked'}
+                  <span className="num">{r.id}</span> {ruleText(r, t.direction).label} · {t.entry_ticked.includes(r.id) ? 'met' : t.broken_rules.includes(r.id) ? 'broken (override)' : 'not ticked'}
                 </li>
               ))}
             </ul>
@@ -205,7 +205,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
 
         <footer className="drawer-f">
           <button className={`btn ${armDelete ? 'btn-danger' : ''}`} onClick={() => void remove()}>
-            <Trash2 className="icon" aria-hidden />{armDelete ? 'Confirm delete' : 'Delete'}
+            <Trash2 className="icon" aria-hidden />{armDelete ? 'Delete this trade?' : 'Delete'}
           </button>
           <button className="btn" onClick={onClose}>Close</button>
         </footer>

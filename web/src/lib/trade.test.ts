@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from '../shared/rules.json';
 import { validateRuleSet } from '../shared/ruleset';
 import {
-  closeTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, rr, toggleEntry,
+  closeTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr, ruleText, toggleEntry,
   type Trade,
 } from './trade';
 
@@ -153,5 +153,51 @@ describe('logTrade', () => {
     const l = logTrade(c, '2026-12-08T10:01:00.000Z');
     expect(l).toMatchObject({ state: 'LOGGED', logged_at: '2026-12-08T10:01:00.000Z', result_r: -1 });
     expect(() => logTrade(opened(), T0)).toThrow(/cannot log/);
+  });
+});
+
+describe('reopen (edit an earlier step until the trade is logged)', () => {
+  const closed = () => closeTrade(opened(), { exit_price: 2020, closed_at: '2026-12-08T10:00:00.000Z', exit_reason: 'TP hit', marks: { X1: 'followed', X3: 'broken' } }, rs);
+
+  test('OPEN → entry: back to TRADEABLE, details kept, open time kept when re-opened', () => {
+    const r = reopen(opened(), 'entry', rs);
+    expect(r).toMatchObject({ state: 'TRADEABLE', entry_price: 2000, sl: 1990, tp: 2030, override: false, broken_rules: [] });
+    const again = openTrade(r, details, rs, '2026-12-07T15:00:00.000Z');
+    expect(again.opened_at).toBe(T0);
+  });
+
+  test('OPEN with override → entry: DRAFT again (missing rules still missing)', () => {
+    const o = openTrade(ticked(ALL_ENTRY.slice(1)), details, rs, T0, { override: true });
+    expect(reopen(o, 'entry', rs)).toMatchObject({ state: 'DRAFT', broken_rules: [], override: false });
+  });
+
+  test('CLOSED → exit: OPEN again, exit cleared, entry violations kept', () => {
+    const o = openTrade(ticked(ALL_ENTRY.slice(1)), details, rs, T0, { override: true });
+    const c = closeTrade(o, { exit_price: 2020, closed_at: '2026-12-08T10:00:00.000Z', exit_reason: 'TP hit', marks: { X3: 'broken' } }, rs);
+    expect(reopen(c, 'exit', rs)).toMatchObject({
+      state: 'OPEN', exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, broken_rules: ['E1'],
+    });
+  });
+
+  test('CLOSED → entry goes all the way back', () => {
+    expect(reopen(closed(), 'entry', rs)).toMatchObject({ state: 'TRADEABLE', exit_price: null, result_r: null, broken_rules: [] });
+  });
+
+  test('LOGGED trades are read-only', () => {
+    expect(() => reopen(logTrade(closed(), T0), 'exit', rs)).toThrow(/logged/);
+  });
+});
+
+describe('ruleText (E3 follows the trade direction)', () => {
+  const e3 = rs.rules.find((r) => r.id === 'E3')!;
+  test('long = supported from below, short = suppressed from above', () => {
+    expect(ruleText(e3, 'long').label).toMatch(/supported from below/);
+    expect(ruleText(e3, 'long').label).not.toMatch(/suppress/);
+    expect(ruleText(e3, 'short').label).toMatch(/suppressed from above by the 4hr 20sma/);
+    expect(ruleText(e3, 'short').text).not.toMatch(/buy/);
+  });
+  test('other rules unchanged', () => {
+    const e1 = rs.rules.find((r) => r.id === 'E1')!;
+    expect(ruleText(e1, 'short')).toEqual({ label: e1.label, text: e1.text });
   });
 });

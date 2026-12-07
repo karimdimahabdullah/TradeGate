@@ -90,7 +90,8 @@ export function openTrade(
   const entry_ticked = ratio != null && ratio < 2 ? t.entry_ticked.filter((id) => id !== RR_RULE) : t.entry_ticked;
   const missing = missingEntry({ ...t, entry_ticked }, rs);
   if (missing.length && !opts.override) throw new Error(`not tradeable (${missing.join(', ')}): confirm override`);
-  return { ...t, ...d, entry_ticked, state: 'OPEN', opened_at: now, override: missing.length > 0, broken_rules: missing };
+  // Re-opening after a step back keeps the original open time.
+  return { ...t, ...d, entry_ticked, state: 'OPEN', opened_at: t.opened_at ?? now, override: missing.length > 0, broken_rules: missing };
 }
 
 const FRIDAY_CLOSE_UTC_HOUR = 22; // broker's Friday close (user decision, 2026-12-06)
@@ -126,6 +127,33 @@ export function closeTrade(
     pnl: c.pnl ?? null, notes: c.notes ?? t.notes, screenshot_url: c.screenshot_url ?? t.screenshot_url,
   };
 }
+
+const clearedExit = () => ({ exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [] as string[], result_r: null, pnl: null });
+
+/** Step a not-yet-logged trade back so an earlier step can be edited: 'exit' = CLOSED → OPEN, 'entry' = back to the checklist. */
+export function reopen(t: Trade, to: 'entry' | 'exit', rs: RuleSet): Trade {
+  if (t.state === 'LOGGED') throw new Error('a logged trade is read-only');
+  const exitIds = enabledRules(rs, 'exit').map((r) => r.id);
+  if (to === 'exit') {
+    if (t.state !== 'CLOSED') throw new Error(`cannot reopen the exit of a ${t.state} trade`);
+    return { ...t, ...clearedExit(), state: 'OPEN', broken_rules: t.broken_rules.filter((id) => !exitIds.includes(id)) };
+  }
+  if (t.state !== 'OPEN' && t.state !== 'CLOSED') return t;
+  const back = { ...t, ...clearedExit(), override: false, broken_rules: [] };
+  return { ...back, state: isTradeable(back, rs) ? 'TRADEABLE' : 'DRAFT' };
+}
+
+// shortcut: direction wording kept in code because the stored v1 rule set has one sentence for both sides;
+// move into rules.json (label_long/label_short) when Settings can edit rules.
+const BY_DIRECTION: Record<string, Record<Direction, { label: string; text: string }>> = {
+  E3: {
+    long: { label: '4hr Dow structure supported from below by the 4hr 20sma (red)', text: 'Buy: the 4hr Dow structure should be supported from below by the 4hr 20sma (red).' },
+    short: { label: '4hr Dow structure suppressed from above by the 4hr 20sma (red)', text: 'Sell: the 4hr Dow structure should be suppressed from above by the 4hr 20sma (red).' },
+  },
+};
+
+/** Rule wording for the trade's direction (same rule id and version; only the displayed sentence differs). */
+export const ruleText = (r: { id: string; label: string; text: string }, d: Direction) => BY_DIRECTION[r.id]?.[d] ?? { label: r.label, text: r.text };
 
 export function logTrade(t: Trade, now: string): Trade {
   if (t.state !== 'CLOSED') throw new Error(`cannot log a ${t.state} trade`);

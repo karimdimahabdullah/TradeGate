@@ -140,3 +140,8 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .badge, .field input { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
 }
+
+/* Undo bar after a delete (app pages + overlay) */
+.undo-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: var(--space-3);
+  max-width: calc(100vw - 32px); padding: 8px 8px 8px 14px; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow-md); font-size: 13px; }
+.undo-bar .btn { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--bg) 40%, transparent); }

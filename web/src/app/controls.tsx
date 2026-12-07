@@ -1,4 +1,5 @@
-import type { Ref } from 'react';
+import { useSyncExternalStore, type Ref } from 'react';
+import { undoDelete, undoStore } from '../lib/sync';
 import { fmtR } from '../lib/format';
 import { isViolation, type Trade } from '../lib/trade';
 import { outcome } from '../lib/metrics';
@@ -36,6 +37,18 @@ export function SampleBoxes({ trades, onPick }: { trades: Trade[]; onPick?: (t: 
           ? <button key={i} className={`sq ${cls}`} title={label} aria-label={label} onClick={() => onPick(t)} />
           : <span key={i} className={`sq ${cls}`} title={label} />;
       })}
+    </div>
+  );
+}
+
+/** "Trade deleted · Undo" for the grace window before the delete syncs. */
+export function UndoBar() {
+  const t = useSyncExternalStore(undoStore.subscribe, undoStore.get);
+  if (!t) return null;
+  return (
+    <div className="undo-bar" role="status">
+      <span>{t.pair} trade deleted</span>
+      <button className="btn btn-sm" onClick={() => void undoDelete()}>Undo</button>
     </div>
   );
 }

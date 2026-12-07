@@ -86,6 +86,30 @@ export async function saveTrade(t: Trade): Promise<Trade> {
   return saved;
 }
 
+/** Undo window after a delete: the deletion stays on this device (queued) and reaches the server and Notion after it. */
+export const GRACE_MS = 10_000;
+export const graceLeft = (t: { deleted_at: string | null }, now = Date.now()) =>
+  t.deleted_at ? Math.max(0, Date.parse(t.deleted_at) + GRACE_MS - now) : 0;
+
+// The trade that can still be undone (one at a time), for the Undo bar.
+let undoable: Trade | null = null;
+const undoListeners = new Set<() => void>();
+const setUndoable = (t: Trade | null) => { undoable = t; undoListeners.forEach((l) => l()); };
+export const undoStore = { get: () => undoable, subscribe: (l: () => void) => (undoListeners.add(l), () => undoListeners.delete(l)) };
+
+/** Soft delete (restorable 30 days) with an Undo window before it syncs. */
+export async function deleteTrade(t: Trade) {
+  const saved = await saveTrade({ ...t, deleted_at: new Date().toISOString() });
+  setUndoable(saved);
+  setTimeout(() => { if (undoable?.id === saved.id) setUndoable(null); void sync(); }, GRACE_MS + 50);
+}
+
+export async function undoDelete() {
+  const t = undoable && (await db.trades.get(undoable.id));
+  setUndoable(null);
+  if (t) await saveTrade({ ...t, deleted_at: null });
+}
+
 let running: Promise<void> | null = null;
 let again = false;
 export function sync(): Promise<void> {
@@ -102,6 +126,7 @@ async function runOnce() {
   for (const { id } of await db.outbox.toArray()) {
     const t = await db.trades.get(id);
     if (!t) { await db.outbox.delete(id); continue; }
+    if (graceLeft(t) > 0) continue; // still undoable: stays queued; deleteTrade's timer syncs it after the window
     const r = await pushOne(t);
     if (r.kind === 'offline' || r.kind === 'auth') {
       setStatus({ state: r.kind, pending: await pendingCount() });

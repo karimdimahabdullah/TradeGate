@@ -1,18 +1,19 @@
 // Thin shell: loads the hosted app (via the bundled start/offline page). No business logic, no IPC exposed to
-// web content. Window controls (on-top, opacity, show/hide) live only in the tray menu and global hotkeys.
+// web content; the only injected script auto-submits the Cloudflare sign-in PIN (user request 2026-12-07). Window controls (on-top, opacity, show/hide) live only in the tray menu and global hotkeys.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WebviewWindow, Wry,
+    AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Wry,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_window_state::StateFlags;
 
 const WINDOW: &str = "overlay";
 const START_URL: &str = "http://tauri.localhost/index.html"; // bundled start/offline page (Windows custom protocol)
+const PIN_AUTOSUBMIT: &str = include_str!("pin-autosubmit.js"); // only acts on *.cloudflareaccess.com
 const OPACITY_STEPS: [u8; 4] = [100, 85, 70, 55];
 const HOTKEYS: [(Code, &str); 3] = [(Code::KeyT, "toggle"), (Code::KeyP, "top"), (Code::KeyO, "opacity")];
 
@@ -187,6 +188,11 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+
+            // Window is built here (config has create=false) so the sign-in PIN helper can be attached.
+            WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .initialization_script(PIN_AUTOSUBMIT)
+                .build()?;
 
             app.manage(Shell { prefs: Mutex::new(prefs), prefs_path, top_item: top, opacity_item: opacity });
             if let Some(win) = app.get_webview_window(WINDOW) {

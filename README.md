@@ -17,10 +17,12 @@ Live app: **https://tradegate.cc.cd** (login: email one-time PIN, owner email on
 
 | Page | What it does |
 |---|---|
-| Checklist overlay (`/overlay`) | Pair/mode → entry rules E1–E9 → trade details → exit rules (Followed / Broken / N/A) → log. Never blocks logging; violations are recorded. Works offline. **← App** returns to the main app. |
+| Checklist overlay (`/overlay`) | Pair/mode → entry rules E1–E9 → trade details → exit rules (Followed / Broken / N/A) → log. Rule violations never block logging; they are recorded. E3 shows the buy or sell wording for the chosen direction. Works offline. **← App** or the logo returns to the main app. Until a trade is logged, any finished step can be reopened with **Edit**; logged trades are read-only. |
+| Live price | LIVE trades show the current market price for reference (gold-api.com for XAU/XAG/BTC, Yahoo for FX, refreshed every 30 s, last price kept offline). No range is enforced: stop orders can be placed anywhere. |
+| Delete | Delete asks once more (**Delete this trade?**), then shows **Undo** for 10 s; the delete reaches the server and Notion only after that. Deleted trades can be restored for 30 days (Trades page). |
 | Dashboard | Net R, win rate, avg win/loss, profit factor, expectancy (95% CI), SQN, equity curve, rolling 20-trade charts, profit calendar (**Today** jumps to this month), rule adherence, breakdowns by pair/direction/session/weekday, LIVE vs BACKTEST side by side (never added together). |
-| Trades | 20-trade sample grid (Mark Douglas blocks) and the trade log (50 at a time, **Show more / Show all**). Click a trade to edit or delete; deleted trades can be restored for 30 days. |
-| Weekly journal | One page per week with bold/italic/lists (Ctrl+B / Ctrl+I) and screenshots (compressed in the browser, stored in D1). |
+| Trades | 20-trade sample grid (Mark Douglas blocks) and the trade log (50 at a time, **Show more / Show all**). Click a trade to view it (read-only) or delete it; deleted trades can be restored for 30 days. |
+| Weekly journal | One page per week with bold/italic/lists (Ctrl+B / Ctrl+I) and screenshots (compressed in the browser, stored in D1). Each image section has **+ Add image** and **Select** (tick several, delete them together). **Download PDF** builds the week as an A4 PDF; the small page preview beside each week downloads it too. |
 | Settings | Pairs, theme, rules list, Notion mirror, data export / backup / restore. |
 
 **Backtest trades:** Trades → **BACKTEST** → **Add backtest trade** (quick form) or **Import CSV** (preview before
@@ -40,8 +42,8 @@ are there too.
      `tradegate-windows-installers` (a .zip; extract it).
 2. Run it. The installer is unsigned, so Windows SmartScreen shows "Windows protected your PC":
    click **More info → Run anyway**. This is needed once per installer version.
-3. On first launch, log in with your email + the one-time PIN Cloudflare emails you.
-   The session lasts 1 month.
+3. On first launch, log in with your email + the one-time PIN Cloudflare emails you. From 1.1.0 the desktop app
+   submits the PIN by itself as soon as the 6th digit is typed or pasted. The session lasts 1 month.
 
 Web-only changes reach the desktop app automatically on its next launch, with no reinstall. Reinstall
 only when `desktop/` itself changes (a new release tag).

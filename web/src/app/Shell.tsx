@@ -4,6 +4,7 @@ import { db } from '../lib/db';
 import { useLive } from '../lib/live';
 import { setTheme, useTheme } from '../lib/theme';
 import { SyncPill } from '../overlay/SyncPill';
+import { UndoBar } from './controls';
 import './shell.css';
 
 const NAV = [
@@ -82,6 +83,7 @@ export function Shell({ title, subtitle, actions, children }: { title: string; s
         <BackupReminder />
         {children}
       </main>
+      <UndoBar />
     </div>
   );
 }
