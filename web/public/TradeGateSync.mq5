@@ -6,7 +6,7 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.14"
+#property version   "1.15"
 #property strict
 
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
@@ -44,27 +44,115 @@ bool LoadCredentials()
    return g_id != "" && g_secret != "";
   }
 
-//--- status on the chart AND in the Experts log (only when it changes)
+//==================== on-chart panel (styled like Position Sizer) ====================
+#define PFX "TGS_"
+bool   g_ok = false;          // last send accepted by TradeGate
+string g_lastSync = "–";      // time of the last accepted send
+string g_lastBatch = "–";     // "10 received · 0 linked · 10 Inbox"
+string g_account = "";        // "11270489 · Personal"
+bool   g_collapsed = false;
+double g_scale = 1.0;         // screen DPI / 96, so text and boxes line up on high-DPI screens
+
+int S(int v) { return (int)MathRound(v * g_scale); }
+
+void Rect(string n, int x, int y, int w, int h, color bg, color border)
+  {
+   string o = PFX + n;
+   if(ObjectFind(0, o) < 0) ObjectCreate(0, o, OBJ_RECTANGLE_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, o, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, o, OBJPROP_XDISTANCE, S(x)); ObjectSetInteger(0, o, OBJPROP_YDISTANCE, S(y));
+   ObjectSetInteger(0, o, OBJPROP_XSIZE, S(w));     ObjectSetInteger(0, o, OBJPROP_YSIZE, S(h));
+   ObjectSetInteger(0, o, OBJPROP_BGCOLOR, bg);     ObjectSetInteger(0, o, OBJPROP_COLOR, border);
+   ObjectSetInteger(0, o, OBJPROP_BORDER_TYPE, BORDER_FLAT);
+   ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false); ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
+  }
+
+void Text(string n, int x, int y, string s, color c, int size = 9, string font = "Arial")
+  {
+   string o = PFX + n;
+   if(ObjectFind(0, o) < 0) ObjectCreate(0, o, OBJ_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, o, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, o, OBJPROP_XDISTANCE, S(x)); ObjectSetInteger(0, o, OBJPROP_YDISTANCE, S(y));
+   ObjectSetString(0, o, OBJPROP_TEXT, s);          ObjectSetString(0, o, OBJPROP_FONT, font);
+   ObjectSetInteger(0, o, OBJPROP_FONTSIZE, size);  ObjectSetInteger(0, o, OBJPROP_COLOR, c);
+   ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false); ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
+  }
+
+//--- read-only value box (white field, like Position Sizer's inputs)
+void Box(string n, int x, int y, int w, string s, color c, color bg = clrWhite)
+  {
+   string o = PFX + n;
+   if(ObjectFind(0, o) < 0) ObjectCreate(0, o, OBJ_EDIT, 0, 0, 0);
+   ObjectSetInteger(0, o, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, o, OBJPROP_XDISTANCE, S(x)); ObjectSetInteger(0, o, OBJPROP_YDISTANCE, S(y));
+   ObjectSetInteger(0, o, OBJPROP_XSIZE, S(w));     ObjectSetInteger(0, o, OBJPROP_YSIZE, S(20));
+   ObjectSetString(0, o, OBJPROP_TEXT, s);          ObjectSetString(0, o, OBJPROP_FONT, "Arial");
+   ObjectSetInteger(0, o, OBJPROP_FONTSIZE, 9);     ObjectSetInteger(0, o, OBJPROP_COLOR, c);
+   ObjectSetInteger(0, o, OBJPROP_BGCOLOR, bg);     ObjectSetInteger(0, o, OBJPROP_BORDER_COLOR, C'171,173,179');
+   ObjectSetInteger(0, o, OBJPROP_ALIGN, ALIGN_RIGHT);
+   ObjectSetInteger(0, o, OBJPROP_READONLY, true);
+   ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false); ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
+  }
+
+void Btn(string n, int x, int y, int w, int h, string s, int size = 9)
+  {
+   string o = PFX + n;
+   if(ObjectFind(0, o) < 0) ObjectCreate(0, o, OBJ_BUTTON, 0, 0, 0);
+   ObjectSetInteger(0, o, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, o, OBJPROP_XDISTANCE, S(x)); ObjectSetInteger(0, o, OBJPROP_YDISTANCE, S(y));
+   ObjectSetInteger(0, o, OBJPROP_XSIZE, S(w));     ObjectSetInteger(0, o, OBJPROP_YSIZE, S(h));
+   ObjectSetString(0, o, OBJPROP_TEXT, s);          ObjectSetString(0, o, OBJPROP_FONT, "Arial");
+   ObjectSetInteger(0, o, OBJPROP_FONTSIZE, size);  ObjectSetInteger(0, o, OBJPROP_COLOR, clrBlack);
+   ObjectSetInteger(0, o, OBJPROP_BGCOLOR, C'225,225,225'); ObjectSetInteger(0, o, OBJPROP_BORDER_COLOR, C'171,173,179');
+   ObjectSetInteger(0, o, OBJPROP_STATE, false);
+   ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false); ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
+  }
+
+//--- draws (or redraws) the whole panel from the current state
+void Draw()
+  {
+   const int X = 10, Y = 26, W = 300, L = X + 12, V = X + 112, VW = 176;
+   int open = PositionsTotal();
+   bool starting = StringFind(g_status, "started") == 0;
+   string state = g_ok ? "● Connected" : starting ? "Connecting…" : "● Not syncing";
+   color sc = g_ok ? C'0,128,0' : starting ? C'184,134,11' : clrRed;
+   int H = g_collapsed ? 24 : 254;
+
+   Rect("bg", X, Y, W, H, C'240,240,240', C'160,160,160');
+   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. 1.15)", clrBlack, 10, "Arial Bold");
+   Btn("min", X + W - 24, Y + 3, 18, 18, g_collapsed ? "□" : "_", 8);
+   if(g_collapsed) { ObjectsDeleteAll(0, PFX + "b_"); ChartRedraw(); return; }
+
+   int y = Y + 32;
+   Text("b_l1", L, y + 3, "Status:", clrBlack);       Box("b_v1", V, y, VW, state, sc);                         y += 26;
+   Text("b_l2", L, y + 3, "Account:", clrBlack);      Box("b_v2", V, y, VW, g_account, clrBlack);               y += 26;
+   Text("b_l3", L, y + 3, "Last sync:", clrBlack);    Box("b_v3", V, y, VW, g_lastSync, clrBlack);              y += 26;
+   Text("b_l4", L, y + 3, "Sent / waiting:", clrBlack);
+   Box("b_v4", V, y, VW, IntegerToString(g_sent) + " / " + IntegerToString(ArraySize(g_queue)), clrBlack, C'230,230,230'); y += 26;
+   Text("b_l5", L, y + 3, "Last batch:", clrBlack);   Box("b_v5", V, y, VW, g_lastBatch, clrBlack, C'230,230,230'); y += 26;
+   Text("b_l6", L, y + 3, "Open in MT5:", clrBlack);
+   Box("b_v6", V, y, VW, IntegerToString(open) + (open == 1 ? " position" : " positions"), open > 0 ? C'0,90,200' : clrBlack); y += 30;
+   string msg = g_ok ? "Trades sync automatically · Inbox on the Trades page" : g_status;
+   Text("b_msg", L, y, StringSubstr(msg, 0, 52), g_ok ? C'90,90,90' : clrRed, 8);                              y += 18;
+   Btn("b_sync", L, y, 130, 24, "Sync now");
+   Btn("b_all", L + 146, y, 130, 24, "Resend all");                                                              y += 32;
+   Text("b_foot", L, y, StringSubstr(TradeGateUrl, 8), C'0,128,0', 8);
+   ChartRedraw();
+  }
+
+//--- integer field from the server's JSON reply ("received":10 → 10)
+long JsonInt(string s, string key)
+  {
+   int i = StringFind(s, "\"" + key + "\":");
+   return i < 0 ? 0 : StringToInteger(StringSubstr(s, i + StringLen(key) + 3, 12));
+  }
+
+//--- status in the Experts log (only when it changes) and on the panel
 void SetStatus(string s)
   {
    if(s != g_status) Print("TradeGateSync: ", s);
    g_status = s;
-   string line = "TradeGate sync · " + g_status + " · sent " + IntegerToString(g_sent) + " · waiting " + IntegerToString(ArraySize(g_queue));
-   Comment(line);
-   // a label in the bottom-left corner too: the top-left comment can sit under the one-click trading panel
-   if(ObjectFind(0, "TradeGateSync") < 0)
-     {
-      ObjectCreate(0, "TradeGateSync", OBJ_LABEL, 0, 0, 0);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_CORNER, CORNER_LEFT_LOWER);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_XDISTANCE, 10);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_YDISTANCE, 24);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_FONTSIZE, 10);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_COLOR, clrDodgerBlue);
-      ObjectSetInteger(0, "TradeGateSync", OBJPROP_SELECTABLE, false);
-     }
-   ObjectSetString(0, "TradeGateSync", OBJPROP_TEXT, StringSubstr(line, 0, 160));
-   ChartRedraw();
+   Draw();
   }
 
 //--- short reason from a refusal page: HTML <title> or the JSON body
@@ -165,6 +253,7 @@ bool Post(string positions_json)
    ResetLastError();
    int code = WebRequest("POST", TradeGateUrl + "/api/import/mt5", headers, 15000, data, result, result_headers);
    g_lastCode = code;
+   g_ok = (code == 200);
    if(code == -1)
      {
       int err = GetLastError();
@@ -181,7 +270,11 @@ bool Post(string positions_json)
       SetStatus(StringFormat("refused (%d): %s", code, Reason(reply)));
       return false;
      }
-   SetStatus("last sync " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8) + ")");
+   string ok = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
+   g_lastSync = TimeToString(TimeLocal(), TIME_DATE | TIME_SECONDS);
+   g_lastBatch = StringFormat("%I64d sent · %I64d linked · %I64d Inbox", JsonInt(ok, "received"), JsonInt(ok, "linked"), JsonInt(ok, "inbox"));
+   g_account = StringFormat("%I64d · %s", AccountInfoInteger(ACCOUNT_LOGIN), StringFind(ok, "\"challenge\"") >= 0 ? "Prop challenge" : "Personal");
+   SetStatus("last sync " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + ok + ")");
    return true;
   }
 
@@ -243,6 +336,10 @@ int OnInit()
       Alert("TradeGateSync: enter the Access service token Client ID and Secret in the EA inputs (needed once, then remembered).");
       return INIT_PARAMETERS_INCORRECT;
      }
+   g_scale = MathMax(1.0, TerminalInfoInteger(TERMINAL_SCREEN_DPI) / 96.0);
+   g_account = StringFormat("%I64d", AccountInfoInteger(ACCOUNT_LOGIN));
+   ObjectDelete(0, "TradeGateSync");   // label from versions before 1.15
+   Comment("");
    bool full = ImportAllHistory && !GlobalVariableCheck(BackfillFlag());
    QueueSince(full ? 0 : TimeCurrent() - 7 * 86400);   // first run: all history; later: catch up a week
    SetStatus(StringFormat("started on account %I64d · %d positions to send (%s) · connecting to %s",
@@ -254,8 +351,18 @@ int OnInit()
 void OnDeinit(const int reason)
   {
    EventKillTimer();
-   ObjectDelete(0, "TradeGateSync");
+   ObjectsDeleteAll(0, PFX);
    Comment("");
+  }
+
+//--- panel buttons: minimise, Sync now (last 7 days), Resend all (whole history)
+void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)
+  {
+   if(id != CHARTEVENT_OBJECT_CLICK || StringFind(sparam, PFX) != 0) return;
+   ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
+   if(sparam == PFX + "min") { g_collapsed = !g_collapsed; Draw(); return; }
+   if(sparam == PFX + "b_sync") { QueueSince(TimeCurrent() - 7 * 86400); SetStatus("syncing the last 7 days…"); Flush(); }
+   if(sparam == PFX + "b_all")  { QueueSince(0); SetStatus("resending the whole history…"); Flush(); }
   }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)
