@@ -227,7 +227,10 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
         </Widget>
         <Widget title="Profit target" value={r.profit_target == null ? 'None' : pct(e.targetPct)} tone={(e.targetPct ?? 0) >= 100 ? 't-ok' : ''}>
           {r.profit_target != null
-            ? <Bar label="Progress" value={e.targetPct ?? 0} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={(e.targetPct ?? 0) >= 100 ? 'ok' : 'accent'} />
+            ? <>
+              <Bar label="Progress" value={e.targetPct ?? 0} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={(e.targetPct ?? 0) >= 100 ? 'ok' : 'accent'} />
+              {e.netPnl < r.profit_target && <span>{money(r.profit_target - e.netPnl)} to go · pass at {money(r.start_balance + r.profit_target)}</span>}
+            </>
             : <span>Funded accounts have no target.</span>}
         </Widget>
         <Widget title="Daily loss left today" value={r.daily_loss == null ? 'None' : money(Math.max(0, e.dailyLeftToday ?? 0))} tone={e.dailyBreachDays ? 't-bad' : ''}>
