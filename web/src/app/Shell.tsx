@@ -4,6 +4,7 @@ import { db } from '../lib/db';
 import { useLive } from '../lib/live';
 import { setTheme, useTheme } from '../lib/theme';
 import { SyncPill } from '../overlay/SyncPill';
+import { AlertBell } from './alerts/Alerts';
 import { UndoBar } from './controls';
 import './shell.css';
 
@@ -79,7 +80,7 @@ export function Shell({ title, subtitle, actions, children }: { title: string; s
             <h1>{title}</h1>
             {subtitle && <p className="muted">{subtitle}</p>}
           </div>
-          {actions && <div className="page-actions">{actions}</div>}
+          <div className="page-actions">{actions}<AlertBell /></div>
         </header>
         <BackupReminder />
         {children}

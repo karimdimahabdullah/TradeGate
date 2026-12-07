@@ -1,8 +1,11 @@
 import { parseImport, applyEntry, autoChallenge, autoClose, detectFirm, findMatch, normalizeSymbol, type InboxState, type Mt5Doc } from '../../../../src/shared/mt5';
 import { validateRuleSet } from '../../../../src/shared/ruleset';
 import { DEFAULT_PAIRS } from '../../../../src/shared/settings';
+import { importNotes, type Note } from '../../../../src/shared/notify';
 import type { Env } from '../../../lib/env';
+import { noteStmts, wakeDevices } from '../../../lib/push';
 import { COLUMNS, fromRow, toRow, type Row } from '../../../lib/trade-row';
+import type { Trade } from '../../../../src/lib/trade';
 
 const MAX_BODY = 1_000_000;
 type PosRow = { id: string; doc: string; trade_id: string | null; inbox: InboxState; created_at: string; updated_at: string };
@@ -15,7 +18,7 @@ const later = (prev: string) => { const now = new Date().toISOString(); return n
 
 // POST /api/import/mt5 — from the TradeGateSync EA (service token). Stores positions, links them to checklist trades,
 // and fills a matched checklist trade's entry from MT5. Unmatched closed positions wait in the Inbox.
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const raw = await request.text();
   if (raw.length > MAX_BODY) return Response.json({ error: 'too large: send at most 500 positions per request' }, { status: 413 });
   let body;
@@ -55,6 +58,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const now = new Date().toISOString();
   const stmts: D1PreparedStatement[] = [];
   const count = { received: body.positions.length, linked: 0, inbox: 0, open: 0 };
+  const notes: Note[] = [];
 
   for (const p of body.positions) {
     const id = `${p.login}-${p.position_id}`;
@@ -66,11 +70,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       if (m) { tradeId = m.id; linked.add(m.id); }
     }
     const t = tradeId ? trades.get(tradeId) : undefined;
+    let after: Trade | undefined;
     if (t) {
       const entered = applyEntry(t, p, rs) ?? t;
       const next = (p.closed_at ? autoClose(entered, p, rs) : null) ?? (entered !== t ? entered : null);
       if (next) {
         const saved = { ...next, updated_at: later(t.updated_at) };
+        after = saved;
         trades.set(t.id, saved);
         const row = toRow(saved);
         stmts.push(env.DB.prepare(UPSERT_TRADE).bind(...COLUMNS.map((c) => row[c]), now));
@@ -80,6 +86,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       : !p.closed_at ? 'open' : tradeId ? 'linked' : 'pending';
     count[inbox === 'linked' ? 'linked' : inbox === 'pending' ? 'inbox' : 'open']++;
     const doc = { ...p, pair };
+    notes.push(...importNotes({ before: t, after, prevInbox: prev?.inbox, inbox, pos: doc, mt5Id: id, now }));
     stmts.push(env.DB.prepare(`INSERT INTO mt5_positions (id, doc, trade_id, inbox, created_at, updated_at, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET doc = excluded.doc, trade_id = excluded.trade_id, inbox = excluded.inbox, updated_at = excluded.updated_at, synced_at = excluded.synced_at`)
       .bind(id, JSON.stringify(doc), tradeId, inbox, prev?.created_at ?? now, later(prev?.updated_at ?? ''), now));
@@ -89,7 +96,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     stmts.push(env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
       .bind(`mt5_account_${body.login}`, JSON.stringify({ login: body.login, balance: body.account.balance, equity: body.account.equity, at: now }), now));
   }
+  stmts.push(...noteStmts(env, notes));
   if (stmts.length) await env.DB.batch(stmts);
+  if (notes.length) waitUntil(wakeDevices(env)); // alerts: closed in MT5 (log it), entry filled, new in the Inbox
   return Response.json({ ok: true, ...count, account: accountId ? 'challenge' : 'personal', challenge: linked_challenge?.name ?? null, firm, created });
 };
 

@@ -2,13 +2,14 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { Week } from '../shared/journal';
 import type { Challenge } from '../shared/prop';
 import type { Mt5Doc } from '../shared/mt5';
+import type { Note } from '../shared/notify';
 import type { Trade } from './trade';
 
 /** Local-first store: every write lands here before any network call. */
 export const db = new Dexie('tradegate') as Dexie & {
   trades: EntityTable<Trade, 'id'>;
   outbox: EntityTable<{ id: string }, 'id'>; // trade ids whose latest local version is not yet on the server
-  conflicts: EntityTable<{ seq?: number; at: string; kind?: 'week' | 'challenge' | 'mt5'; local: Trade | Week | Challenge | Mt5Doc; server: Trade | Week | Challenge | Mt5Doc }, 'seq'>; // versions that lost LWW
+  conflicts: EntityTable<{ seq?: number; at: string; kind?: 'week' | 'challenge' | 'mt5' | 'note'; local: Trade | Week | Challenge | Mt5Doc | Note; server: Trade | Week | Challenge | Mt5Doc | Note }, 'seq'>; // versions that lost LWW
   meta: EntityTable<{ key: string; value: string }, 'key'>;
   weeks: EntityTable<Week, 'id'>;
   weekOutbox: EntityTable<{ id: string }, 'id'>;
@@ -18,6 +19,8 @@ export const db = new Dexie('tradegate') as Dexie & {
   challengeOutbox: EntityTable<{ id: string }, 'id'>;
   mt5: EntityTable<Mt5Doc, 'id'>; // positions imported from MT5 (Inbox + exit prefill)
   mt5Outbox: EntityTable<{ id: string }, 'id'>;
+  notes: EntityTable<Note, 'id'>; // alerts (bell); an unread note marks its trade / Inbox row as New
+  noteOutbox: EntityTable<{ id: string }, 'id'>;
 };
 
 db.version(1).stores({
@@ -34,6 +37,7 @@ db.version(2).stores({
 });
 db.version(3).stores({ challenges: 'id', challengeOutbox: 'id' });
 db.version(4).stores({ mt5: 'id, trade_id, inbox', mt5Outbox: 'id' });
+db.version(5).stores({ notes: 'id, trade_id, mt5_id, created_at', noteOutbox: 'id' });
 
 // Ask the browser not to evict IndexedDB under storage pressure (unsynced trades live here).
 void navigator.storage?.persist?.();

@@ -1,0 +1,38 @@
+// Alerts on this device: Web Push subscription (Settings → Alerts). The bell and "New" marks work without it.
+import { deviceId } from './sync';
+
+export type AlertState = 'unsupported' | 'blocked' | 'off' | 'on' | 'not-set-up';
+const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const key = (b64url: string) => Uint8Array.from(atob(b64url.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const json = (body: unknown) => ({ method: 'POST', redirect: 'manual' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+export async function alertState(): Promise<AlertState> {
+  if (!supported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'blocked';
+  const reg = await navigator.serviceWorker.getRegistration();
+  return (await reg?.pushManager.getSubscription()) ? 'on' : 'off';
+}
+
+/** Asks permission, subscribes this device and registers it with TradeGate. Returns the new state or an error message. */
+export async function enableAlerts(): Promise<AlertState | string> {
+  if (!supported()) return 'unsupported';
+  const cfg = await fetch('/api/push', { redirect: 'manual' }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { publicKey: string | null; enabled: boolean } | null;
+  if (!cfg) return 'Could not reach TradeGate: check your connection and sign-in.';
+  if (!cfg.enabled || !cfg.publicKey) return 'not-set-up';
+  if ((await Notification.requestPermission()) !== 'granted') return 'blocked';
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(cfg.publicKey) });
+  const r = await fetch('/api/push', json({ endpoint: sub.endpoint, device: deviceId() })).catch(() => null);
+  return r?.ok ? 'on' : 'Subscribed, but TradeGate did not save it: try again.';
+}
+
+export async function disableAlerts(): Promise<AlertState> {
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  if (sub) {
+    await fetch('/api/push', { ...json({ endpoint: sub.endpoint }), method: 'DELETE' }).catch(() => null);
+    await sub.unsubscribe();
+  }
+  return 'off';
+}
+
+export const testAlert = () => fetch('/api/push/test', json({})).then((r) => (r.ok ? r.json() as Promise<{ devices: number }> : null)).catch(() => null);

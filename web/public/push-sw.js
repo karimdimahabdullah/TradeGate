@@ -1,0 +1,34 @@
+// TradeGate alerts in the service worker (imported by the generated sw.js).
+// Pushes carry no payload: fetch the latest alerts (Access cookie goes along) and show the ones not shown yet.
+const SHOWN = '/__tg_alerts_shown';
+const shownIds = async () => { const r = await (await caches.open('tg-alerts')).match(SHOWN); return r ? r.json() : []; };
+const remember = async (ids) => (await caches.open('tg-alerts')).put(SHOWN, Response.json(ids.slice(-200)));
+
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let notes = [];
+    try {
+      const r = await fetch('/api/notifications?recent=1', { credentials: 'include', redirect: 'manual' });
+      if (r.ok && (r.headers.get('content-type') || '').includes('json')) notes = (await r.json()).notifications || [];
+    } catch { /* offline or signed out: generic alert below */ }
+    const opts = (n) => ({ body: n.body, tag: n.id, icon: '/icon.png', badge: '/favicon.svg', data: { url: n.url }, timestamp: Date.parse(n.created_at) });
+    if (!notes.length) return self.registration.showNotification('TradeGate', { body: 'New trade activity: open TradeGate to see it.', tag: 'tg-generic', icon: '/icon.png', data: { url: '/trades' } });
+    const shown = await shownIds();
+    const fresh = notes.filter((n) => !shown.includes(n.id)).reverse(); // oldest first
+    // Every push must show something: if all were shown already, refresh the newest quietly (same tag replaces it).
+    const list = fresh.length ? fresh : [notes[0]];
+    await Promise.all(list.map((n) => self.registration.showNotification(n.title, opts(n))));
+    await remember([...shown, ...list.map((n) => n.id)]);
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/trades', self.location.origin).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find((c) => new URL(c.url).origin === self.location.origin);
+    if (w) { await w.focus(); return w.navigate(url); }
+    return self.clients.openWindow(url);
+  })());
+});

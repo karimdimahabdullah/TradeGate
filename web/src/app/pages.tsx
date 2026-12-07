@@ -7,6 +7,7 @@ import { savePairs, usePairs } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
 import type { RuleSet } from '../shared/ruleset';
 import { Mt5Panel } from './mt5/Mt5';
+import { AlertsPanel } from './alerts/Alerts';
 import { Shell } from './Shell';
 
 export function SettingsPage() {
@@ -101,6 +102,7 @@ export function SettingsPage() {
             </table>
           ) : <p className="muted">Loading rules…</p>}
         </section>
+        <AlertsPanel />
         <Mt5Panel />
       </div>
     </Shell>

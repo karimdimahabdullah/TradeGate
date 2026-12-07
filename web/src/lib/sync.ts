@@ -3,6 +3,7 @@ import { db } from './db';
 import type { Week } from '../shared/journal';
 import type { Challenge } from '../shared/prop';
 import type { Mt5Doc } from '../shared/mt5';
+import type { Note } from '../shared/notify';
 import type { Trade } from './trade';
 
 export type PushResult<T = Trade> =
@@ -19,7 +20,7 @@ const authLost = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 30
 export async function push<T>(url: string, body: BodyInit, contentType: string, f: typeof fetch = fetch): Promise<PushResult<T>> {
   let res: Response;
   try {
-    res = await f(url, { method: 'PUT', redirect: 'manual', headers: { 'content-type': contentType }, body });
+    res = await f(url, { method: 'PUT', redirect: 'manual', headers: { 'content-type': contentType, 'X-TG-Device': deviceId() }, body });
   } catch {
     return { kind: 'offline' };
   }
@@ -28,6 +29,14 @@ export async function push<T>(url: string, body: BodyInit, contentType: string, 
   const json = isJson(res) ? await res.json().catch(() => ({})) : {};
   if (res.status === 409 && json.server) return { kind: 'conflict', server: json.server };
   return { kind: 'error', message: `HTTP ${res.status}${json.error ? `: ${json.error}` : ''}` };
+}
+
+/** This browser's id: the server skips the device that caused an alert when it wakes the others. */
+export function deviceId(): string {
+  const ls = globalThis.localStorage; // absent in unit tests / workers
+  let id = ls?.getItem('tg-device');
+  if (!id) { id = crypto.randomUUID(); ls?.setItem('tg-device', id); }
+  return id;
 }
 
 export const pushOne = (t: Trade, f: typeof fetch = fetch) => push<Trade>(`/api/trades/${t.id}`, JSON.stringify(t), 'application/json', f);
@@ -43,7 +52,7 @@ const listeners = new Set<() => void>();
 const setStatus = (s: Partial<SyncStatus>) => { status = { ...status, ...s }; listeners.forEach((l) => l()); };
 export const syncStatus = { get: () => status, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) };
 export const clearConflict = () => setStatus({ conflict: undefined });
-const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count()) + (await db.mt5Outbox.count());
+const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count()) + (await db.mt5Outbox.count()) + (await db.noteOutbox.count());
 
 const bump = (prev: string | undefined) => {
   const now = new Date().toISOString();
@@ -89,13 +98,29 @@ export async function saveMt5(d: Mt5Doc): Promise<Mt5Doc> {
   return saved;
 }
 
+/** Marks alerts seen (local first, synced to your other devices). */
+export async function markSeen(notes: Note[]) {
+  const unread = notes.filter((n) => !n.read_at);
+  if (!unread.length) return;
+  const now = new Date().toISOString();
+  await db.transaction('rw', db.notes, db.noteOutbox, async () => {
+    for (const n of unread) {
+      await db.notes.put({ ...n, read_at: now, updated_at: bump((await db.notes.get(n.id))?.updated_at) });
+      await db.noteOutbox.put({ id: n.id });
+    }
+  });
+  setStatus({ pending: await pendingCount() });
+  void sync();
+}
+
 // Journal weeks and prop challenges sync the same way: a JSON document per id, LWW by updated_at, pulled by cursor.
 type DocKind<T> = {
-  table: typeof db.weeks | typeof db.challenges | typeof db.mt5; outbox: typeof db.weekOutbox; url: string; listKey: string; cursorKey: string;
-  kind: 'week' | 'challenge' | 'mt5'; label: (d: T) => string; page: number; // server page size
+  table: typeof db.weeks | typeof db.challenges | typeof db.mt5 | typeof db.notes; outbox: typeof db.weekOutbox; url: string; listKey: string; cursorKey: string;
+  kind: 'week' | 'challenge' | 'mt5' | 'note'; label: (d: T) => string; page: number; // server page size
 };
 const WEEKS: DocKind<Week> = { table: db.weeks, outbox: db.weekOutbox, url: '/api/journal', listKey: 'weeks', cursorKey: 'cursor:weeks', kind: 'week', label: (w) => `Week ${w.number}`, page: 100 };
 const MT5: DocKind<Mt5Doc> = { table: db.mt5, outbox: db.mt5Outbox, url: '/api/import/mt5', listKey: 'positions', cursorKey: 'cursor:mt5', kind: 'mt5', label: (d) => `MT5 position ${d.position_id}`, page: 500 };
+const NOTES: DocKind<Note> = { table: db.notes, outbox: db.noteOutbox, url: '/api/notifications', listKey: 'notifications', cursorKey: 'cursor:notes', kind: 'note', label: (n) => n.title, page: 500 };
 const CHALLENGES: DocKind<Challenge> = { table: db.challenges, outbox: db.challengeOutbox, url: '/api/challenges', listKey: 'challenges', cursorKey: 'cursor:challenges', kind: 'challenge', label: (c) => c.name, page: 100 };
 
 /** Pushes one document kind's outbox. Returns 'stop' when offline / signed out (keep everything queued). */
@@ -234,8 +259,10 @@ async function runOnce() {
     await db.imageOutbox.delete(id);
   }
   const onError = (m: string) => { lastError = m; };
-  if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop' || (await pushDocs(MT5, onError)) === 'stop') return;
-  const pulled = (await pull().catch(() => false)) && (await pullDocs(WEEKS).catch(() => false)) && (await pullDocs(CHALLENGES).catch(() => false)) && (await pullDocs(MT5).catch(() => false));
+  if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop' || (await pushDocs(MT5, onError)) === 'stop' || (await pushDocs(NOTES, onError)) === 'stop') return;
+  const pulled = (await pull().catch(() => false)) && (await pullDocs(WEEKS).catch(() => false)) && (await pullDocs(CHALLENGES).catch(() => false)) && (await pullDocs(MT5).catch(() => false)) && (await pullDocs(NOTES).catch(() => false));
+  // Alerts this device caused (e.g. a trade logged here) are seen here; your other devices show them as New.
+  if (pulled) await markSeen(await db.notes.filter((n) => !n.read_at && n.device === deviceId()).toArray());
   setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await pendingCount() });
 }
 

@@ -1,6 +1,9 @@
 import type { Env } from '../../lib/env';
+import { loggedNote } from '../../../src/shared/notify';
 import { drain, markPending } from '../../lib/notion';
+import { noteStmts, readForTrade, wakeDevices } from '../../lib/push';
 import { COLUMNS, fromRow, parseTrade, toRow, type Row } from '../../lib/trade-row';
+import type { Trade } from '../../../src/lib/trade';
 
 const cols = [...COLUMNS, 'synced_at'];
 const UPSERT = `INSERT INTO trades (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
@@ -16,10 +19,18 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params, w
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
   const row = toRow(trade);
+  const prev = await env.DB.prepare('SELECT state FROM trades WHERE id = ?').bind(trade.id).first<{ state: Trade['state'] }>();
   const res = await env.DB.prepare(UPSERT).bind(...COLUMNS.map((c) => row[c]), new Date().toISOString()).run();
   if (res.meta.changes === 0) {
     const server = await env.DB.prepare('SELECT * FROM trades WHERE id = ?').bind(trade.id).first<Row>();
     return Response.json({ error: 'server copy is newer', server: server && fromRow(server) }, { status: 409 });
+  }
+  // Alerts: logging a trade settles its open alerts, and tells your other devices (not this one).
+  const device = request.headers.get('X-TG-Device')?.slice(0, 64) ?? null;
+  const logged = loggedNote(prev, trade, new Date().toISOString(), device);
+  if (logged) {
+    await env.DB.batch([readForTrade(env, trade.id), ...noteStmts(env, [logged])]);
+    waitUntil(wakeDevices(env, device, true).catch(() => 0));
   }
   // Notion mirror: queue logged/deleted trades and send them after responding (never blocks the save).
   if (env.NOTION_TOKEN && (trade.state === 'LOGGED' || trade.deleted_at)) {

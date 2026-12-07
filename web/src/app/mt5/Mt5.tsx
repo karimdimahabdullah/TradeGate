@@ -7,6 +7,7 @@ import { saveMt5, saveTrade } from '../../lib/sync';
 import { applyEntry, noChecklistTrade, type Mt5Doc } from '../../shared/mt5';
 import type { RuleSet } from '../../shared/ruleset';
 import type { Trade } from '../../lib/trade';
+import { SeenMark, useUnseen } from '../alerts/Alerts';
 import './mt5.css';
 
 const money = (v: number | null) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -19,14 +20,22 @@ export const useMt5For = (tradeId: string | undefined) =>
 
 export type Mt5Live = { balance: number; equity: number | null; at: string };
 /** Live MT5 balance/equity the EA last sent for an account (online only; null when unknown), and its Inbox count. */
+let statusReq: { at: number; p: Promise<{ accounts?: (Mt5Live & { login: string })[] } | null> } | null = null;
+const fetchStatus = () => { // one request shared by every card on the page; refreshed after 30 s
+  if (!statusReq || Date.now() - statusReq.at > 30_000) {
+    statusReq = { at: Date.now(), p: fetch('/api/import/status', { redirect: 'manual' })
+      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null)).catch(() => null) };
+  }
+  return statusReq.p;
+};
 export function useMt5Account(login: string | null | undefined) {
   const [live, setLive] = useState<Mt5Live | null>(null);
   useEffect(() => {
     if (!login) return;
-    fetch('/api/import/status', { redirect: 'manual' })
-      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null))
-      .then((s: { accounts?: (Mt5Live & { login: string })[] } | null) => setLive(s?.accounts?.find((a) => a.login === login) ?? null))
-      .catch(() => {});
+    const load = () => void fetchStatus().then((s) => setLive(s?.accounts?.find((a) => a.login === login) ?? null));
+    load();
+    const t = setInterval(load, 60_000); // the EA refreshes it about once a minute
+    return () => clearInterval(t);
   }, [login]);
   const pending = useLive(() => (login ? db.mt5.where('inbox').equals('pending').filter((d) => d.login === login).count() : Promise.resolve(0)), [login]) ?? 0;
   return { live, pending };
@@ -45,9 +54,11 @@ export function Mt5Inbox({ rs }: { rs: RuleSet | null | undefined }) {
   const [shown, setShown] = useState(SHOW);
   const [arm, setArm] = useState<'' | 'log' | 'dismiss'>('');
   const [msg, setMsg] = useState('');
+  const unseen = useUnseen();
   if (!items.length || !rs) return null;
 
   const log = async (d: Mt5Doc, sl?: number) => {
+    unseen.seeMt5(d.id);
     const t = noChecklistTrade(d, rs, await accountFor(d.login), crypto.randomUUID(), new Date().toISOString(), sl);
     await saveTrade(t);
     await saveMt5({ ...d, inbox: 'logged', trade_id: t.id });
@@ -57,7 +68,7 @@ export function Mt5Inbox({ rs }: { rs: RuleSet | null | undefined }) {
     setArm('');
     let done = 0, skipped = 0;
     for (const d of items) {
-      if (kind === 'dismiss') { await saveMt5({ ...d, inbox: 'dismissed' }); done++; continue; }
+      if (kind === 'dismiss') { unseen.seeMt5(d.id); await saveMt5({ ...d, inbox: 'dismissed' }); done++; continue; }
       if (d.sl == null) { skipped++; continue; } // R needs a stop: these stay for one-by-one review
       await log(d); done++;
     }
@@ -78,14 +89,14 @@ export function Mt5Inbox({ rs }: { rs: RuleSet | null | undefined }) {
       </div>
       {msg && <p className="form-msg" role="status">{msg}</p>}
       <ul className="mt5-list">
-        {items.slice(0, shown).map((d) => <InboxRow key={d.id} d={d} candidates={open.filter((t) => t.pair === d.pair && t.direction === d.direction)} rs={rs} onLog={log} />)}
+        {items.slice(0, shown).map((d) => <InboxRow key={d.id} d={d} candidates={open.filter((t) => t.pair === d.pair && t.direction === d.direction)} rs={rs} onLog={log} isNew={unseen.mt5(d.id)} onSeen={() => unseen.seeMt5(d.id)} />)}
       </ul>
       {items.length > shown && <button className="btn btn-sm" onClick={() => setShown(shown + SHOW * 3)}>Show more ({items.length - shown})</button>}
     </section>
   );
 }
 
-function InboxRow({ d, candidates, rs, onLog }: { d: Mt5Doc; candidates: Trade[]; rs: RuleSet; onLog: (d: Mt5Doc, sl?: number) => Promise<void> }) {
+function InboxRow({ d, candidates, rs, onLog, isNew, onSeen }: { d: Mt5Doc; candidates: Trade[]; rs: RuleSet; onLog: (d: Mt5Doc, sl?: number) => Promise<void>; isNew: boolean; onSeen: () => void }) {
   const [sl, setSl] = useState('');
   const [attachTo, setAttachTo] = useState('');
   const [err, setErr] = useState('');
@@ -93,6 +104,7 @@ function InboxRow({ d, candidates, rs, onLog }: { d: Mt5Doc; candidates: Trade[]
   const attach = async () => {
     const t = candidates.find((x) => x.id === attachTo);
     if (!t) return;
+    onSeen();
     const opened = applyEntry(t, d, rs);
     if (opened) await saveTrade(opened);
     await saveMt5({ ...d, inbox: 'linked', trade_id: t.id });
@@ -105,6 +117,7 @@ function InboxRow({ d, candidates, rs, onLog }: { d: Mt5Doc; candidates: Trade[]
   return (
     <li className="mt5-row">
       <div className="mt5-main">
+        <SeenMark isNew={isNew} />
         <strong>{d.pair}</strong> <span className={d.direction === 'long' ? 'ok' : 'bad'}>{d.direction === 'long' ? 'buy' : 'sell'}</span>
         <span className="muted num">{d.lots} lots · {d.open_price} → {d.close_price}</span>
         <span className={`num ${(d.profit ?? 0) >= 0 ? 'ok' : 'bad'}`}>{money(d.profit)}</span>
@@ -121,7 +134,7 @@ function InboxRow({ d, candidates, rs, onLog }: { d: Mt5Doc; candidates: Trade[]
         </>}
         {d.sl == null && <input className="mt5-sl" inputMode="decimal" placeholder="SL used" aria-label="Stop loss used" value={sl} onChange={(e) => setSl(e.target.value)} />}
         <button className="btn btn-sm" onClick={() => void log()}>Log as no checklist</button>
-        <button className="btn btn-icon" aria-label="Dismiss" title="Dismiss (not a trade to journal)" onClick={() => void saveMt5({ ...d, inbox: 'dismissed' })}><Trash2 className="icon" /></button>
+        <button className="btn btn-icon" aria-label="Dismiss" title="Dismiss (not a trade to journal)" onClick={() => { onSeen(); void saveMt5({ ...d, inbox: 'dismissed' }); }}><Trash2 className="icon" /></button>
       </div>
       {err && <p className="form-msg bad" role="alert">{err}</p>}
     </li>

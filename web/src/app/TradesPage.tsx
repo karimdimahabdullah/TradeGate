@@ -6,6 +6,7 @@ import { useLive, useRules } from '../lib/live';
 import { blocks, loggedInOrder, type Summary } from '../lib/metrics';
 import { deleteTrade, saveTrade } from '../lib/sync';
 import { Mt5Inbox } from './mt5/Mt5';
+import { SeenMark, useUnseen } from './alerts/Alerts';
 import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
 import { BacktestActions } from './BacktestTools';
@@ -31,6 +32,14 @@ export function TradesPage() {
   const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && Date.now() - Date.parse(t.deleted_at) < 30 * DAY);
   // Keep the drawer on the freshest copy (sync may update it while open).
   const live = editing && all.find((t) => t.id === editing.id);
+  const unseen = useUnseen();
+  const open = (t: Trade) => { setEditing(t); unseen.seeTrade(t.id); }; // opening a trade = seen
+  // Deep link from an alert: /trades?t=<id> opens that trade.
+  const linked = new URLSearchParams(location.search).get('t');
+  useEffect(() => {
+    const t = linked && all.find((x) => x.id === linked);
+    if (t) { open(t); history.replaceState(null, '', '/trades'); }
+  }, [linked, all.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Shell
@@ -53,7 +62,7 @@ export function TradesPage() {
                     <strong>Block {b.number}</strong>
                     <span className="muted num">{b.trades.length}/20 · {date(b.trades[0].logged_at)} – {date(b.trades.at(-1)!.logged_at)}</span>
                   </header>
-                  <SampleBoxes trades={b.trades} onPick={setEditing} />
+                  <SampleBoxes trades={b.trades} onPick={open} />
                   <Stats s={b.stats} />
                 </article>
               ))}
@@ -66,11 +75,12 @@ export function TradesPage() {
             <div className="table-wrap">
               <table className="log">
                 <thead>
-                  <tr><th>#</th><th>Closed</th><th>Pair</th><th className="r">Entry</th><th className="r">SL</th><th className="r">Exit</th><th className="r">Result</th><th>Rules</th><th>Exit reason</th><th><span className="sr">View</span></th></tr>
+                  <tr><th><span className="sr">Seen</span></th><th>#</th><th>Closed</th><th>Pair</th><th className="r">Entry</th><th className="r">SL</th><th className="r">Exit</th><th className="r">Result</th><th>Rules</th><th>Exit reason</th><th><span className="sr">View</span></th></tr>
                 </thead>
                 <tbody>
                   {logged.map((t, i) => ({ t, n: i + 1 })).reverse().slice(0, shown).map(({ t, n }) => (
-                    <tr key={t.id} onClick={() => setEditing(t)}>
+                    <tr key={t.id} className={unseen.trade(t.id) ? 'is-new' : undefined} onClick={() => open(t)}>
+                      <td><SeenMark isNew={unseen.trade(t.id)} /></td>
                       <td className="num muted">{n}</td>
                       <td className="num">{date(t.closed_at)}</td>
                       <td>
@@ -85,7 +95,7 @@ export function TradesPage() {
                       <td className={`num r ${(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{fmtR(t.result_r)}</td>
                       <td>{isViolation(t) ? <span className="badge bad">Broke {t.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}</td>
                       <td className="muted">{t.exit_reason}</td>
-                      <td><button className="btn btn-icon btn-sm" aria-label={`View ${t.pair} trade #${n}`} onClick={(e) => { e.stopPropagation(); setEditing(t); }}><Eye className="icon" /></button></td>
+                      <td><button className="btn btn-icon btn-sm" aria-label={`View ${t.pair} trade #${n}`} onClick={(e) => { e.stopPropagation(); open(t); }}><Eye className="icon" /></button></td>
                     </tr>
                   ))}
                 </tbody>

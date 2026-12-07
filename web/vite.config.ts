@@ -23,6 +23,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2}'], // fonts too, so the offline app keeps its typography
         navigateFallback: '/index.html',
+        importScripts: ['/push-sw.js'], // alerts: push + notification click (public/push-sw.js)
         // API calls always hit the network (sync handles offline); /cdn-cgi/ is Cloudflare Access's login
         // callback, which must reach the edge or sign-in ends on the app's "Page not found".
         navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//, /\.(mq5|ex5)$/],

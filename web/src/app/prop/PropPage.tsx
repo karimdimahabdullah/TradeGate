@@ -116,6 +116,7 @@ function AccountCard({ c, e, onOpen }: { c: Challenge; e: Evaluation; onOpen: ()
       {e.reason && <p className="pcard-reason">{e.reason} · {e.failedOn}</p>}
       <dl className="pcard-kpis">
         <div><dt>Balance</dt><dd className={`pill num ${e.netPnl >= 0 ? 'ok' : 'bad'}`}>{money(e.balance)}</dd></div>
+        <Mt5Kpi login={c.mt5_login} calculated={e.balance} />
         <div><dt>DD buffer</dt><dd className={`pill num ${band(e.bufferPct)}`}>{money(Math.max(0, e.buffer))}</dd></div>
         <div><dt>Trading days</dt><dd className="num">{e.tradingDays} / {r.min_days}</dd></div>
       </dl>
@@ -133,7 +134,7 @@ function AccountsTable({ rows, onOpen }: { rows: { c: Challenge; e: Evaluation }
       <h2 id="pt-h">All accounts</h2>
       <div className="ptable-scroll">
         <table className="ptable">
-          <thead><tr><th>Account</th><th>Firm</th><th>Phase</th><th>Status</th><th>Failure reason</th><th className="r">P&L</th><th className="r">Balance</th>
+          <thead><tr><th>Account</th><th>Firm</th><th>Phase</th><th>Status</th><th>Failure reason</th><th className="r">P&L</th><th className="r">Balance</th><th className="r">MT5 balance</th>
             <th className="r">DD buffer</th><th className="r">Buffer %</th><th className="r">Target</th><th className="r">Consistency</th><th className="r">Days</th></tr></thead>
           <tbody>
             {rows.map(({ c, e }) => (
@@ -142,6 +143,7 @@ function AccountsTable({ rows, onOpen }: { rows: { c: Challenge; e: Evaluation }
                 <td className="muted">{e.reason ?? ''}</td>
                 <td className={`r num ${e.netPnl >= 0 ? 'ok' : 'bad'}`}>{money(e.netPnl, true)}</td>
                 <td className="r num">{money(e.balance)}</td>
+                <Mt5Cell login={c.mt5_login} />
                 <td className="r num">{money(Math.max(0, e.buffer))}</td>
                 <td className={`r num t-${band(e.bufferPct)}`}>{pct(e.bufferPct)}</td>
                 <td className="r num">{c.rules.profit_target == null ? '–' : pct(e.targetPct)}</td>
@@ -165,6 +167,18 @@ function Widget({ title, value, tone, children }: { title: string; value: ReactN
     </article>
   );
 }
+
+/** Card KPI: MT5's live balance (red when it differs from the calculated balance). */
+function Mt5Kpi({ login, calculated }: { login: string | null | undefined; calculated: number }) {
+  const { live } = useMt5Account(login);
+  if (!live) return null;
+  const off = Math.abs(live.balance - calculated) >= 0.01;
+  return <div><dt>MT5 balance</dt><dd className={`pill num ${off ? 'bad' : 'ok'}`} title={off ? `Differs by ${money(live.balance - calculated, true)}: log your MT5 Inbox trades` : 'Matches'}>{money(live.balance)}</dd></div>;
+}
+const Mt5Cell = ({ login }: { login: string | null | undefined }) => {
+  const { live } = useMt5Account(login);
+  return <td className="r num">{live ? money(live.balance) : '–'}</td>;
+};
 
 /** The EA's live MT5 balance next to the calculated one; warns when they differ (usually Inbox trades not logged yet). */
 function Mt5Balance({ login, calculated }: { login: string | null | undefined; calculated: number }) {

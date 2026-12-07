@@ -6,9 +6,10 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.18"
+#property version   "1.19"
 #property strict
 
+const string EA_VERSION = "1.19";   // keep equal to #property version (shown in the panel title)
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
 input string AccessClientId     = "";                        // Cloudflare Access service token: Client ID
 input string AccessClientSecret = "";                        // Cloudflare Access service token: Client Secret
@@ -121,16 +122,18 @@ void Draw()
    bool starting = StringFind(g_status, "started") == 0;
    string state = g_ok ? "● Connected" : starting ? "Connecting…" : "● Not syncing";
    color sc = g_ok ? C'0,128,0' : starting ? C'184,134,11' : clrRed;
-   int H = g_collapsed ? 24 : 254;
+   int H = g_collapsed ? 24 : 280;
 
    Rect("bg", X, Y, W, H, C'240,240,240', C'160,160,160');
-   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. 1.17)", clrBlack, 10, "Arial Bold");
+   Text("title", X + 8, Y + 4, (g_collapsed ? "▶" : "▼") + "TradeGate Sync (ver. " + EA_VERSION + ")", clrBlack, 10, "Arial Bold");
    Btn("min", X + W - 24, Y + 3, 18, 18, g_collapsed ? "□" : "_", 8);
    if(g_collapsed) { ObjectsDeleteAll(0, PFX + "b_"); ChartRedraw(); return; }
 
    int y = Y + 32;
    Text("b_l1", L, y + 3, "Status:", clrBlack);       Box("b_v1", V, y, VW, state, sc);                         y += 26;
    Text("b_l2", L, y + 3, "Account:", clrBlack);      Box("b_v2", V, y, VW, g_account, clrBlack);               y += 26;
+   Text("b_lb", L, y + 3, "Balance / equity:", clrBlack);
+   Box("b_vb", V, y, VW, DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2) + " / " + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2), clrBlack); y += 26;
    Text("b_l3", L, y + 3, "Last sync:", clrBlack);    Box("b_v3", V, y, VW, g_lastSync, clrBlack);              y += 26;
    Text("b_l4", L, y + 3, "Sent / waiting:", clrBlack);
    Box("b_v4", V, y, VW, IntegerToString(g_sent) + " / " + IntegerToString(ArraySize(g_queue)), clrBlack, C'230,230,230'); y += 26;
