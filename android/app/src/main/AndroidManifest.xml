@@ -27,7 +27,7 @@
             android:resource="@string/asset_statements" />
 
         <activity
-            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:name=".TradeGateLauncherActivity"
             android:alwaysRetainTaskState="true"
             android:exported="true">
             <meta-data

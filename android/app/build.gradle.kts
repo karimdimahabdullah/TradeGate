@@ -10,8 +10,8 @@ android {
         applicationId = "com.tradegate.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     // CI builds an unsigned release APK; it is signed on the owner's PC with apksigner
