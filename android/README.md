@@ -11,6 +11,9 @@ immediately and the APK only needs rebuilding if Android itself changes the rule
   Cloudflare sign-in page is showing, a thin address bar appears; it goes away once you are back on the app.
 - Brave as the browser: push needs Brave → Settings → Privacy → "Use Google services for push messaging".
 - Only Firefox (or no Chromium browser) on the phone: the app still opens, with an address bar.
+- Phones that block apps from waking the browser (Tecno/Infinix HiOS "auto-start", Xiaomi): the app
+  waits 5 s, then opens the page in a browser tab (`TradeGateLauncherActivity` watchdog). For full screen
+  every time, allow the browser to auto-start in the phone's settings.
 
 ## Build and release
 
