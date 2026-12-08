@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from './rules.json';
 import { validateRuleSet } from './ruleset';
 import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
-import { applyEntry, autoChallenge, autoClose, detectFirm, findMatch, guessExitReason, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
+import { applyEntry, autoChallenge, autoClose, detectFirm, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
 
 const rs = validateRuleSet(rulesFile);
 const ALL = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
@@ -168,4 +168,9 @@ describe('parseImport account info', () => {
     expect(parseImport({ login: 1, balance: 5100.5, equity: 5080.25, positions: [] }).account).toMatchObject({ balance: 5100.5, equity: 5080.25 });
     expect(parseImport({ login: 1, balance: 'x', equity: Infinity, positions: [] }).account).toMatchObject({ balance: null, equity: null });
   });
+});
+
+test('the overlay picks the MT5 account that reported most recently', () => {
+  expect(newestLogin([])).toBeNull();
+  expect(newestLogin([{ login: '111', at: '2026-12-08T09:00:00.000Z' }, { login: '11270489', at: '2026-12-08T10:00:00.000Z' }, { login: '222', at: '2026-12-07T23:00:00.000Z' }])).toBe('11270489');
 });

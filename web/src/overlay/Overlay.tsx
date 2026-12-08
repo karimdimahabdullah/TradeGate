@@ -6,7 +6,7 @@ import { usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate } from '../lib/prop';
-import { useMt5For } from '../app/mt5/Mt5';
+import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { guessExitReason } from '../shared/mt5';
 import { band, money } from '../app/prop/PropPage';
 import { fmtPrice } from '../shared/prices';
@@ -115,7 +115,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const dismissed = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []) ?? []; // still count on prop accounts
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
-  const accountId = mode === 'LIVE' ? (trade ? trade.account_id ?? null : setup.account_id) : null;
+  // New trades start on the account MT5 says you're trading (its prop challenge if linked and active), until you pick one.
+  const mt5Now = useMt5Current();
+  const [accountPicked, setAccountPicked] = useState(false);
+  const detectedId = mt5Now?.challengeId && challenges.some((c) => c.id === mt5Now.challengeId && evaluate(c, allTrades, undefined, dismissed).status === 'ACTIVE') ? mt5Now.challengeId : null;
+  const setupAccount = accountPicked ? setup.account_id : detectedId;
+  const accountId = mode === 'LIVE' ? (trade ? trade.account_id ?? null : setupAccount) : null;
   const account = challenges.find((c) => c.id === accountId);
   const accountEval = account && evaluate(account, allTrades, undefined, dismissed);
   const pickable = challenges.filter((c) => c.id === accountId || evaluate(c, allTrades, undefined, dismissed).status === 'ACTIVE');
@@ -193,7 +198,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
   const start = () => run(async () => {
     if (!rs) throw new Error('rules not loaded yet: connect once');
-    const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, pair: setupPair, account_id: setup.mode === 'LIVE' ? setup.account_id : null, now: now() }, rs));
+    const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, pair: setupPair, account_id: setup.mode === 'LIVE' ? setupAccount : null, now: now() }, rs));
     setSelId(t.id);
   });
   const patchSetup = (p: Partial<typeof setup>) => {
@@ -253,7 +258,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const reset = () => {
     setError('');
     setConfirmOverride(null);
-    if (!trade) return setSetup({ mode: 'LIVE', pair: '', direction: 'long', account_id: null });
+    if (!trade) { setAccountPicked(false); return setSetup({ mode: 'LIVE', pair: '', direction: 'long', account_id: null }); }
     if (!armedReset) return setArmedReset(true); // delete needs a second click / Esc
     setArmedReset(false);
     void run(async () => {
@@ -418,7 +423,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={trade?.mode ?? setup.mode} onPick={(m) => patchSetup({ mode: m, ...(m === 'BACKTEST' ? { account_id: null } : {}) })} />
             {mode === 'LIVE' && accountNames.length > 1 && (
               <Seg label="Account" options={accountNames} value={account?.name ?? 'Personal'}
-                onPick={(n) => patchSetup({ account_id: pickable.find((c) => c.name === n)?.id ?? null })} />
+                onPick={(n) => { setAccountPicked(true); patchSetup({ account_id: pickable.find((c) => c.name === n)?.id ?? null }); }} />
+            )}
+            {mode === 'LIVE' && !trade && !accountPicked && mt5Now && mt5Now.challengeId !== undefined && (
+              <p className="ov-mt5" role="status">From MT5 #{mt5Now.login}: {account ? account.name : 'personal account'}. Not right? Pick the account above.</p>
             )}
             {!trade && <button className="btn btn-primary go" onClick={start} disabled={!rs}>Start checklist <kbd>Enter</kbd></button>}
           </>

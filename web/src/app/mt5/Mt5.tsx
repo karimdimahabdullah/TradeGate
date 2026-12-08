@@ -4,7 +4,7 @@ import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { useLive } from '../../lib/live';
 import { saveMt5, saveTrade } from '../../lib/sync';
-import { applyEntry, noChecklistTrade, type Mt5Doc } from '../../shared/mt5';
+import { applyEntry, newestLogin, noChecklistTrade, type Mt5Doc } from '../../shared/mt5';
 import type { RuleSet } from '../../shared/ruleset';
 import type { Trade } from '../../lib/trade';
 import { SeenMark, useUnseen } from '../alerts/Alerts';
@@ -39,6 +39,22 @@ export function useMt5Account(login: string | null | undefined) {
   }, [login]);
   const pending = useLive(() => (login ? db.mt5.where('inbox').equals('pending').filter((d) => d.login === login).count() : Promise.resolve(0)), [login]) ?? 0;
   return { live, pending };
+}
+
+/**
+ * The MT5 account you're trading on now (the one the EA reported last) and the prop challenge linked to it
+ * (challengeId null = a personal account; undefined while that lookup is still loading). Null if no EA has reported.
+ */
+export function useMt5Current() {
+  const [login, setLogin] = useState<string | null>(null);
+  useEffect(() => {
+    const load = () => void fetchStatus().then((s) => setLogin(newestLogin(s?.accounts ?? [])));
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const challengeId = useLive(() => (login ? accountFor(login) : Promise.resolve(null)), [login]);
+  return login ? { login, challengeId } : null;
 }
 
 /** Challenge a MT5 account number belongs to (null = personal). */

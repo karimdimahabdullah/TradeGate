@@ -197,3 +197,7 @@ export function noChecklistTrade(p: Mt5Position & { pair: string }, rs: RuleSet,
   };
   return { ...base, broken_rules: missingEntry(base, rs) };
 }
+
+/** The MT5 account the EA reported most recently (the one you're trading on now), or null if none has reported. */
+export const newestLogin = (accounts: { login: string; at: string }[]): string | null =>
+  accounts.reduce<{ login: string; at: string } | null>((best, a) => (!best || a.at > best.at ? a : best), null)?.login ?? null;
