@@ -1,5 +1,6 @@
 // TradeGate alerts in the service worker (imported by the generated sw.js).
 // Pushes carry no payload: fetch the latest alerts (Access cookie goes along) and show the ones not shown yet.
+// Ids already shown, kept in the Cache API (a service worker has no localStorage). Only the last 200 are kept.
 const SHOWN = '/__tg_alerts_shown';
 const shownIds = async () => { const r = await (await caches.open('tg-alerts')).match(SHOWN); return r ? r.json() : []; };
 const remember = async (ids) => (await caches.open('tg-alerts')).put(SHOWN, Response.json(ids.slice(-200)));
@@ -15,6 +16,7 @@ self.addEventListener('push', (e) => {
     if (!notes.length) return self.registration.showNotification('TradeGate', { body: 'New trade activity: open TradeGate to see it.', tag: 'tg-generic', icon: '/icon.png', data: { url: '/trades' } });
     const shown = await shownIds();
     const fresh = notes.filter((n) => !shown.includes(n.id)).reverse(); // oldest first
+    // Chrome requires every push to show a notification (userVisibleOnly), or it may revoke the subscription.
     // Every push must show something: if all were shown already, refresh the newest quietly (same tag replaces it).
     const list = fresh.length ? fresh : [notes[0]];
     await Promise.all(list.map((n) => self.registration.showNotification(n.title, opts(n))));
@@ -26,6 +28,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || '/trades', self.location.origin).href;
   e.waitUntil((async () => {
+    // Reuse an open TradeGate tab if there is one; otherwise open a new window.
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const w = wins.find((c) => new URL(c.url).origin === self.location.origin);
     if (w) { await w.focus(); return w.navigate(url); }

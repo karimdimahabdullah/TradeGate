@@ -1,6 +1,8 @@
 import type { Env } from '../../lib/env';
 
 // GET /api/import/status — owner only: is MT5 import switched on, and when did the EA last send something?
+// `enabled` only means the service token secret is set. If `last` is old, the EA is not running or can't reach the site.
+// Heartbeats update only the balance rows (`accounts[].at`), not `last`.
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   const [row, acc] = await Promise.all([
     env.DB.prepare('SELECT MAX(synced_at) AS last, COUNT(*) AS n FROM mt5_positions').first<{ last: string | null; n: number }>(),

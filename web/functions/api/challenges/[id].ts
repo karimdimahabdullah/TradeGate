@@ -1,3 +1,5 @@
+// Saves one prop challenge (account) sent by the browser's sync. The whole challenge is stored as JSON in `doc`;
+// only the sync fields (id, timestamps) are real columns. Also exports the row converter used by challenges/index.ts.
 import { parseChallenge, type Challenge } from '../../../src/shared/prop';
 import type { Env } from '../../lib/env';
 
@@ -16,6 +18,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
+  // The WHERE on the upsert is the conflict check: an older copy changes 0 rows, which becomes the 409 below.
+  // synced_at = server time of this write; other devices pull by it (see challenges/index.ts).
   const { id, created_at, updated_at, deleted_at, ...doc } = c;
   const res = await env.DB.prepare(
     `INSERT INTO challenges (id, doc, created_at, updated_at, deleted_at, synced_at) VALUES (?, ?, ?, ?, ?, ?)

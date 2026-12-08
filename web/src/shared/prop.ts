@@ -42,9 +42,10 @@ export interface Challenge {
   deleted_at: string | null;
 }
 
-// ───────────── presets (editable after applying) ─────────────
+// Presets (editable after applying). A preset turns an account size into rules, e.g. FTMO 100K → max DD $10,000.
 export interface Preset { firm: string; program: string; phase: string; sizes: number[]; rules: (size: number) => ChallengeRules }
 
+// Rules for forex/CFD firms, given as % of the account size and rounded to whole dollars.
 const pctRules = (o: { target: number | null; daily: number; max: number; dd: DrawdownType; days: number; day: DayBoundary }) => (size: number): ChallengeRules => {
   const pct = (x: number) => Math.round((size * x) / 100);
   return { start_balance: size, max_dd: pct(o.max), dd_type: o.dd, lock_level: null, daily_loss: pct(o.daily), profit_target: o.target == null ? null : pct(o.target),
@@ -83,7 +84,7 @@ export const PRESETS: Preset[] = [
 
 export const presetRules = (p: Preset, size: number): ChallengeRules => p.rules(size);
 
-// ───────────── custom profiles ("My profiles": saved rule sets, reusable for new challenges) ─────────────
+// Custom profiles ("My profiles": saved rule sets, reusable for new challenges), stored in settings key prop_profiles.
 export interface Profile { id: string; name: string; firm: string; phase: string; rules: ChallengeRules }
 
 /** Validates the custom-profile list stored in settings (server trust boundary). */
@@ -98,18 +99,21 @@ export function parseProfiles(input: unknown): Profile[] {
   });
 }
 
-// ───────────── trading day ─────────────
+// Trading day. A firm's daily loss limit resets at its own midnight, not yours, so each close time is
+// converted to the firm's calendar day. Europe/Athens is used for 'mt5' because most MT5 servers run
+// on GMT+2 in winter and GMT+3 in summer, which is Athens time including its daylight-saving switch.
 const TZ: Record<DayBoundary, string> = { utc: 'UTC', ny17: 'America/New_York', prague: 'Europe/Prague', mt5: 'Europe/Athens' };
 const fmt = new Map<DayBoundary, Intl.DateTimeFormat>();
 
 /** The trading day (YYYY-MM-DD) a close time belongs to under the firm's day boundary. */
 export function tradingDay(iso: string, b: DayBoundary): string {
   if (!fmt.has(b)) fmt.set(b, new Intl.DateTimeFormat('en-CA', { timeZone: TZ[b], year: 'numeric', month: '2-digit', day: '2-digit' }));
-  const ms = Date.parse(iso) + (b === 'ny17' ? 7 * 3_600_000 : 0); // 17:00 New York = start of the next session
+  // 17:00 New York = start of the next session: adding 7 h moves 17:00 to midnight, so the date flips at 17:00.
+  const ms = Date.parse(iso) + (b === 'ny17' ? 7 * 3_600_000 : 0);
   return fmt.get(b)!.format(new Date(ms));
 }
 
-// ───────────── validation (server trust boundary) ─────────────
+// Validation (server trust boundary).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;

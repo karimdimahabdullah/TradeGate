@@ -1,4 +1,6 @@
 // Alerts: which events notify you (bell + push), shared by the Pages Functions that create them and the client that shows them.
+// Note ids are built from the event + trade/position id (e.g. mt5_closed:<trade id>), so the same event is stored once
+// even if the EA sends the position again; the server uses INSERT OR IGNORE on that id.
 import { fmtR } from '../lib/format';
 import type { Trade } from '../lib/trade';
 import type { InboxState, Mt5Position } from './mt5';

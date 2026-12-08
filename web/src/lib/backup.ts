@@ -27,7 +27,7 @@ export interface Backup {
 export const isNewer = (local: { updated_at: string } | undefined, incoming: { updated_at: string }) =>
   !local || incoming.updated_at > local.updated_at;
 
-// ───────────── CSV export ─────────────
+// CSV export.
 const COLS = ['id', 'mode', 'block', 'pair', 'direction', 'opened_at', 'closed_at', 'entry_price', 'sl', 'tp', 'exit_price', 'risk_pct', 'result_r',
   'pnl', 'exit_reason', 'rules_followed', 'broken_rules', 'rules_version', 'notes', 'screenshot_url', 'logged_at'] as const;
 
@@ -48,11 +48,12 @@ export function tradesToCsv(trades: Trade[]): string {
     t.id, t.mode, block.get(t.id), cell(t.pair, true), t.direction, t.opened_at, t.closed_at, t.entry_price, t.sl, t.tp, t.exit_price, t.risk_pct,
     t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', t.broken_rules.join(';'), t.rules_version,
     cell(t.notes, true), cell(t.screenshot_url, true), t.logged_at,
+  // Columns 3, 14, 18, 19 (pair, exit_reason, notes, screenshot_url) were already escaped by cell(…, true) above.
   ].map((v, i) => (typeof v === 'string' && [3, 14, 18, 19].includes(i) ? v : cell(v, false))).join(','));
   return [COLS.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
-// ───────────── backup file validation ─────────────
+// Backup file validation: every record goes through the same checks the server uses, so a bad file fails here.
 function b64ToBytes(s: string): Uint8Array {
   const bin = atob(s);
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
@@ -90,7 +91,7 @@ export function parseBackup(text: string) {
   return { trades, weeks, challenges, images, pairs, created_at: String(raw.created_at ?? '') };
 }
 
-// ───────────── browser I/O ─────────────
+// Browser I/O.
 export function download(name: string, blob: Blob) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -103,6 +104,7 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 async function toB64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = '';
+  // In 32 KB chunks: spreading a whole multi-MB image into fromCharCode overflows the call stack.
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 }
@@ -170,7 +172,10 @@ export async function restoreBackup(file: File) {
 }
 
 const PURGE_AFTER = 30 * 86_400_000;
-/** Soft-deleted trades/weeks older than 30 days are removed from this device (the server purges its copy too). */
+/**
+ * Soft-deleted trades, weeks and challenges older than 30 days are removed from this device (the server purges its copy too).
+ * Rows still waiting in an outbox are kept, so a delete that hasn't reached the server yet is not lost.
+ */
 export async function purgeLocal(now = Date.now()) {
   const cutoff = new Date(now - PURGE_AFTER).toISOString();
   await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.challenges, db.challengeOutbox], async () => {

@@ -1,3 +1,5 @@
+// Light/dark theme, stored per device in localStorage (not synced). Sets data-theme on <html>,
+// which the CSS tokens read. Also repaints the picture-in-picture overlay window if one is open.
 import { useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark';

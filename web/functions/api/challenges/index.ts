@@ -2,6 +2,8 @@ import type { Env } from '../../lib/env';
 import { fromRow, type Row } from './[id]';
 
 // GET /api/challenges?since=<synced_at cursor> — challenges changed on the server since the cursor (incl. deleted).
+// Pages of 100. The client calls again with the returned cursor until nothing new comes back.
+// `>=` (not `>`) so rows sharing the cursor's timestamp are not skipped; the client just sees them twice.
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const since = new URL(request.url).searchParams.get('since') ?? '';
   const { results } = await env.DB.prepare(

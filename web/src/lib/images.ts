@@ -1,3 +1,5 @@
+// Journal screenshots in the browser: shrink them before upload, store them locally, and show them.
+// Upload happens later through sync.ts (imageOutbox), so adding a picture works offline.
 import { useEffect, useState } from 'react';
 import { db } from './db';
 import { queueImage } from './sync';
@@ -18,6 +20,7 @@ export async function compressImage(file: Blob): Promise<Blob> {
     throw new Error('That file is not an image (use PNG, JPEG or WebP).');
   }
   let scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  // Each failed try lowers quality and shrinks the image to 80% size; after 5 tries we give up.
   for (const quality of [0.85, 0.75, 0.65, 0.65, 0.6]) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);

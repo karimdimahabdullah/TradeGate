@@ -1,3 +1,5 @@
+// Live price reference for the overlay. Polls /api/prices every 30 s while the tab is visible and caches
+// the last quotes in Dexie (meta key 'quotes'), so a last-known price still shows offline.
 import { useEffect } from 'react';
 import type { Quote } from '../shared/prices';
 import { db } from './db';
@@ -6,7 +8,7 @@ import { useLive } from './live';
 export type Quotes = Record<string, Quote & { fetched: string }>;
 const POLL_MS = 30_000;
 
-/** Last known market prices: refreshed from /api/prices while online, kept in Dexie so LIVE checks still work offline. */
+/** Last known market prices: refreshed from /api/prices while online, kept in Dexie so they still show offline. */
 export function useQuotes(pairs: string[]): Quotes {
   const key = pairs.join(',');
   useEffect(() => {

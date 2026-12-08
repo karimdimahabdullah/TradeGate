@@ -2,6 +2,7 @@ import type { Env } from '../../lib/env';
 import { fromRow } from './[id]';
 
 // GET /api/journal?since=<synced_at cursor> — weeks changed on the server since the cursor (incl. deleted).
+// Same paging as challenges: 100 per call, the client repeats with the returned cursor until it gets none.
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const since = new URL(request.url).searchParams.get('since') ?? '';
   const { results } = await env.DB.prepare(

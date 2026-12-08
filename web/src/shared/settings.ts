@@ -1,4 +1,5 @@
 // Shared (client + Pages Functions) validation for user settings stored in D1 `settings`.
+// The pair list drives the overlay's pair buttons and MT5 symbol mapping (normalizeSymbol in mt5.ts).
 export const DEFAULT_PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'];
 const SYMBOL = /^[A-Z0-9.]{3,12}$/;
 

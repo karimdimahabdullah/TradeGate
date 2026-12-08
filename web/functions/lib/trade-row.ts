@@ -1,5 +1,9 @@
+// Converts trades between the app's shape and a D1 `trades` row, and validates trades sent by the browser.
+// Used by api/trades, the MT5 import, notion.ts and backup restore. D1 has no arrays or booleans,
+// so the rule-id lists are stored as JSON text and `override` as 0/1.
 import type { Trade } from '../../src/lib/trade';
 
+// Every column of the trades table. A new trade field needs a migration AND an entry here, or it is silently dropped.
 export const COLUMNS = [
   'id', 'mode', 'pair', 'direction', 'state', 'rules_version', 'entry_ticked', 'override', 'broken_rules',
   'entry_price', 'sl', 'tp', 'risk_pct', 'opened_at', 'exit_price', 'closed_at', 'exit_reason', 'exit_ticked',
@@ -27,6 +31,7 @@ function str(b: Record<string, unknown>, k: string, max: number, optional = fals
 export function parseTrade(input: unknown, urlId: string): Trade {
   if (!input || typeof input !== 'object') throw new Error('body: object required');
   const b = input as Record<string, unknown>;
+  // Size limits keep one bad request from filling the database; error messages name the field to help debugging.
   if (b.id !== urlId || !/^[0-9a-f-]{36}$/i.test(urlId)) throw new Error('id: must be a UUID matching the URL');
   oneOf(b, 'mode', ['LIVE', 'BACKTEST']);
   oneOf(b, 'direction', ['long', 'short']);

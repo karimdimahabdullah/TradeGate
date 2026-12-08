@@ -6,6 +6,8 @@ const STATES: InboxState[] = ['open', 'pending', 'linked', 'logged', 'dismissed'
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 // PUT /api/import/mt5/:id — Inbox actions from the app (attach, log, dismiss). Only inbox + trade_id change; LWW by updated_at.
+// The position data itself (prices, times) only ever comes from the EA via POST /api/import/mt5.
+// LWW = last write wins: the UPDATE only applies if this copy is at least as new as the stored one, else 409.
 export const onRequestPut: PagesFunction<Env> = async ({ request, env, params }) => {
   const id = String(params.id);
   let b: { inbox?: unknown; trade_id?: unknown; updated_at?: unknown };

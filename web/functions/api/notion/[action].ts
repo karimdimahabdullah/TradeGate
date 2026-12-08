@@ -5,6 +5,7 @@ import { drain, markAll, setup, status } from '../../lib/notion';
 // POST /api/notion/setup {pageUrl}   → create the database under the page, queue all logged trades
 // POST /api/notion/drain             → send up to 20 queued trades now (client-triggered retry)
 // POST /api/notion/resync            → re-queue everything ("Resync all"), then drain
+// The real work is in lib/notion.ts. A 502 here means Notion refused the call; its message is passed through.
 const fail = (e: unknown, code = 400) => Response.json({ error: (e as Error).message }, { status: code });
 
 export const onRequestGet: PagesFunction<Env> = async ({ env, params }) =>

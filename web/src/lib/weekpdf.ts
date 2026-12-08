@@ -1,4 +1,6 @@
 // Renders a journal week as A4 pages on canvas (the same pages feed the PDF and the small preview).
+// Each page is drawn top to bottom; `p.y` is the current pen height and room() starts a new page when
+// the next item won't fit. Pages are turned into JPEGs and packed into a PDF by pdf.ts.
 import { weekLabel, type Section, type Week } from '../shared/journal';
 import { db } from './db';
 import { fmtR } from './format';
@@ -25,6 +27,7 @@ class Pages {
   ctx!: CanvasRenderingContext2D;
   y = M;
   constructor(private max: number, private footer: string) { this.newPage(); }
+  // One page past the limit means stop: the extra page is cut off in renderWeek's final slice.
   get full() { return this.canvases.length > this.max; }
   newPage() {
     const c = document.createElement('canvas');
@@ -134,6 +137,7 @@ function tradeLine(p: Pages, t: Trade | undefined) {
 
 /** Draws the week; stops after `maxPages` pages (1 for the preview). */
 export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinity): Promise<HTMLCanvasElement[]> {
+  // Wait for the web fonts, or the first render would measure and draw text in the fallback font.
   await Promise.all([`600 20px ${DISPLAY}`, `400 20px ${SANS}`, `600 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
   const label = weekLabel(week);
   const p = new Pages(maxPages, `TradeGate · ${label}`);

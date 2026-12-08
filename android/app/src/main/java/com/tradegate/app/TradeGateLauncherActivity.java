@@ -11,6 +11,9 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
 /**
+ * The Android app is a TWA (Trusted Web Activity): a full-screen browser window showing the TradeGate website.
+ * This activity starts it; the browser then draws over it.
+ *
  * LauncherActivity plus a watchdog. Some phone skins (Tecno HiOS "AutoStart Limit", Xiaomi, ...)
  * silently refuse to wake a browser that is not running, so the TWA service bind never connects
  * and this invisible activity would wait forever. If the browser has not covered us within
@@ -18,7 +21,7 @@ import com.google.androidbrowserhelper.trusted.LauncherActivity;
  * and once the browser is running the next launch is a full-screen TWA again.
  */
 public class TradeGateLauncherActivity extends LauncherActivity {
-    static final long FALLBACK_MS = 5000;
+    static final long FALLBACK_MS = 5000; // well past a normal cold browser start, so reaching it means the launch is stuck
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean covered; // the browser's activity came up over us (onStop) = launch worked

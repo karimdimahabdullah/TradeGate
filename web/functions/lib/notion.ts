@@ -1,5 +1,7 @@
 // One-way mirror of LOGGED trades to a Notion database. Runs only on the server (token = Pages secret).
 // Queue: D1 `notion_sync` (one row per trade), drained after saves via waitUntil and by client-triggered retries.
+// Flow: trade saved → markPending() → drain() finds or creates the Notion page → row marked 'synced' or 'failed'.
+// A failed row is retried on the next drain until it has failed MAX_ATTEMPTS times; Settings shows the last 10 errors.
 import type { Trade } from '../../src/lib/trade';
 import type { Env } from './env';
 import { fromRow, type Row } from './trade-row';
@@ -11,6 +13,7 @@ const MAX_ATTEMPTS = 8;
 
 /** Accepts a Notion page link (or raw id) and returns the page id in dashed UUID form. */
 export function pageIdFromUrl(input: string): string {
+  // The id is the last 32 hex characters of the link (before any ?query), e.g. .../My-Page-1a2b...9f.
   const s = input.trim();
   const isNotion = /^https:\/\/(www\.)?(notion\.so|app\.notion\.com|[\w-]+\.notion\.site)\//.test(s) || /^[0-9a-f-]{32,36}$/i.test(s);
   const hex = s.split('?')[0].replace(/-/g, '').match(/[0-9a-f]{32}$/i)?.[0];
@@ -18,6 +21,7 @@ export function pageIdFromUrl(input: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toLowerCase();
 }
 
+// Column names and types of the Notion database. Renaming a column in Notion breaks the sync (400 errors).
 export const DATABASE_PROPERTIES = {
   'Trade ID': { title: {} },
   'Date Opened': { date: {} },
@@ -63,13 +67,15 @@ export function toNotionProperties(t: Trade, block: number, account: string | nu
     'Exit Reason': { multi_select: t.exit_reason ? [{ name: t.exit_reason }] : [] },
     'Rules Version': { number: t.rules_version },
     'Sample Block #': { number: block },
+    // Notion rejects a text block over 2000 characters, so long notes are cut.
     Notes: { rich_text: t.notes ? [{ text: { content: t.notes.slice(0, 2000) } }] : [] },
     'Screenshot URL': { url: t.screenshot_url },
+    // Select options can't contain commas and max out at 100 characters.
     Account: { select: { name: (account ?? 'Personal').replace(/,/g, '.').slice(0, 100) } },
   };
 }
 
-// ───────────── API + queue (server only) ─────────────
+// Notion API calls and the sync queue (server only).
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function call(env: Env, method: string, path: string, body?: unknown) {
@@ -91,6 +97,7 @@ export async function getConfig(env: Env): Promise<{ database_id: string; page_i
   return row ? JSON.parse(row.value) : null;
 }
 
+/** Creates the "TradeGate trades" database under the given page, saves its id in settings and queues every trade. */
 export async function setup(env: Env, pageUrl: string) {
   const page_id = pageIdFromUrl(pageUrl);
   const db = await call(env, 'POST', '/databases', {
@@ -146,6 +153,7 @@ export async function drain(env: Env, max = 20): Promise<void> {
     const { account_name, ...rest } = row;
     const t = fromRow(rest as Row & { ns_page_id: string | null });
     try {
+      // Page id unknown (first sync, or after a new setup): look it up by Trade ID so a retry never makes a duplicate row.
       let pageId = row.ns_page_id;
       if (!pageId) {
         const found = await call(env, 'POST', `/databases/${cfg.database_id}/query`, { filter: { property: 'Trade ID', title: { equals: t.id } }, page_size: 1 });
@@ -156,6 +164,7 @@ export async function drain(env: Env, max = 20): Promise<void> {
         // Deleted (or reopened) → archived in Notion. Already archived (e.g. deleted by hand in Notion) is the goal, not a failure.
         if (pageId) await call(env, 'PATCH', `/pages/${pageId}`, { archived: true }).catch((e) => { if (!isArchivedError(e)) throw e; });
       } else {
+        // Sample block = which group of 20 logged trades (per mode, in log order) this trade is in: trades 1-20 → 1, 21-40 → 2.
         const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM trades WHERE mode = ? AND state = 'LOGGED' AND deleted_at IS NULL AND logged_at <= ?")
           .bind(t.mode, t.logged_at).first<{ n: number }>();
         const properties = toNotionProperties(t, Math.floor(((n?.n ?? 1) - 1) / 20) + 1, account_name);

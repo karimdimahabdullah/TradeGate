@@ -1,3 +1,7 @@
+// The MT5 bridge. The TradeGateSync EA posts your account and positions here; the app reads them back with GET.
+// Each position is stored once (id = login-position_id), matched to a checklist trade if one fits (shared/mt5.ts
+// findMatch), and the matched trade gets its entry/exit filled from MT5. Unmatched closed positions land in the Inbox.
+// All writes go out in one D1 batch at the end, so a crash halfway leaves nothing half-saved.
 import { parseImport, applyEntry, autoChallenge, autoClose, detectFirm, findMatch, normalizeSymbol, type InboxState, type Mt5Doc } from '../../../../src/shared/mt5';
 import { validateRuleSet } from '../../../../src/shared/ruleset';
 import { DEFAULT_PAIRS } from '../../../../src/shared/settings';
@@ -15,6 +19,8 @@ const cols = [...COLUMNS, 'synced_at'];
 const UPSERT_TRADE = `INSERT INTO trades (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
 ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}
 WHERE excluded.updated_at >= trades.updated_at`; // never overwrite an edit you made while this import ran
+// A timestamp strictly newer than `prev`, so the server's write always wins the last-write-wins check,
+// even when the phone that wrote `prev` has a clock running ahead of the server.
 const later = (prev: string) => { const now = new Date().toISOString(); return now > prev ? now : new Date(Date.parse(prev) + 1).toISOString(); };
 
 // POST /api/import/mt5 — from the TradeGateSync EA (service token). Stores positions, links them to checklist trades,
@@ -60,6 +66,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
   const accountId = linked_challenge?.id ?? null;
 
+  // Candidates for matching: every live trade, minus those already tied to another MT5 position.
   const { results: tradeRows } = await env.DB.prepare("SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL").all<Row>();
   const trades = new Map(tradeRows.map((r) => { const t = fromRow(r); return [t.id, t]; }));
   const { results: linkedRows } = await env.DB.prepare('SELECT trade_id FROM mt5_positions WHERE trade_id IS NOT NULL').all<{ trade_id: string }>();
@@ -73,6 +80,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const id = `${p.login}-${p.position_id}`;
     const prev = await env.DB.prepare('SELECT id, doc, trade_id, inbox, created_at, updated_at FROM mt5_positions WHERE id = ?').bind(id).first<PosRow>();
     const pair = normalizeSymbol(p.symbol, pairs);
+    // A link, once made, is kept. Positions you dismissed or already logged by hand are never re-matched.
     let tradeId = prev?.trade_id ?? null;
     if (!tradeId && prev?.inbox !== 'dismissed' && prev?.inbox !== 'logged') {
       const m = findMatch({ ...p, pair }, [...trades.values()], accountId, linked);
@@ -81,6 +89,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const t = tradeId ? trades.get(tradeId) : undefined;
     let after: Trade | undefined;
     if (t) {
+      // applyEntry/autoClose return null when nothing changes; then no trade write is queued.
       const entered = applyEntry(t, p, rs) ?? t;
       const next = (p.closed_at ? autoClose(entered, p, rs) : null) ?? (entered !== t ? entered : null);
       if (next) {
@@ -91,6 +100,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         stmts.push(env.DB.prepare(UPSERT_TRADE).bind(...COLUMNS.map((c) => row[c]), now));
       }
     }
+    // Inbox state: your own choice (logged/dismissed) sticks; otherwise still open → 'open',
+    // closed and matched → 'linked', closed with no match → 'pending' (shown in the Inbox).
     const inbox: InboxState = prev && (prev.inbox === 'logged' || prev.inbox === 'dismissed') ? prev.inbox
       : !p.closed_at ? 'open' : tradeId ? 'linked' : 'pending';
     count[inbox === 'linked' ? 'linked' : inbox === 'pending' ? 'inbox' : 'open']++;

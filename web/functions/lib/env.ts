@@ -1,3 +1,6 @@
+// The settings and secrets Cloudflare Pages hands to every API function as `env`.
+// DB is bound in wrangler.toml; the rest are Pages secrets (`wrangler pages secret put NAME`), or .dev.vars locally.
+// Optional ones switch a feature off when missing, so a "feature does nothing" bug often means a secret isn't set.
 export interface Env {
   DB: D1Database;
   ACCESS_TEAM_DOMAIN: string;

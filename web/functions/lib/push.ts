@@ -1,14 +1,18 @@
 // Alerts on the server: store notes (bell, synced) and wake every subscribed device with a Web Push.
 // Pushes carry no payload (so no message encryption): the service worker fetches the unread notes and shows them.
+// Callers: the notifications, trades and MT5 import endpoints. The receiving side is public/push-sw.js.
 import type { Note } from '../../src/shared/notify';
 import type { Env } from './env';
 
+// Base64 in the URL-safe form JWTs need: + → -, / → _, no = padding.
 const b64url = (b: ArrayBuffer | Uint8Array | string) => {
   const bytes = typeof b === 'string' ? new TextEncoder().encode(b) : b instanceof Uint8Array ? b : new Uint8Array(b);
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
 /** VAPID JWT (ES256) for one push service, signed with the private key JWK (Pages secret VAPID_PRIVATE_JWK). */
+// The token proves to the push service (Google, Mozilla, Apple) that the push comes from us. It is valid 12 hours;
+// the spec allows at most 24. `aud` must be the push service's origin, not ours.
 export async function vapidJwt(endpoint: string, privateJwk: string, now = Date.now()): Promise<string> {
   const key = await crypto.subtle.importKey('jwk', JSON.parse(privateJwk), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const unsigned = `${b64url(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))}.${b64url(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: 'https://tradegate.cc.cd' }))}`;
@@ -16,6 +20,7 @@ export async function vapidJwt(endpoint: string, privateJwk: string, now = Date.
   return `${unsigned}.${b64url(sig)}`;
 }
 
+// TTL 86400: the push service keeps the wake-up for up to a day if the phone is offline.
 export async function pushRequest(endpoint: string, privateJwk: string, publicKey: string): Promise<Request> {
   return new Request(endpoint, {
     method: 'POST', body: '',
@@ -47,6 +52,8 @@ export const readForTrade = (env: Env, tradeId: string) => {
 export async function wakeDevices(env: Env, exceptDevice: string | null = null, throttle = false): Promise<number> {
   if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) return 0;
   if (throttle) {
+    // The 15 s gate lives in D1 (settings 'push_last') because each request may run on a different worker.
+    // The UPDATE only happens if the last wake is older than 15 s; 0 changed rows = too soon, skip.
     const now = Date.now();
     const res = await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('push_last', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE CAST(settings.value AS INTEGER) < ?")
       .bind(String(now), new Date(now).toISOString(), now - 15_000).run();
@@ -57,6 +64,7 @@ export async function wakeDevices(env: Env, exceptDevice: string | null = null, 
   await Promise.all(results.map(async ({ endpoint }) => {
     try {
       const res = await fetch(await pushRequest(endpoint, env.VAPID_PRIVATE_JWK!, env.VAPID_PUBLIC_KEY!));
+      // 404/410 = the browser unsubscribed or the app was uninstalled; that endpoint will never work again.
       if (res.status === 404 || res.status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(endpoint).run();
       else if (res.ok) sent++;
     } catch { /* push service unreachable: the bell still has it */ }

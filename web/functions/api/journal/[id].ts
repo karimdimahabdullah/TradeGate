@@ -1,3 +1,5 @@
+// Saves one journal week sent by the browser's sync. The week's text lives as JSON in `doc`; pictures are
+// uploaded separately to /api/images. Also exports the row converter used by journal/index.ts.
 import { parseWeek } from '../../../src/shared/journal';
 import type { Env } from '../../lib/env';
 

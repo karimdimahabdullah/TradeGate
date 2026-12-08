@@ -1,7 +1,8 @@
 import type { Direction, Mode, Trade } from './trade';
 
 // The single home for every performance formula (spec rule 7). Pure functions, tested against
-// hand-calculated fixtures in metrics.test.ts. Phase 5 adds the full dashboard metrics here.
+// hand-calculated fixtures in metrics.test.ts. The dashboard, sample blocks and CSV export all read from here.
+// Most figures are in R (result ÷ initial risk), so trades of different sizes compare fairly.
 
 export type Outcome = 'win' | 'loss' | 'be';
 
@@ -64,14 +65,15 @@ export function blocks<T extends MetricTrade>(trades: T[], size = 20): Block<T>[
   return out;
 }
 
-// ───────────────────────── Phase 5: dashboard metrics ─────────────────────────
-// All take trades already in logging order (use loggedInOrder / applyFilters first).
-
+// Dashboard metrics. All take trades already in logging order (use loggedInOrder / applyFilters first).
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const R = (t: Trade) => t.result_r ?? 0;
 
-/** Two-sided 95% Student-t critical values; df > 120 → normal 1.96. */
+/**
+ * Two-sided 95% Student-t critical values; df > 120 → normal 1.96.
+ * Used for the expectancy confidence range: with few trades the range is wide, so a small sample can't look certain.
+ */
 const T95: Record<number, number> = {
   1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
   11: 2.201, 12: 2.179, 13: 2.16, 14: 2.145, 15: 2.131, 16: 2.12, 17: 2.11, 18: 2.101, 19: 2.093, 20: 2.086,
@@ -103,13 +105,16 @@ export function evaluate(trades: Trade[]): Evaluation {
   const be = n - wins.length - losses.length;
   const netR = rs.reduce((a, b) => a + b, 0);
   const expectancy = mean(rs);
+  // sd = sample standard deviation of R (divides by n − 1). ci95 = expectancy ± t × sd / √n.
   const sd = n > 1 ? Math.sqrt(rs.reduce((a, r) => a + (r - expectancy!) ** 2, 0) / (n - 1)) : null;
   const half = sd != null ? t95(n - 1) * (sd / Math.sqrt(n)) : null;
+  // Profit factor = gross profit R ÷ gross loss R. Payoff = average win ÷ average loss.
   const gp = rs.filter((r) => r > 0).reduce((a, b) => a + b, 0);
   const gl = -rs.filter((r) => r < 0).reduce((a, b) => a + b, 0);
   const avgWin = mean(wins);
   const avgLossRaw = mean(losses);
   const avgLoss = avgLossRaw == null ? null : Math.abs(avgLossRaw);
+  // Sortino's downside deviation: like sd, but only losing trades count (wins are treated as 0).
   const downside = n ? Math.sqrt(rs.reduce((a, r) => a + Math.min(r, 0) ** 2, 0) / n) : 0;
 
   // Equity in R (starts at 0) with drawdown depth and longest run below the previous peak.
@@ -138,9 +143,12 @@ export function evaluate(trades: Trade[]): Evaluation {
     expectancy, sd, ci95: half != null ? [expectancy! - half, expectancy! + half] : null,
     profitFactor: !n ? null : gl > 0 ? gp / gl : gp > 0 ? Infinity : null,
     netR,
-    sqn: sd ? (Math.sqrt(Math.min(n, 100)) * expectancy!) / sd : null, // Van Tharp, N capped at 100
+    // SQN (Van Tharp) = √N × expectancy ÷ sd, N capped at 100 so a long history doesn't inflate it.
+    // Sharpe/Sortino here are per trade, in R (no risk-free rate, not annualised).
+    sqn: sd ? (Math.sqrt(Math.min(n, 100)) * expectancy!) / sd : null,
     sharpe: sd ? expectancy! / sd : null,
     sortino: downside ? expectancy! / downside : null,
+    // Recovery factor = net R ÷ deepest drawdown in R.
     equity, maxDD, maxDDPct: pctSeen ? maxDDPct : null, ddDuration, recoveryFactor: maxDD > 0 ? netR / maxDD : null,
     best: n ? Math.max(...rs) : null, worst: n ? Math.min(...rs) : null,
     adherence: n ? followed.length / n : null, followedExpectancy: mean(followed), violatedExpectancy: mean(violated),
@@ -194,6 +202,7 @@ export type Unit = 'R' | '$' | '%';
 export function unitValue(t: Trade, unit: Unit): number | null {
   if (unit === 'R') return t.result_r;
   if (unit === '$') return t.pnl;
+  // % of account = R × risk %, e.g. +2R at 1% risk = +2%.
   return t.result_r != null && t.risk_pct != null ? t.result_r * t.risk_pct : null;
 }
 
@@ -210,6 +219,7 @@ export function dailyTotals(trades: Trade[], unit: Unit) {
   return days;
 }
 
+// How much to trust the stats: under 30 trades is noise, 100+ is a meaningful sample.
 export const sampleLabel = (n: number) => (n < 30 ? 'insufficient' : n < 100 ? 'preliminary' : 'meaningful');
 
 export interface Filters {

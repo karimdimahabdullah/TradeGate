@@ -37,6 +37,7 @@ const utc = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
 /** Sunday (analysis day) belongs to the coming week; Mon–Sat to the current one. */
 export function defaultWeekStart(now: Date): string {
+  // `back` = days to step back to Monday. Sunday steps -1, i.e. forward to tomorrow's Monday.
   const day = now.getUTCDay(); // 0 = Sunday
   const back = day === 0 ? -1 : day - 1;
   return ymd(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - back)));
@@ -53,6 +54,7 @@ export function weekLabel(w: Pick<Week, 'number' | 'week_start'>): string {
 
 const empty = (): Section => ({ text: '', images: [] });
 
+// The week number continues from the previous week and its intro (your principles) is copied; everything else starts empty.
 export function newWeek(p: { id: string; weekStart: string; pairs: string[]; now: string; prev?: Week }): Week {
   return {
     id: p.id,
@@ -73,6 +75,7 @@ export function newWeek(p: { id: string; weekStart: string; pairs: string[]; now
   };
 }
 
+// Next free scenario name per pair and direction, e.g. "XAUUSD 4hr buy scenario 3". Renamed scenarios are ignored.
 export function scenarioName(pair: string, direction: 'buy' | 'sell', existing: Scenario[]): string {
   const re = new RegExp(`^${pair} 4hr ${direction} scenario (\\d+)$`);
   const max = existing.reduce((m, s) => Math.max(m, Number(re.exec(s.name)?.[1] ?? 0)), 0);
@@ -97,6 +100,7 @@ export function syncReviews(doc: WeekDoc, tradeIds: string[]): WeekDoc {
   return { ...doc, review: { ...doc.review, trades: [...ordered, ...leftover] } };
 }
 
+// Every picture id used anywhere in the week, without repeats (backup uses it to collect the screenshots).
 export function imageIdsOf(doc: WeekDoc): string[] {
   const ids = [
     ...doc.analysis.pairs.flatMap((p) => [...p.weekly.images, ...p.daily.images, ...p.scenarios.flatMap((s) => s.images)]),
@@ -106,7 +110,8 @@ export function imageIdsOf(doc: WeekDoc): string[] {
   return [...new Set(ids)];
 }
 
-// ───────────── validation (server trust boundary; also used before saving on the client) ─────────────
+// Validation (server trust boundary; also used before saving on the client).
+// Every list and text has a cap so one bad save can't bloat D1. Error messages give the exact path, e.g. doc.review.trades[2].text.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHORT_ID = /^[\w-]{1,64}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

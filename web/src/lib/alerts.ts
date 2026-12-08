@@ -1,8 +1,13 @@
 // Alerts on this device: Web Push subscription (Settings → Alerts). The bell and "New" marks work without it.
+// Flow: get the server's public key → browser permission → subscribe with the browser's push service →
+// POST the endpoint to /api/push. The server then wakes this device; public/push-sw.js shows the alert.
+// redirect: 'manual' everywhere: if the Cloudflare Access login has expired, the call fails instead of
+// silently fetching the login page as if it were data.
 import { deviceId } from './sync';
 
 export type AlertState = 'unsupported' | 'blocked' | 'off' | 'on' | 'not-set-up';
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+// The VAPID public key arrives as base64url text; subscribe() needs the raw bytes.
 const key = (b64url: string) => Uint8Array.from(atob(b64url.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const json = (body: unknown) => ({ method: 'POST', redirect: 'manual' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 

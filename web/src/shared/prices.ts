@@ -3,6 +3,7 @@
 
 export interface Quote { price: number; at: string }
 
+// gold-api.com serves metals and crypto priced in USD only; everything else is a Yahoo FX symbol like EURUSD=X.
 const GOLD_API = new Set(['XAU', 'XAG', 'XPT', 'XPD', 'BTC', 'ETH']);
 
 export function priceSource(pair: string): { kind: 'gold' | 'yahoo'; url: string } | null {

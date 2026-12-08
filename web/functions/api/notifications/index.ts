@@ -3,6 +3,7 @@ import { NOTE_COLS, noteOf } from '../../lib/push';
 
 // GET /api/notifications?since=<synced_at cursor> — alerts changed since the cursor (bell sync).
 // GET /api/notifications?recent=1 — alerts from the last 10 minutes, newest first (the service worker shows them after a push).
+// `recent` is capped at 5 so one wake-up never floods the phone. 10 minutes covers a push that arrives late.
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const q = new URL(request.url).searchParams;
   if (q.get('recent')) {

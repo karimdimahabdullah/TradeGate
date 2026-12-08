@@ -1,3 +1,6 @@
+// The browser database (IndexedDB via Dexie). The app reads and writes only here; sync.ts copies changes
+// to and from the server in the background. Each synced table has an "outbox" twin listing the ids that
+// still need uploading, so nothing is lost while offline. To inspect it: DevTools → Application → IndexedDB → tradegate.
 import Dexie, { type EntityTable } from 'dexie';
 import type { Week } from '../shared/journal';
 import type { Challenge } from '../shared/prop';
@@ -23,6 +26,8 @@ export const db = new Dexie('tradegate') as Dexie & {
   noteOutbox: EntityTable<{ id: string }, 'id'>;
 };
 
+// Schema history. Never edit an old version: add a new db.version(n) so existing browsers upgrade in place.
+// The strings list the indexed fields (fields you can query by); other fields are stored but not indexed.
 db.version(1).stores({
   trades: 'id, updated_at, state, [mode+logged_at]',
   outbox: 'id',

@@ -5,6 +5,9 @@ import { noteStmts, readForTrade, wakeDevices } from '../../lib/push';
 import { COLUMNS, fromRow, parseTrade, toRow, type Row } from '../../lib/trade-row';
 import type { Trade } from '../../../src/lib/trade';
 
+// Saves one trade from the browser's sync queue, then triggers the side effects: alerts and the Notion mirror.
+// The UPSERT's WHERE is the conflict check: if the stored copy is newer, 0 rows change and we answer 409.
+// synced_at = server time of this write; other devices pull changes by it (trades/index.ts).
 const cols = [...COLUMNS, 'synced_at'];
 const UPSERT = `INSERT INTO trades (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
 ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}
@@ -19,6 +22,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params, w
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
   const row = toRow(trade);
+  // The state before this save, so loggedNote can tell "just logged now" from "was already logged".
   const prev = await env.DB.prepare('SELECT state FROM trades WHERE id = ?').bind(trade.id).first<{ state: Trade['state'] }>();
   const res = await env.DB.prepare(UPSERT).bind(...COLUMNS.map((c) => row[c]), new Date().toISOString()).run();
   if (res.meta.changes === 0) {

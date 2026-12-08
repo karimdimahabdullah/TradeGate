@@ -4,6 +4,8 @@ import { NOTE_COLS, noteOf } from '../../lib/push';
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 // PUT /api/notifications/:id — seen / not seen from the app. Only read_at changes; LWW by updated_at.
+// The alert text itself is written only by the server (lib/push.ts noteStmts), so the app can't edit it here.
+// 0 rows changed means the stored copy is newer (409 + server copy) or the id doesn't exist (404).
 export const onRequestPut: PagesFunction<Env> = async ({ request, env, params }) => {
   let b: { read_at?: unknown; updated_at?: unknown };
   try { b = await request.json(); } catch { return Response.json({ error: 'body: JSON required' }, { status: 400 }); }

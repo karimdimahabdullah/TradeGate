@@ -1,3 +1,6 @@
+// Push subscriptions: one row per browser that turned alerts on (push_subs table).
+// `endpoint` is the browser's push address (from its push service); `device` is the app's own id for this device,
+// used so the device that logged a trade isn't woken for its own action (see wakeDevices in lib/push.ts).
 import type { Env } from '../../lib/env';
 
 const DEVICE = /^[0-9a-f-]{36}$/i;

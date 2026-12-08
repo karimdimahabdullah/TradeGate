@@ -1,3 +1,6 @@
+// Login checks for every /api request. Cloudflare Access sits in front of the site and signs a JWT for each caller;
+// _middleware.ts passes that JWT here. We check the signature against Cloudflare's public keys, then check WHO it is:
+// your one allowed email (browser) or the one MT5 service token (the EA). Anything else throws, and the middleware answers 401.
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 export interface AccessConfig {
@@ -7,6 +10,7 @@ export interface AccessConfig {
   keys?: JWTVerifyGetKey; // injectable for tests; defaults to the team's public certs
 }
 
+// One key set per team, kept for the life of the worker so we don't download the certs on every request.
 const jwksCache = new Map<string, JWTVerifyGetKey>();
 
 function teamKeys(teamDomain: string): JWTVerifyGetKey {
@@ -21,6 +25,7 @@ function teamKeys(teamDomain: string): JWTVerifyGetKey {
 /** Verifies a Cloudflare Access JWT (Cf-Access-Jwt-Assertion) and returns the caller's email. Throws if not allowed. */
 export async function verifyAccessJwt(token: string | null, cfg: AccessConfig): Promise<string> {
   if (!token) throw new Error('access token missing');
+  // Issuer + audience pin the token to THIS app; a valid token for another Access app is rejected here.
   const { payload } = await jwtVerify(token, cfg.keys ?? teamKeys(cfg.teamDomain), {
     issuer: `https://${cfg.teamDomain}`,
     audience: cfg.aud,

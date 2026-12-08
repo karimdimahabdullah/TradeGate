@@ -1,3 +1,6 @@
+// The checklist rules model (entry rules ticked before a trade, exit rules after it).
+// The rule set is versioned: each trade stores the rules_version it was taken under, so old trades keep their meaning
+// after you edit rules. Stored in D1 rule_sets; first seeded from src/shared/rules.json (see api/rules.ts).
 export type RuleCategory = 'entry' | 'exit';
 
 export interface Rule {

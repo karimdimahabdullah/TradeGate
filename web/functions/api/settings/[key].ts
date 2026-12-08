@@ -2,6 +2,9 @@ import { parseProfiles } from '../../../src/shared/prop';
 import { DEFAULT_PAIRS, parsePairs } from '../../../src/shared/settings';
 import type { Env } from '../../lib/env';
 
+// GET/PUT /api/settings/:key — small app settings shared by all devices (pair list, custom prop profiles).
+// The settings table also holds server-only rows (notion, push_last, purge_last, mt5_account_*); the whitelist
+// keeps the app from reading or overwriting those.
 // Whitelisted settings keys → validator + default. Anything else is 404.
 const KEYS: Record<string, { parse: (v: unknown) => unknown; fallback: unknown }> = {
   pairs: { parse: parsePairs, fallback: DEFAULT_PAIRS },

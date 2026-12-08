@@ -27,8 +27,10 @@ export function lotPnl(t: Pick<Trade, 'pair' | 'direction' | 'entry_price' | 'ex
   if (t.lots == null || t.entry_price == null || t.exit_price == null || !/^[A-Z]{6}$/.test(t.pair)) return null;
   const [base, quote] = [t.pair.slice(0, 3), t.pair.slice(3)];
   const size = METALS[base] ?? (CRYPTO.has(base) ? 1 : 100_000);
-  const move = (t.exit_price - t.entry_price) * (t.direction === 'long' ? 1 : -1) * t.lots * size; // in the quote currency
+  // e.g. gold long 1 lot, 2000 → 2010: 10 × 1 × 100 oz = $1,000. The result is in the quote currency.
+  const move = (t.exit_price - t.entry_price) * (t.direction === 'long' ? 1 : -1) * t.lots * size;
   if (quote === 'USD') return move;
+  // USDJPY etc.: the move is in yen, so divide by the exit rate to get dollars.
   if (base === 'USD') return move / t.exit_price;
   return null;
 }
@@ -57,6 +59,8 @@ const closed = (t: Trade) => !t.deleted_at && t.closed_at != null && (t.state ==
 export const challengeTrades = (c: Challenge, trades: Trade[]) =>
   trades.filter((t) => t.account_id === c.id && closed(t) && tradingDay(t.closed_at!, c.rules.day_boundary) >= c.start_date);
 
+// Consistency rule: best day's profit ÷ total profit must stay at or under consistency_pct.
+// `needed` = how much more total profit would bring the best day under the limit.
 function consistency(r: ChallengeRules, dayProfits: number[], total: number) {
   if (r.consistency_pct == null) return null;
   const best = Math.max(0, ...dayProfits);
@@ -83,6 +87,10 @@ export function untrackedFor(c: Challenge, docs: Mt5Doc[]): Trade[] {
 
 /** Core replay over already-filtered trades. `dollars` picks each trade's $ result. */
 function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => number | null, now = new Date()): Evaluation {
+  // floor = the balance you must stay above (start − max DD). How it moves depends on dd_type:
+  //   static: never moves.  trailing_intraday: follows the highest balance after every trade.
+  //   trailing_eod: follows the end-of-day balance.  trailing_lock: like eod, but stops rising at the lock level.
+  // Daily loss is measured from the day's opening balance (`open`), on closed trades only.
   const start = r.start_balance;
   const lock = r.lock_level ?? start;
   let bal = start, peak = start, floor = start - r.max_dd, worstDD = 0;
@@ -92,6 +100,7 @@ function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => numbe
   const sorted = [...trades].sort((a, b) => a.closed_at!.localeCompare(b.closed_at!));
   const fail = (why: string, day: string) => { if (status === 'ACTIVE') { status = 'FAILED'; reason = why; failedOn = day; } };
 
+  // Outer loop = one trading day; the inner loop eats every trade closed that day.
   for (let i = 0; i < sorted.length;) {
     const day = tradingDay(sorted[i].closed_at!, r.day_boundary);
     const open = bal;
@@ -119,6 +128,7 @@ function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => numbe
     if (r.dd_type === 'trailing_lock') floor = Math.max(floor, Math.min(lock, bal - r.max_dd));
     days.push({ day, open, close: bal, low, floor, peak, breach });
 
+    // Pass = target reached, enough trading days, and the consistency rule (if any) holds. Checked at day end.
     if (status === 'ACTIVE' && r.profit_target != null && bal - start >= r.profit_target && days.length >= r.min_days) {
       const c = consistency(r, days.map((x) => x.close - x.open), bal - start);
       if (!c || c.ok) { status = 'PASSED'; passedOn = day; }
@@ -153,6 +163,7 @@ export function simulate(r: ChallengeRules, trades: Trade[], windowDays: number)
   const full = replay(r, hist, byR);
   const starts = [...new Set(hist.map((t) => tradingDay(t.closed_at!, r.day_boundary)))].sort();
   const plus = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  // Rolling test: start a fresh challenge on each trading day in history and see if it passes within windowDays.
   const passed = starts.filter((s) => {
     const end = plus(s, windowDays);
     const inWin = hist.filter((t) => { const d = tradingDay(t.closed_at!, r.day_boundary); return d >= s && d < end; });
@@ -170,6 +181,7 @@ export function equityCurve(c: Challenge, e: Evaluation, include: { deposits: bo
     if (t.kind === 'deposit' && include.deposits) add(t.date, t.amount);
     if (t.kind === 'withdrawal' && include.withdrawals) add(t.date, -t.amount);
   }
+  // Running total of daily P&L and cash flows; the curve starts at the first day's change, not at the account size.
   let v = 0;
   const points = [...flows].sort(([a], [b]) => a.localeCompare(b)).map(([date, delta]) => ({ date, value: (v += delta) }));
   const start = points[0]?.value ?? 0;

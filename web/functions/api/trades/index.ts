@@ -1,6 +1,7 @@
 import type { Env } from '../../lib/env';
 import { fromRow, type Row } from '../../lib/trade-row';
 
+// The pull half of trade sync (the push half is trades/[id].ts). Also runs the daily clean-up of old deleted rows.
 const PAGE = 500;
 const PURGE_AFTER_MS = 30 * 86_400_000; // soft-deleted records are undoable for 30 days, then removed
 

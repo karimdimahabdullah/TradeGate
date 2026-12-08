@@ -1,3 +1,4 @@
+// React hooks that read the local database and re-render when it changes, plus the rule-set loader.
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { validateRuleSet, type RuleSet } from '../shared/ruleset';

@@ -1,3 +1,7 @@
+// The trade model and its life cycle. Every state change goes through a function here, so the rules live in one place.
+// States: DRAFT (checklist incomplete) → TRADEABLE (all required entry rules ticked) → OPEN (entry, SL set)
+//   → CLOSED (exit price, exit rules marked) → LOGGED (final, read-only). reopen() steps back before LOGGED.
+// Each function returns a new Trade and throws a readable error if the step isn't allowed; callers save the result.
 import type { RuleSet } from '../shared/ruleset';
 
 export type Mode = 'LIVE' | 'BACKTEST';
@@ -5,6 +9,7 @@ export type Direction = 'long' | 'short';
 export type TradeState = 'DRAFT' | 'TRADEABLE' | 'OPEN' | 'CLOSED' | 'LOGGED';
 export type ExitMark = 'followed' | 'broken' | 'na';
 
+// Not used by the app any more: the pair list is a setting (DEFAULT_PAIRS in shared/settings.ts).
 export const PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'] as const;
 export const EXIT_REASONS = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'Friday close'] as const;
 
@@ -89,6 +94,8 @@ export function openTrade(
   if (![d.entry_price, d.sl].every(Number.isFinite)) throw new Error('entry and stop loss are required');
   if (t.direction === 'long' ? d.sl >= d.entry_price : d.sl <= d.entry_price)
     throw new Error(`stop loss must be ${t.direction === 'long' ? 'below' : 'above'} entry for a ${t.direction}`);
+  // A missing required rule doesn't block the trade if you confirm the override: the trade is opened and
+  // the missing rules are recorded as broken, so it shows as a rule violation in your stats.
   const ratio = rr(d.entry_price, d.sl, d.tp);
   const entry_ticked = ratio != null && ratio < 2 ? t.entry_ticked.filter((id) => id !== RR_RULE) : t.entry_ticked;
   const missing = missingEntry({ ...t, entry_ticked }, rs);
@@ -101,6 +108,7 @@ const FRIDAY_CLOSE_UTC_HOUR = 22; // broker's Friday close (user decision, 2026-
 
 /** True if a Friday close falls inside [opened, closed]. */
 export function heldOverWeekend(opened: string, closed: string): boolean {
+  // Find the first Friday 22:00 UTC after the open time; the trade was held over the weekend if it closed after it.
   const o = new Date(opened);
   const fri = new Date(Date.UTC(o.getUTCFullYear(), o.getUTCMonth(), o.getUTCDate(), FRIDAY_CLOSE_UTC_HOUR));
   fri.setUTCDate(fri.getUTCDate() + ((5 - fri.getUTCDay() + 7) % 7));
@@ -117,6 +125,7 @@ export function closeTrade(
   if (!(EXIT_REASONS as readonly string[]).includes(c.exit_reason)) throw new Error(`unknown exit reason: ${c.exit_reason}`);
   if (!Number.isFinite(c.exit_price)) throw new Error('exit price is required');
   if (new Date(c.closed_at) < new Date(t.opened_at)) throw new Error('exit time is before entry time');
+  // X5 (no holding over the weekend) is marked broken automatically when the trade crossed the Friday close.
   const marks = { ...c.marks };
   if (heldOverWeekend(t.opened_at, c.closed_at)) marks.X5 = 'broken';
   const exitIds = enabledRules(rs, 'exit').map((r) => r.id);
@@ -126,7 +135,8 @@ export function closeTrade(
   return {
     ...t, state: 'CLOSED', exit_price: c.exit_price, closed_at: c.closed_at, exit_reason: c.exit_reason,
     exit_ticked: marked('followed'), broken_rules: [...entryBroken, ...marked('broken')],
-    result_r: (c.exit_price - t.entry_price) / (t.entry_price - t.sl), // signed correctly for both directions
+    // R = (exit − entry) / (entry − SL), signed correctly for both directions. e.g. long 2000, SL 1990, exit 2015 → +1.5R.
+    result_r: (c.exit_price - t.entry_price) / (t.entry_price - t.sl),
     pnl: c.pnl ?? null, notes: c.notes ?? t.notes, screenshot_url: c.screenshot_url ?? t.screenshot_url,
   };
 }

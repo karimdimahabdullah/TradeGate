@@ -28,10 +28,13 @@ const price = (v: unknown, k: string, opt = false): number | null => {
   return v;
 };
 
-/** Validates an untrusted EA body: { login, positions: [...] } (at most 500 per request). */
+/** Account details the EA sends with each post: broker names (for firm detection), first deposit, live balance/equity. */
 export interface Mt5Account { company: string; server: string; deposit: number | null; depositAt: string | null; balance: number | null; equity: number | null }
 
-/** Validates an untrusted EA body: { login, positions, company?, server?, first_deposit?, first_deposit_at? }. */
+/**
+ * Validates an untrusted EA body: { login, positions, company?, server?, first_deposit?, first_deposit_at?, balance?, equity? }.
+ * At most 500 positions per request (the EA sends small batches). An empty list is the once-a-minute heartbeat.
+ */
 export function parseImport(input: unknown): { login: string; positions: Mt5Position[]; account: Mt5Account } {
   const b = (input && typeof input === 'object' ? input : {}) as Obj;
   const login = String(b.login ?? '');
@@ -120,6 +123,7 @@ export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'clos
   let best: { t: Trade; d: number } | undefined;
   for (const t of trades) {
     if (t.mode !== 'LIVE' || t.deleted_at || t.pair !== p.pair || t.direction !== p.direction || (t.account_id ?? null) !== accountId || linked.has(t.id)) continue;
+    // d = time gap between the MT5 entry and the checklist trade; the smallest gap wins.
     let d: number;
     if (t.state === 'DRAFT' || t.state === 'TRADEABLE') {
       const c = Date.parse(t.created_at);
@@ -160,6 +164,8 @@ export function applyEntry(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null 
 export function autoClose(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null {
   if (t.state !== 'OPEN' || !p.closed_at || p.close_price == null || t.entry_price == null || t.sl == null || !t.opened_at) return null;
   const exitIds = enabledRules(rs, 'exit').map((r) => r.id);
+  // R = (exit − entry) / (entry − SL). One formula for both directions: for a short both parts flip sign.
+  // e.g. long 2000, SL 1990, exit 2020 → 20 / 10 = +2R. A close stamped before the open (clock skew) is clamped to the open.
   const closed_at = p.closed_at < t.opened_at ? t.opened_at : p.closed_at;
   return {
     ...t, state: 'CLOSED', exit_price: p.close_price, closed_at, exit_reason: guessExitReason(p), exit_ticked: [],
@@ -171,6 +177,7 @@ export function autoClose(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null {
 /** Exit reason when MT5 closed at (about) the SL or TP; null otherwise (the user picks). */
 export function guessExitReason(p: Pick<Mt5Position, 'sl' | 'tp' | 'close_price' | 'open_price'>): 'SL hit' | 'TP hit' | null {
   if (p.close_price == null) return null;
+  // Within 0.02% of the price (about $0.40 on gold at 2000) counts as "at" the level: slippage and spread move the fill.
   const tol = p.open_price * 0.0002;
   if (p.sl != null && Math.abs(p.close_price - p.sl) <= tol) return 'SL hit';
   if (p.tp != null && Math.abs(p.close_price - p.tp) <= tol) return 'TP hit';

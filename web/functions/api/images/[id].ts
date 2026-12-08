@@ -1,3 +1,6 @@
+// Screenshot storage. The browser picks a random UUID per picture and uploads the bytes; the image row is never
+// changed afterwards, so the same id always means the same picture (safe to retry, safe to cache forever).
+// `week` is the journal week the picture belongs to.
 import { sniffImage } from '../../lib/image';
 import type { Env } from '../../lib/env';
 
@@ -29,6 +32,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, params }) => {
   return new Response(new Uint8Array(row.bytes as ArrayBuffer), {
     headers: {
       'content-type': row.mime,
+      // nosniff + a CSP that allows nothing: even a crafted file can't run as a web page.
       'cache-control': 'private, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'",

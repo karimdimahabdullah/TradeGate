@@ -1,3 +1,5 @@
+// Settings shared across devices (pair list, prop profiles). Read: cached copy in Dexie first, then refreshed
+// from /api/settings/<key>. Write: goes straight to the server (no offline queue), then updates the cache.
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { parseProfiles, type Profile } from '../shared/prop';
