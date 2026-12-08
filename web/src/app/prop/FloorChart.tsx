@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DayPoint } from '../../lib/prop';
+import '../dashboard/charts.css';
 
 /** Balance (line + wash), drawdown floor (dashed red), realized peak (dotted green), intraday low (ticks), breach days (red pins). */
 export function FloorChart({ days, startBalance, format, height = 260 }: { days: DayPoint[]; startBalance: number; format: (v: number) => string; height?: number }) {

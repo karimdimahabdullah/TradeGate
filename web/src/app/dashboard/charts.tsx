@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import './charts.css';
 
 /** Tracks an element's width so SVG charts draw in real pixels (crisp text, no stretching). */
 function useWidth<T extends HTMLElement>() {
