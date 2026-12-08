@@ -1,4 +1,4 @@
-// Phase 5 dashboard: hand-computed KPIs, calendar, filters, units, combined label, mode compare, hover, 15 s refresh, phone.
+// Phase 5 dashboard: hand-computed KPIs, calendar, filters, units, combined label, mode compare, hover, 35 s refresh, phone.
 import puppeteer from 'puppeteer-core';
 const B = 'http://127.0.0.1:8788';
 const OUT = process.argv[2];
@@ -76,12 +76,12 @@ try {
   ok((await tile('Net result')).includes('+31.00R'), `combined net = 27 + 2 + 2 → ${await tile('Net result')}`);
   await p.click('.filters [role="radio"]::-p-text(LIVE)');
 
-  // Another device logs a trade → dashboard updates within 15 s
+  // Another device logs a trade → dashboard updates within 35 s
   await put({ ...mk(21, 'LIVE'), updated_at: new Date().toISOString() });
   const t0 = Date.now();
-  await p.waitForFunction(() => document.body.innerText.includes('22 trades'), { timeout: 16000 }).then(
-    () => ok(true, `trade from another device appeared after ${((Date.now() - t0) / 1000).toFixed(1)} s (limit 15 s)`),
-    () => ok(false, 'trade from another device did not appear within 15 s'));
+  await p.waitForFunction(() => document.body.innerText.includes('22 trades'), { timeout: 36000 }).then(
+    () => ok(true, `trade from another device appeared after ${((Date.now() - t0) / 1000).toFixed(1)} s (limit 35 s)`),
+    () => ok(false, 'trade from another device did not appear within 35 s'));
 
   await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   await wait(400);

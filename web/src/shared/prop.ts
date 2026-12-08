@@ -105,12 +105,19 @@ export function parseProfiles(input: unknown): Profile[] {
 const TZ: Record<DayBoundary, string> = { utc: 'UTC', ny17: 'America/New_York', prague: 'Europe/Prague', mt5: 'Europe/Athens' };
 const fmt = new Map<DayBoundary, Intl.DateTimeFormat>();
 
+const dayCache = new Map<string, string>(); // the same close times are converted many times per evaluation
 /** The trading day (YYYY-MM-DD) a close time belongs to under the firm's day boundary. */
 export function tradingDay(iso: string, b: DayBoundary): string {
+  const key = `${b}|${iso}`;
+  const hit = dayCache.get(key);
+  if (hit) return hit;
   if (!fmt.has(b)) fmt.set(b, new Intl.DateTimeFormat('en-CA', { timeZone: TZ[b], year: 'numeric', month: '2-digit', day: '2-digit' }));
   // 17:00 New York = start of the next session: adding 7 h moves 17:00 to midnight, so the date flips at 17:00.
   const ms = Date.parse(iso) + (b === 'ny17' ? 7 * 3_600_000 : 0);
-  return fmt.get(b)!.format(new Date(ms));
+  const day = fmt.get(b)!.format(new Date(ms));
+  if (dayCache.size > 50_000) dayCache.clear(); // bounded: years of trades fit, memory can't grow without limit
+  dayCache.set(key, day);
+  return day;
 }
 
 // Validation (server trust boundary).

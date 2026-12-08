@@ -126,14 +126,14 @@ try {
 
   // ---- 30-day purge ----
   const oldId = crypto.randomUUID();
-  const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
+  const old = new Date(Date.now() - 400 * 86_400_000).toISOString(); // deleted records are kept 365 days (tombstones)
   await fetch(`${B}/api/trades/${oldId}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...bj.trades[0], id: oldId, deleted_at: old, updated_at: new Date().toISOString() }) });
   // Make the purge due only AFTER the old trade exists: the open app page syncs on its own and would otherwise
   // run the purge in between (it then skips a day, so the old trade survived the check).
   d1("DELETE FROM settings WHERE key = 'purge_last'"); // the purge runs at most once a day (D1 quota); make it due
   await fetch(`${B}/api/trades?since=`); await wait(800);
   const after = await (await fetch(`${B}/api/trades?since=`)).json();
-  ok(!after.trades.some((t) => t.id === oldId), 'a trade deleted 40 days ago is purged from the server');
+  ok(!after.trades.some((t) => t.id === oldId), 'a trade deleted 400 days ago is purged from the server');
 } catch (e) {
   ok(false, e.message);
 }

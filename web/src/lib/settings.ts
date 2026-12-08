@@ -6,7 +6,8 @@ import { parseProfiles, type Profile } from '../shared/prop';
 import { DEFAULT_PAIRS, parsePairs } from '../shared/settings';
 import { db } from './db';
 
-const isJson = (r: Response) => r.ok && (r.headers.get('content-type') ?? '').includes('json');
+/** A real API answer, not Cloudflare Access's login page (an expired login redirects to HTML). */
+export const isJson = (r: Response) => r.ok && (r.headers.get('content-type') ?? '').includes('json');
 
 /** A server setting cached in Dexie for offline use, refreshed from the server on mount. */
 function useSetting<T>(key: string, parse: (v: unknown) => T, fallback: T): T {

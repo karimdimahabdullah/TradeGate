@@ -169,7 +169,7 @@ try {
   await until(() => document.querySelector('.pcard'));
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone: no horizontal page scroll');
   await p.screenshot({ path: `${OUT}/p9-phone.png`, fullPage: true });
-  await wait(26000); // delete Undo window (10 s) + one background sync tick (15 s)
+  await wait(41000); // delete Undo window (10 s) + one background sync tick (30 s)
   ok(/Synced/.test(await p.evaluate(() => document.body.innerText)), 'sync pill settles to Synced (nothing stuck in the queue)');
   ok(badPuts.length === 0, `every sync PUT accepted ${badPuts.join(' | ')}`);
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);

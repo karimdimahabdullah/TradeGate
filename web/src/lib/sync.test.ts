@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade } from './trade';
-import { GRACE_MS, acceptServer, createBackoff, graceLeft, pushOne } from './sync';
+import { GRACE_MS, acceptServer, createBackoff, graceLeft, isGone, pushOne } from './sync';
 
 const t = newTrade({ id: 'a', mode: 'LIVE', pair: 'EURUSD', direction: 'long', now: '2026-12-07T10:00:00.000Z' }, { version: 1, rules: [] });
 const fetchReturning = (res: Response | Error) => (async () => {
@@ -67,4 +67,14 @@ describe('retry backoff for records the server keeps rejecting', () => {
     b.ok('x');
     expect(b.ready('x', 0)).toBe(true);
   });
+});
+
+test('only the server own "gone" answer drops a queued alert or MT5 row; a missing route keeps it queued', () => {
+  expect(isGone({ kind: 'error', message: 'HTTP 404: unknown notification', code: 'gone' })).toBe(true);
+  expect(isGone({ kind: 'error', message: 'HTTP 404' })).toBe(false); // Cloudflare's own 404 page (route missing after a bad deploy)
+  expect(isGone({ kind: 'offline' })).toBe(false);
+});
+test('push carries the server error code', async () => {
+  const r = await pushOne(t, fetchReturning(Response.json({ error: 'unknown notification', code: 'gone' }, { status: 404 })));
+  expect(isGone(r)).toBe(true);
 });

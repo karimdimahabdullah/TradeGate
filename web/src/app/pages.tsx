@@ -187,7 +187,8 @@ function NotionPanel() {
         setSt(s);
         if (!s!.pending) break;
       }
-      setMsg({ ok: !s?.failed, text: s?.failed ? `${s.failed} trades failed to sync — see below.` : `Notion is up to date (${s?.synced ?? 0} trades).` });
+      setMsg({ ok: !s?.failed, text: s?.failed ? `${s.failed} trades failed to sync — see below.`
+        : s?.pending ? `${s.pending} trades still waiting: press the button again to continue.` : `Notion is up to date (${s?.synced ?? 0} trades).` });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {

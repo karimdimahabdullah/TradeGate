@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from './rules.json';
 import { validateRuleSet } from './ruleset';
 import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
-import { applyEntry, autoChallenge, autoClose, detectFirm, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
+import { applyEntry, autoChallenge, challengeFor, eaOutdated, autoClose, detectFirm, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
 
 const rs = validateRuleSet(rulesFile);
 const ALL = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
@@ -89,6 +89,13 @@ describe('applyEntry', () => {
     const open = openTrade(ticked(), { entry_price: 2001, sl: 1991, tp: null, risk_pct: 1 }, rs, '2026-12-08T10:02:00.000Z');
     expect(applyEntry(open, pos(), rs)).toMatchObject({ state: 'OPEN', entry_price: 2000, sl: 1990, tp: 2030, lots: 0.5, opened_at: '2026-12-08T10:00:00.000Z' });
   });
+  test('already linked OPEN trade: a trailed or breakeven MT5 stop never replaces the initial stop (R stays right)', () => {
+    const open = applyEntry(ticked(), pos(), rs)!; // linked: SL 1990
+    expect(applyEntry(open, pos({ sl: 2010 }), rs, false)).toBeNull(); // trailed into profit: nothing to change
+    expect(applyEntry(open, pos({ sl: 2000, tp: 2040 }), rs, false)).toMatchObject({ sl: 1990, tp: 2040 }); // breakeven: TP move kept, SL not
+    const closed = autoClose(open, pos({ sl: 2010, closed_at: '2026-12-08T12:00:00.000Z', close_price: 2010 }), rs)!;
+    expect(closed.result_r).toBe(1); // +10 / 10, not −1R
+  });
   test('closed / logged trades are never changed', () => {
     expect(applyEntry({ ...ticked(), state: 'LOGGED' }, pos(), rs)).toBeNull();
   });
@@ -161,9 +168,9 @@ describe('autoChallenge (prop account seen for the first time)', () => {
 describe('parseImport account info', () => {
   test('company, server and first deposit are read when sent', () => {
     const r = parseImport({ login: 1, company: 'FundingPips Corp', server: 'FundingPips2-SIM', first_deposit: 5000, first_deposit_at: 1767866400, positions: [] });
-    expect(r.account).toEqual({ company: 'FundingPips Corp', server: 'FundingPips2-SIM', deposit: 5000, depositAt: new Date(1767866400 * 1000).toISOString(), balance: null, equity: null });
+    expect(r.account).toEqual({ company: 'FundingPips Corp', server: 'FundingPips2-SIM', deposit: 5000, depositAt: new Date(1767866400 * 1000).toISOString(), balance: null, equity: null, ea: null });
   });
-  test('older EAs without it still work', () => expect(parseImport({ login: 1, positions: [] }).account).toEqual({ company: '', server: '', deposit: null, depositAt: null, balance: null, equity: null }));
+  test('older EAs without it still work', () => expect(parseImport({ login: 1, positions: [] }).account).toEqual({ company: '', server: '', deposit: null, depositAt: null, balance: null, equity: null, ea: null }));
   test('live balance and equity are read; junk becomes null', () => {
     expect(parseImport({ login: 1, balance: 5100.5, equity: 5080.25, positions: [] }).account).toMatchObject({ balance: 5100.5, equity: 5080.25 });
     expect(parseImport({ login: 1, balance: 'x', equity: Infinity, positions: [] }).account).toMatchObject({ balance: null, equity: null });
@@ -173,4 +180,42 @@ describe('parseImport account info', () => {
 test('the overlay picks the MT5 account that reported most recently', () => {
   expect(newestLogin([])).toBeNull();
   expect(newestLogin([{ login: '111', at: '2026-12-08T09:00:00.000Z' }, { login: '11270489', at: '2026-12-08T10:00:00.000Z' }, { login: '222', at: '2026-12-07T23:00:00.000Z' }])).toBe('11270489');
+});
+
+test('the overlay links an MT5 account to the same challenge the server import does: the newest, never a deleted one', () => {
+  const c = (id: string, created_at: string, mt5_login: string | null, deleted_at: string | null = null) => ({ id, created_at, mt5_login, deleted_at });
+  const cs = [c('p1', '2026-01-02T00:00:00.000Z', '123'), c('p2', '2026-06-01T00:00:00.000Z', '123'), c('gone', '2026-09-01T00:00:00.000Z', '123', '2026-10-01T00:00:00.000Z'), c('other', '2026-12-01T00:00:00.000Z', '999')];
+  expect(challengeFor(cs, '123')?.id).toBe('p2');
+  expect(challengeFor(cs, '555')).toBeUndefined(); // personal account
+});
+
+test('closed at a trailed stop → "trailed stop" and R from the initial stop (a trailed winner is a win)', () => {
+  // long 2000, initial SL 1990, stop trailed by structure to 2015 and hit
+  const p = pos({ sl: 2015, close_price: 2015, closed_at: '2026-12-08T12:00:00.000Z' });
+  expect(guessExitReason(p, 1990)).toBe('trailed stop');
+  expect(guessExitReason(pos({ close_price: 1990.1 }), 1990)).toBe('SL hit'); // initial stop never moved
+  const t = noChecklistTrade({ ...p, pair: 'XAUUSD' }, rs, null, '00000000-0000-4000-8000-000000000001', '2026-12-08T12:01:00.000Z', 1990);
+  expect(t).toMatchObject({ sl: 1990, exit_reason: 'trailed stop', result_r: 1.5 });
+});
+
+test('EA 1.21 sends the initial stop as sl and the trailed one as sl_now: R from the initial, reason "trailed stop"', () => {
+  const r = parseImport({ login: 1, positions: [{ position_id: 5, symbol: 'XAUUSD', direction: 'buy', opened_at: 1796700000, open_price: 2000, sl: 1990, sl_now: 2015, tp: 0, lots: 0.5, closed_at: 1796710000, close_price: 2015, profit: 150 }] });
+  const p = r.positions[0];
+  expect(p).toMatchObject({ sl: 1990, sl_now: 2015, tp: null });
+  expect(guessExitReason(p)).toBe('trailed stop');
+  expect(noChecklistTrade({ ...p, pair: 'XAUUSD' }, rs, null, '00000000-0000-4000-8000-000000000002', '2026-12-08T12:01:00.000Z')).toMatchObject({ sl: 1990, result_r: 1.5, exit_reason: 'trailed stop' });
+  // EA 1.20 and older: no sl_now field at all
+  expect('sl_now' in parseImport({ login: 1, positions: [{ position_id: 6, symbol: 'XAUUSD', direction: 'buy', opened_at: 1796700000, open_price: 2000, sl: 1990, tp: 0, lots: 0.5, closed_at: null, close_price: null, profit: null }] }).positions[0]).toBe(false);
+});
+
+test('broker suffixes on alias symbols still map: GOLD.i / GOLDm → XAUUSD', () => {
+  for (const sym of ['GOLD', 'GOLD.i', 'GOLDm', 'gold#']) expect(normalizeSymbol(sym, ['XAUUSD', 'USDJPY'])).toBe('XAUUSD');
+});
+
+test('EA version: 1.21 reports itself; missing or older counts as outdated (Settings asks for the update)', () => {
+  expect(parseImport({ login: 1, ea: '1.21', positions: [] }).account.ea).toBe('1.21');
+  expect(parseImport({ login: 1, ea: '<b>', positions: [] }).account.ea).toBeNull();
+  expect(eaOutdated('1.21')).toBe(false);
+  expect(eaOutdated('1.20')).toBe(true);
+  expect(eaOutdated(null)).toBe(true);
 });

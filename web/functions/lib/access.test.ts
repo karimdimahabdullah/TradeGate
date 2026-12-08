@@ -83,5 +83,5 @@ describe('verifyServiceJwt (MT5 EA via an Access service token)', () => {
 test('sign-in return path stays on this site', () => {
   expect(sameSitePath('/overlay?desktop=1')).toBe('/overlay?desktop=1');
   expect(sameSitePath(null)).toBe('/');
-  for (const bad of ['//evil.com/x', '/\\evil.com', 'https://evil.com/', 'javascript:alert(1)']) expect(sameSitePath(bad)).toBe('/');
+  for (const bad of ['//evil.com/x', '/\\evil.com', 'https://evil.com/', 'javascript:alert(1)', '/.//evil.com', '/%2e//evil.com', '/./\\evil.com']) expect(sameSitePath(bad)).toBe('/');
 });

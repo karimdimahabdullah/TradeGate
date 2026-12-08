@@ -1,5 +1,6 @@
 // Live price reference for the overlay. Polls /api/prices every 30 s while the tab is visible and caches
 // the last quotes in Dexie (meta key 'quotes'), so a last-known price still shows offline.
+import { isJson } from './settings';
 import { useEffect } from 'react';
 import type { Quote } from '../shared/prices';
 import { db } from './db';
@@ -16,7 +17,7 @@ export function useQuotes(pairs: string[]): Quotes {
     const load = () => {
       if (document.visibilityState === 'hidden') return;
       fetch(`/api/prices?pairs=${key}`, { redirect: 'manual' })
-        .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null))
+        .then((r) => (isJson(r) ? r.json() : null))
         .then(async (j: { quotes: Record<string, Quote> } | null) => {
           if (!j || !Object.keys(j.quotes).length) return;
           const fetched = new Date().toISOString();

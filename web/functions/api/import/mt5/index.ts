@@ -45,7 +45,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   // Prop account: linked challenge, else auto-created from the firm detected in MT5's company/server name (user decision).
   const firm = detectFirm(body.account.company, body.account.server);
   const saveBalance = () => env.DB.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
-    .bind(`mt5_account_${body.login}`, JSON.stringify({ login: body.login, balance: body.account.balance, equity: body.account.equity, at: new Date().toISOString() }), new Date().toISOString());
+    .bind(`mt5_account_${body.login}`, JSON.stringify({ login: body.login, balance: body.account.balance, equity: body.account.equity, ea: body.account.ea, at: new Date().toISOString() }), new Date().toISOString());
   // Heartbeat (no positions, once a minute): only the live balance. Reading every trade here would cost
   // 1,440 × (all trades) D1 rows a day and exhaust the free tier as the journal grows.
   if (body.positions.length === 0) {
@@ -80,6 +80,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const id = `${p.login}-${p.position_id}`;
     const prev = await env.DB.prepare('SELECT id, doc, trade_id, inbox, created_at, updated_at FROM mt5_positions WHERE id = ?').bind(id).first<PosRow>();
     const pair = normalizeSymbol(p.symbol, pairs);
+    // The first stop ever stored is the initial one: later sends can carry a trailed stop (EA 1.20 and older, or a
+    // stop attached after a market fill), and R must be measured from the initial stop.
+    const prevSl = prev ? (JSON.parse(prev.doc) as { sl?: number | null }).sl : null;
+    if (prevSl != null) p.sl = prevSl;
     // A link, once made, is kept. Positions you dismissed or already logged by hand are never re-matched.
     let tradeId = prev?.trade_id ?? null;
     if (!tradeId && prev?.inbox !== 'dismissed' && prev?.inbox !== 'logged') {
@@ -90,7 +94,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     let after: Trade | undefined;
     if (t) {
       // applyEntry/autoClose return null when nothing changes; then no trade write is queued.
-      const entered = applyEntry(t, p, rs) ?? t;
+      const entered = applyEntry(t, p, rs, prev?.trade_id !== t.id) ?? t; // already linked → keep the initial stop
       const next = (p.closed_at ? autoClose(entered, p, rs) : null) ?? (entered !== t ? entered : null);
       if (next) {
         const saved = { ...next, updated_at: later(t.updated_at) };
@@ -107,6 +111,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     count[inbox === 'linked' ? 'linked' : inbox === 'pending' ? 'inbox' : 'open']++;
     const doc = { ...p, pair };
     notes.push(...importNotes({ before: t, after, prevInbox: prev?.inbox, inbox, pos: doc, mt5Id: id, now }));
+    // Unchanged (the EA resends open and recent positions every 10 min): no write, so devices don't re-download it and
+    // an Inbox choice still queued on a device isn't refused as outdated.
+    if (prev && prev.doc === JSON.stringify(doc) && prev.trade_id === tradeId && prev.inbox === inbox) continue;
     stmts.push(env.DB.prepare(`INSERT INTO mt5_positions (id, doc, trade_id, inbox, created_at, updated_at, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET doc = excluded.doc, trade_id = excluded.trade_id, inbox = excluded.inbox, updated_at = excluded.updated_at, synced_at = excluded.synced_at`)
       .bind(id, JSON.stringify(doc), tradeId, inbox, prev?.created_at ?? now, later(prev?.updated_at ?? ''), now));

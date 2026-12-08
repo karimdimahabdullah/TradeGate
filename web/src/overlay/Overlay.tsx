@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, Pencil, PictureInPicture2, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
 import { usePairs } from '../lib/settings';
@@ -7,8 +7,7 @@ import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
-import { guessExitReason } from '../shared/mt5';
-import { band, money } from '../app/prop/PropPage';
+import { challengeFor, guessExitReason } from '../shared/mt5';
 import { fmtPrice } from '../shared/prices';
 import { trackDocument } from '../lib/theme';
 import { LogoMark, ThemeToggle } from '../app/Shell';
@@ -17,7 +16,7 @@ import {
   EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr,
   ruleText, toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
 } from '../lib/trade';
-import { fmtR, num, toLocalInput } from '../lib/format';
+import { band, fmtR, money, num, toLocalInput } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks } from '../lib/metrics';
 import { Field, SampleBoxes, Seg, UndoBar } from '../app/controls';
@@ -68,6 +67,7 @@ export function Overlay() {
     const w = await pipApi!.requestWindow({ width: 340, height: 520 });
     copyStyles(w.document);
     w.document.title = 'TradeGate';
+    w.document.documentElement.lang = 'en'; // screen readers pick the right voice in the pop-out window
     const untrack = trackDocument(w.document);
     w.addEventListener('pagehide', () => { untrack(); setPipWin(null); });
     setPipWin(w);
@@ -100,30 +100,34 @@ function ConflictBanner() {
 function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick: () => void } | null }) {
   const rs = useRules();
   const pairs = usePairs();
-  const activeQ = useLive(
-    () => db.trades.filter((t) => t.state !== 'LOGGED' && !t.deleted_at).toArray()
-      .then((a) => a.sort((x, y) => y.created_at.localeCompare(x.created_at))),
-    [],
-  );
-  const active = activeQ ?? [];
+  const allTradesQ = useLive(() => db.trades.toArray(), []);
+  // Trades still in progress, newest first: derived from the one full read instead of a second table scan.
+  const active = useMemo(() => (allTradesQ ?? []).filter((t) => t.state !== 'LOGGED' && !t.deleted_at)
+    .sort((x, y) => y.created_at.localeCompare(x.created_at)), [allTradesQ]);
   const [selId, setSelId] = useState<string | null>(null); // null = most recent active; 'new' = setup
   const trade = selId === 'new' ? undefined : active.find((t) => t.id === selId) ?? active[0];
-  const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction; account_id: string | null }>({ mode: 'LIVE', pair: '', direction: 'long', account_id: null });
+  // account_id undefined = follow the account MT5 says you're trading; null = Personal picked; id = that challenge.
+  const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction; account_id?: string | null }>({ mode: 'LIVE', pair: '', direction: 'long' });
   // Prop challenges a LIVE trade can belong to (active ones; a trade already on a challenge keeps showing it).
-  const challenges = useLive(() => db.challenges.filter((c) => !c.deleted_at).toArray(), []) ?? [];
-  const allTrades = useLive(() => db.trades.toArray(), []) ?? [];
-  const dismissed = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []) ?? []; // still count on prop accounts
+  const challengesQ = useLive(() => db.challenges.filter((c) => !c.deleted_at).toArray(), []);
+  const dismissedQ = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []); // still count on prop accounts
+  const challenges = challengesQ ?? [];
+  // One evaluation per challenge per data change (each replays the account's whole history), not several per render.
+  const evals = useMemo(() => new Map((challengesQ ?? []).map((c) => [c.id, evaluate(c, allTradesQ ?? [], undefined, dismissedQ ?? [])])),
+    [challengesQ, allTradesQ, dismissedQ]);
+  const isActive = (id: string) => evals.get(id)?.status === 'ACTIVE';
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
   // New trades start on the account MT5 says you're trading (its prop challenge if linked and active), until you pick one.
-  const mt5Now = useMt5Current();
-  const [accountPicked, setAccountPicked] = useState(false);
-  const detectedId = mt5Now?.challengeId && challenges.some((c) => c.id === mt5Now.challengeId && evaluate(c, allTrades, undefined, dismissed).status === 'ACTIVE') ? mt5Now.challengeId : null;
-  const setupAccount = accountPicked ? setup.account_id : detectedId;
+  const mt5Login = useMt5Current();
+  const mt5Challenge = mt5Login ? challengeFor(challenges, mt5Login) : undefined;
+  const detectedId = mt5Challenge && isActive(mt5Challenge.id) ? mt5Challenge.id : null;
+  const following = setup.account_id === undefined;
+  const setupAccount = following ? detectedId : setup.account_id ?? null;
   const accountId = mode === 'LIVE' ? (trade ? trade.account_id ?? null : setupAccount) : null;
   const account = challenges.find((c) => c.id === accountId);
-  const accountEval = account && evaluate(account, allTrades, undefined, dismissed);
-  const pickable = challenges.filter((c) => c.id === accountId || evaluate(c, allTrades, undefined, dismissed).status === 'ACTIVE');
+  const accountEval = account && evals.get(account.id);
+  const pickable = challenges.filter((c) => c.id === accountId || isActive(c.id));
   const accountNames = ['Personal', ...pickable.map((c) => c.name)];
   const livePair = trade?.pair ?? setupPair;
   const quotes = useQuotes(pairs.includes(livePair) ? pairs : [...pairs, livePair].filter(Boolean));
@@ -159,7 +163,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     }
     if (trade.state === 'OPEN' && mt5.closed_at) {
       setEx((x) => ({
-        ...x, price: x.price || s(mt5.close_price), pnl: x.pnl || s(mt5.profit), reason: x.reason || guessExitReason(mt5) || '',
+        ...x, price: x.price || s(mt5.close_price), pnl: x.pnl || s(mt5.profit), reason: x.reason || guessExitReason(mt5, trade.sl) || '',
         time: x.time || toLocalInput(mt5.closed_at!), orig: x.orig ?? mt5.closed_at, // exact MT5 close time unless edited
       }));
     }
@@ -258,7 +262,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const reset = () => {
     setError('');
     setConfirmOverride(null);
-    if (!trade) { setAccountPicked(false); return setSetup({ mode: 'LIVE', pair: '', direction: 'long', account_id: null }); }
+    if (!trade) return setSetup({ mode: 'LIVE', pair: '', direction: 'long' });
     if (!armedReset) return setArmedReset(true); // delete needs a second click / Esc
     setArmedReset(false);
     void run(async () => {
@@ -305,6 +309,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     const typing = is('input, textarea, select');
     if (e.key === 'Escape') {
       e.preventDefault();
+      if (typing) return void el.blur?.(); // Esc in a field only leaves the field: never arms/deletes the trade
       if (confirmOverride) setConfirmOverride(null);
       else reset();
       return;
@@ -415,18 +420,18 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       {rs === null && <div className="banner warn">Rules not loaded. Connect to the internet once to cache them.</div>}
 
       {/* hidden until local trades load, so it never paints the empty form and then jumps to the open trade */}
-      <main className="ov-b" hidden={activeQ === undefined}>
+      <main className="ov-b" hidden={allTradesQ === undefined}>
         {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}${account ? ` · ${account.name}` : ''}` : `${setupPair} · ${setup.direction} · ${setup.mode}${account ? ` · ${account.name}` : ''}`, !trade || editable, trade && !preOpen ? backTo('entry', 'setup') : (
           <>
             <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} />
             <Seg label="Direction" options={['long', 'short'] as const} value={trade?.direction ?? setup.direction} onPick={(direction) => patchSetup({ direction })} />
-            <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={trade?.mode ?? setup.mode} onPick={(m) => patchSetup({ mode: m, ...(m === 'BACKTEST' ? { account_id: null } : {}) })} />
+            <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={(m) => patchSetup({ mode: m, ...(m === 'BACKTEST' && trade ? { account_id: null } : {}) })} />
             {mode === 'LIVE' && accountNames.length > 1 && (
               <Seg label="Account" options={accountNames} value={account?.name ?? 'Personal'}
-                onPick={(n) => { setAccountPicked(true); patchSetup({ account_id: pickable.find((c) => c.name === n)?.id ?? null }); }} />
+                onPick={(n) => patchSetup({ account_id: pickable.find((c) => c.name === n)?.id ?? null })} />
             )}
-            {mode === 'LIVE' && !trade && !accountPicked && mt5Now && mt5Now.challengeId !== undefined && (
-              <p className="ov-mt5" role="status">From MT5 #{mt5Now.login}: {account ? account.name : 'personal account'}. Not right? Pick the account above.</p>
+            {mode === 'LIVE' && !trade && following && mt5Login && challengesQ && (
+              <p className="ov-mt5" role="status">From MT5 #{mt5Login}: {account ? account.name : 'personal account'}. Not right? Pick the account above.</p>
             )}
             {!trade && <button className="btn btn-primary go" onClick={start} disabled={!rs}>Start checklist <kbd>Enter</kbd></button>}
           </>
@@ -533,7 +538,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 }
 
 function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {
-  const current = blocks(trades).at(-1);
+  const current = useMemo(() => blocks(trades).at(-1), [trades]); // sorts + summarizes every block: once per change
   const items = current?.trades ?? [];
   const n = current?.number ?? 1;
   const viol = items.filter(isViolation).length;

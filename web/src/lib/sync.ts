@@ -14,7 +14,7 @@ export type PushResult<T = Trade> =
   | { kind: 'conflict'; server: T }
   | { kind: 'offline' }
   | { kind: 'auth' } // Access session expired: needs re-login; queue is kept
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; code?: string }; // code 'gone' = the server no longer has that row
 
 /** The server answered but failed (HTTP 5xx/4xx on a download): shown as a sync error, unlike being offline. */
 class ServerError extends Error {}
@@ -22,11 +22,14 @@ class ServerError extends Error {}
 const isJson = (r: Response) => (r.headers.get('content-type') ?? '').includes('application/json');
 const authLost = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400) || r.status === 401 || r.status === 403 || (r.ok && !isJson(r));
 
+// A request that hangs (bad mobile network) must not hold the sync lock forever: it counts as offline and is retried.
+const TIMEOUT_MS = 20_000;
+
 /** PUT one record; classifies the outcome so the queue knows whether to keep, drop or reconcile it. */
 export async function push<T>(url: string, body: BodyInit, contentType: string, f: typeof fetch = fetch, extra: Record<string, string> = {}): Promise<PushResult<T>> {
   let res: Response;
   try {
-    res = await f(url, { method: 'PUT', redirect: 'manual', headers: { 'content-type': contentType, 'X-TG-Device': deviceId(), ...extra }, body });
+    res = await f(url, { method: 'PUT', redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'content-type': contentType, 'X-TG-Device': deviceId(), ...extra }, body });
   } catch {
     return { kind: 'offline' };
   }
@@ -34,7 +37,7 @@ export async function push<T>(url: string, body: BodyInit, contentType: string, 
   if (res.ok) return { kind: 'ok' };
   const json = isJson(res) ? await res.json().catch(() => ({})) : {};
   if (res.status === 409 && json.server) return { kind: 'conflict', server: json.server };
-  return { kind: 'error', message: `HTTP ${res.status}${json.error ? `: ${json.error}` : ''}` };
+  return { kind: 'error', message: `HTTP ${res.status}${json.error ? `: ${json.error}` : ''}`, ...(typeof json.code === 'string' ? { code: json.code } : {}) };
 }
 
 /** This browser's id: the server skips the device that caused an alert when it wakes the others. */
@@ -149,6 +152,9 @@ const MT5: DocKind<Mt5Doc> = { table: db.mt5, outbox: db.mt5Outbox, url: '/api/i
 const NOTES: DocKind<Note> = { table: db.notes, outbox: db.noteOutbox, url: '/api/notifications', listKey: 'notifications', cursorKey: 'cursor:notes', kind: 'note', label: (n) => n.title, page: 500 };
 const CHALLENGES: DocKind<Challenge> = { table: db.challenges, outbox: db.challengeOutbox, url: '/api/challenges', listKey: 'challenges', cursorKey: 'cursor:challenges', kind: 'challenge', label: (c) => c.name, page: 100 };
 
+/** The server's own "that row doesn't exist" (code 'gone'), not any 404: a route missing after a bad deploy keeps the queue. */
+export const isGone = (r: PushResult<unknown>) => r.kind === 'error' && r.code === 'gone';
+
 /** Pushes one document kind's outbox. Returns 'stop' when offline / signed out (keep everything queued). */
 async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind<T>, onError: (m: string) => void): Promise<'ok' | 'stop'> {
   const table = k.table as unknown as Dexie.Table<T, string>;
@@ -158,6 +164,12 @@ async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind
     if (!retry.ready(`${k.kind}:${id}`)) { onError(`${k.label(d)} save failed: retrying later`); continue; }
     const r = await push<T>(`${k.url}/${id}`, JSON.stringify(d), 'application/json');
     if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return 'stop'; }
+    // The server purged it (seen alerts after 90 days): drop it here too, or "Sync error" shows forever.
+    if (isGone(r) && (k.kind === 'note' || k.kind === 'mt5')) {
+      await db.transaction('rw', k.table, k.outbox, async () => { await table.delete(id); await k.outbox.delete(id); });
+      retry.ok(`${k.kind}:${id}`);
+      continue;
+    }
     if (r.kind === 'error') { retry.failed(`${k.kind}:${id}`); onError(`${k.label(d)} save failed (${r.message})`); continue; }
     retry.ok(`${k.kind}:${id}`);
     await db.transaction('rw', k.table, k.outbox, db.conflicts, async () => {
@@ -173,14 +185,17 @@ async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind
   return 'ok';
 }
 
+// A pull refused because the Access login expired: shown as "Sign in again", not "Offline" (nothing queued to push).
+let pullAuthLost = false;
+
 /** Pulls documents of one kind changed on other devices since its cursor. */
 async function pullDocs<T extends { id: string; updated_at: string }>(k: DocKind<T>): Promise<boolean> {
   const table = k.table as unknown as Dexie.Table<T, string>;
   // Page until the server has nothing newer (a full page means more may follow; an unmoved cursor means we're done).
   for (let pages = 0; pages < 50; pages++) {
     const since = (await db.meta.get(k.cursorKey))?.value ?? '';
-    const res = await fetch(`${k.url}?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
-    if (authLost(res)) return false;
+    const res = await fetch(`${k.url}?since=${encodeURIComponent(since)}`, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (authLost(res)) { pullAuthLost = true; return false; }
     if (!res.ok) throw new ServerError(`Download failed (${k.kind}: server answered HTTP ${res.status})`);
     const body = (await res.json()) as Record<string, unknown> & { cursor: string };
     const list = body[k.listKey] as T[];
@@ -314,10 +329,11 @@ async function runOnce() {
   if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop' || (await pushDocs(MT5, onError)) === 'stop' || (await pushDocs(NOTES, onError)) === 'stop') return;
   // A network failure means offline; a server that answered with an error is shown as an error (not "offline").
   const step = (f: () => Promise<boolean>) => f().catch((e) => { if (e instanceof ServerError) lastError = e.message; return false; });
+  pullAuthLost = false;
   const pulled = (await step(pull)) && (await step(() => pullDocs(WEEKS))) && (await step(() => pullDocs(CHALLENGES))) && (await step(() => pullDocs(MT5))) && (await step(() => pullDocs(NOTES)));
   // Alerts this device caused (e.g. a trade logged here) are seen here; your other devices show them as New.
   if (pulled) await markSeen(await db.notes.filter((n) => !n.read_at && n.device === deviceId()).toArray());
-  setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await pendingCount() });
+  setStatus({ state: lastError ? 'error' : pulled ? 'idle' : pullAuthLost ? 'auth' : 'offline', message: lastError, pending: await pendingCount() });
 }
 
 /** Fetch trades other clients changed since our cursor (server receive time). Returns false if unreachable. */
@@ -326,8 +342,8 @@ async function pull(): Promise<boolean> {
   // forever and burn the free daily request quota. Anything left is fetched in the next round.
   for (let pages = 0; pages < 50; pages++) {
     const since = (await db.meta.get('cursor'))?.value ?? '';
-    const res = await fetch(`/api/trades?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
-    if (authLost(res)) return false;
+    const res = await fetch(`/api/trades?since=${encodeURIComponent(since)}`, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (authLost(res)) { pullAuthLost = true; return false; }
     if (!res.ok) throw new ServerError(`Download failed (trades: server answered HTTP ${res.status})`);
     const { trades, cursor } = (await res.json()) as { trades: Trade[]; cursor: string; more: boolean };
     await db.transaction('rw', db.trades, db.outbox, db.meta, async () => {
@@ -341,14 +357,14 @@ async function pull(): Promise<boolean> {
   return true;
 }
 
-/** Start background sync: now, on reconnect, on focus, and every 15 s. */
+/** Start background sync: now, on reconnect, on focus, and every 30 s. */
 export function startSync() {
   void sync();
   addEventListener('online', () => void sync());
   addEventListener('focus', () => void sync());
-  // Phone app brought back to the front: the 15 s timer may have been frozen in the background.
+  // Phone app brought back to the front: the timer may have been frozen in the background.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void sync(); });
   let tick = 0;
-  // Every 15 s while visible; once a minute in a hidden tab (keeps D1/Functions free-tier usage low).
-  setInterval(() => { if (!document.hidden || ++tick % 4 === 0) void sync(); }, 15_000);
+  // Every 30 s while visible, every 2 min hidden: each tab stays well under the free 100k requests/day (focus syncs at once).
+  setInterval(() => { if (!document.hidden || ++tick % 4 === 0) void sync(); }, 30_000);
 }

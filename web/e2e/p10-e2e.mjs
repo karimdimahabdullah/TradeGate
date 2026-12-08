@@ -83,7 +83,7 @@ try {
   const jpy = (await trades()).find((t) => t.notes?.includes('position 8001'));
   ok(jpy && jpy.state === 'LOGGED' && jpy.result_r === 2 && jpy.broken_rules.length === 9 && jpy.pnl === 990, 'logged as no checklist: +2R, $990, all 9 entry rules broken');
   await rowClick('8002', 'Log as no checklist');
-  await until(() => document.body.innerText.includes('Enter the stop loss you used'));
+  await until(() => document.body.innerText.includes('Enter your initial stop loss'));
   ok(true, 'no SL in MT5 → asks for the SL before logging');
   await btn('Dismiss all'); await btn('Dismiss all 2?');
   await until(() => !document.querySelector('.mt5-inbox'));

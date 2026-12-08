@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowLeft, BookmarkPlus, Pencil, Play, Plus, Trash2, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { db } from '../../lib/db';
-import { fmtR } from '../../lib/format';
+import { band, fmtR, money } from '../../lib/format';
 import { useLive } from '../../lib/live';
 import { challengeTrades, equityCurve, evaluate, lotPnl, simulate, tradeDollars, type Evaluation, type Status } from '../../lib/prop';
 import { saveProfiles, useProfiles } from '../../lib/settings';
@@ -16,11 +16,7 @@ import { useMt5Account } from '../mt5/Mt5';
 import { FloorChart } from './FloorChart';
 import './prop.css';
 
-export const money = (v: number, sign = false) =>
-  `${sign && v > 0 ? '+' : v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (v: number | null) => (v == null ? '–' : `${v.toFixed(1)}%`);
-/** Buffer colour bands (TradesViz: green above 50% left, amber 25–50%, red below 25%). */
-export const band = (bufferPct: number) => (bufferPct > 50 ? 'ok' : bufferPct >= 25 ? 'warn' : 'bad');
 const today = () => new Date().toISOString().slice(0, 10);
 const statusCls: Record<Status, string> = { ACTIVE: 'active', PASSED: 'passed', FAILED: 'failed' };
 
@@ -142,7 +138,7 @@ function AccountsTable({ rows, onOpen }: { rows: { c: Challenge; e: Evaluation }
           <tbody>
             {rows.map(({ c, e }) => (
               <tr key={c.id} onClick={() => onOpen(c.id)} tabIndex={0} onKeyDown={(k) => k.key === 'Enter' && onOpen(c.id)}>
-                <td><strong>{c.name}</strong></td><td>{c.firm}</td><td>{c.phase}</td><td><StatusBadge s={e.status} /></td>
+                <td className="pt-name"><strong>{c.name}</strong></td><td>{c.firm}</td><td>{c.phase}</td><td className="pt-status"><StatusBadge s={e.status} /></td>
                 <td className="muted">{e.reason ?? ''}</td>
                 <td className={`r num ${e.netPnl >= 0 ? 'ok' : 'bad'}`} data-l="P&L">{money(e.netPnl, true)}</td>
                 <td className="r num">{money(e.balance)}</td>

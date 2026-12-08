@@ -1,16 +1,17 @@
+import { isJson } from '../../lib/settings';
 import { Download, Inbox, Link2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../../lib/db';
-import { fmtR } from '../../lib/format';
+import { fmtR, money as usd } from '../../lib/format';
 import { useLive } from '../../lib/live';
 import { saveMt5, saveTrade } from '../../lib/sync';
-import { applyEntry, newestLogin, noChecklistTrade, type Mt5Doc } from '../../shared/mt5';
+import { applyEntry, challengeFor, EA_CURRENT, eaOutdated, newestLogin, noChecklistTrade, type Mt5Doc } from '../../shared/mt5';
 import type { RuleSet } from '../../shared/ruleset';
 import type { Trade } from '../../lib/trade';
 import { SeenMark, useUnseen } from '../alerts/Alerts';
 import './mt5.css';
 
-const money = (v: number | null) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const money = (v: number | null) => (v == null ? '–' : usd(v, true));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
 const SHOW = 30;
 
@@ -24,43 +25,35 @@ let statusReq: { at: number; p: Promise<{ accounts?: (Mt5Live & { login: string 
 const fetchStatus = () => { // one request shared by every card on the page; refreshed after 30 s
   if (!statusReq || Date.now() - statusReq.at > 30_000) {
     statusReq = { at: Date.now(), p: fetch('/api/import/status', { redirect: 'manual' })
-      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null)).catch(() => null) };
+      .then((r) => (isJson(r) ? r.json() : null)).catch(() => null) };
   }
   return statusReq.p;
 };
-export function useMt5Account(login: string | null | undefined) {
-  const [live, setLive] = useState<Mt5Live | null>(null);
+/** MT5 accounts the EA reported (balance/equity, when): one shared poll a minute, paused while hidden; null until loaded. */
+function useMt5Accounts() {
+  const [accounts, setAccounts] = useState<(Mt5Live & { login: string })[] | null>(null);
   useEffect(() => {
-    if (!login) return;
-    const load = () => void fetchStatus().then((s) => setLive(s?.accounts?.find((a) => a.login === login) ?? null));
+    const load = () => { if (!document.hidden) void fetchStatus().then((s) => setAccounts(s?.accounts ?? [])); };
     load();
-    const t = setInterval(load, 60_000); // the EA refreshes it about once a minute
+    const t = setInterval(load, 60_000); // the EA refreshes balances about once a minute
     return () => clearInterval(t);
-  }, [login]);
+  }, []);
+  return accounts;
+}
+
+export function useMt5Account(login: string | null | undefined) {
+  const accounts = useMt5Accounts();
+  const live = (login && accounts?.find((a) => a.login === login)) || null;
   const pending = useLive(() => (login ? db.mt5.where('inbox').equals('pending').filter((d) => d.login === login).count() : Promise.resolve(0)), [login]) ?? 0;
   return { live, pending };
 }
 
-/**
- * The MT5 account you're trading on now (the one the EA reported last) and the prop challenge linked to it
- * (challengeId null = a personal account; undefined while that lookup is still loading). Null if no EA has reported.
- */
-export function useMt5Current() {
-  const [login, setLogin] = useState<string | null>(null);
-  useEffect(() => {
-    const load = () => void fetchStatus().then((s) => setLogin(newestLogin(s?.accounts ?? [])));
-    load();
-    const t = setInterval(load, 60_000);
-    return () => clearInterval(t);
-  }, []);
-  const challengeId = useLive(() => (login ? accountFor(login) : Promise.resolve(null)), [login]);
-  return login ? { login, challengeId } : null;
-}
+/** The MT5 account you're trading on now: the one the EA reported last (null if none has, or not loaded yet). */
+export const useMt5Current = () => newestLogin(useMt5Accounts() ?? []);
 
-/** Challenge a MT5 account number belongs to (null = personal). */
+/** Challenge id an MT5 account number belongs to (null = personal). */
 async function accountFor(login: string) {
-  const c = await db.challenges.filter((x) => !x.deleted_at && x.mt5_login === login).first();
-  return c?.id ?? null;
+  return challengeFor(await db.challenges.toArray(), login)?.id ?? null;
 }
 
 /** Trades page: closed MT5 positions that matched no checklist trade. */
@@ -115,27 +108,32 @@ export function Mt5Inbox({ rs }: { rs: RuleSet | null | undefined }) {
 function InboxRow({ d, candidates, rs, onLog, isNew, onSeen }: { d: Mt5Doc; candidates: Trade[]; rs: RuleSet; onLog: (d: Mt5Doc, sl?: number) => Promise<void>; isNew: boolean; onSeen: () => void }) {
   const [sl, setSl] = useState('');
   const [attachTo, setAttachTo] = useState('');
+  const [armDismiss, setArmDismiss] = useState(false); // dismiss needs a second tap (it can't be undone)
   const [err, setErr] = useState('');
-  const r = d.sl != null && d.close_price != null ? (d.close_price - d.open_price) / (d.open_price - d.sl) : null;
+  // R is measured from the initial stop; older EAs only send the last (trailed) one, so it can be typed here.
+  const typedSl = Number(sl) > 0 ? Number(sl) : null;
+  const initialSl = typedSl ?? d.sl;
+  const r = initialSl != null && initialSl !== d.open_price && d.close_price != null ? (d.close_price - d.open_price) / (d.open_price - initialSl) : null;
   const attach = async () => {
     const t = candidates.find((x) => x.id === attachTo);
     if (!t) return;
     onSeen();
-    const opened = applyEntry(t, d, rs);
+    // A checklist trade that's already OPEN keeps the stop you entered at the open (the initial one).
+    const opened = applyEntry(t, { ...d, sl: initialSl }, rs, t.state !== 'OPEN');
     if (opened) await saveTrade(opened);
     await saveMt5({ ...d, inbox: 'linked', trade_id: t.id });
   };
   const log = async () => {
-    const typed = sl.trim() === '' ? undefined : Number(sl);
-    if (d.sl == null && !(typed && typed > 0)) return setErr('Enter the stop loss you used (needed for R).');
-    try { await onLog(d, typed); } catch (e) { setErr((e as Error).message); }
+    if (sl.trim() !== '' && typedSl == null) return setErr('Initial SL must be a price above 0.');
+    if (initialSl == null) return setErr('Enter your initial stop loss (needed for R).');
+    try { await onLog(d, typedSl ?? undefined); } catch (e) { setErr((e as Error).message); }
   };
   return (
     <li className="mt5-row">
       <div className="mt5-main">
         <SeenMark isNew={isNew} />
         <strong>{d.pair}</strong> <span className={d.direction === 'long' ? 'ok' : 'bad'}>{d.direction === 'long' ? 'buy' : 'sell'}</span>
-        <span className="muted num">{d.lots} lots · {d.open_price} → {d.close_price}</span>
+        <span className="muted num">{d.lots} lots · {d.open_price} → {d.close_price}{d.sl != null && <> · MT5 SL {d.sl}</>}</span>
         <span className={`num ${(d.profit ?? 0) >= 0 ? 'ok' : 'bad'}`}>{money(d.profit)}</span>
         {r != null && <span className="num muted">{fmtR(r)}</span>}
         <span className="muted mt5-when">{when(d.closed_at)} · #{d.position_id}</span>
@@ -148,9 +146,13 @@ function InboxRow({ d, candidates, rs, onLog, isNew, onSeen }: { d: Mt5Doc; cand
           </select>
           <button className="btn btn-sm" disabled={!attachTo} onClick={() => void attach()}><Link2 className="icon" aria-hidden />Attach</button>
         </>}
-        {d.sl == null && <input className="mt5-sl" inputMode="decimal" placeholder="SL used" aria-label="Stop loss used" value={sl} onChange={(e) => setSl(e.target.value)} />}
+        <input className="mt5-sl" inputMode="decimal" placeholder="Initial SL" title="Your initial stop (before trailing). Empty = MT5's last stop."
+          aria-label="Initial stop loss (before trailing)" value={sl} onChange={(e) => setSl(e.target.value)} />
         <button className="btn btn-sm" onClick={() => void log()}>Log as no checklist</button>
-        <button className="btn btn-icon" aria-label="Dismiss" title="Dismiss (not a trade to journal)" onClick={() => { onSeen(); void saveMt5({ ...d, inbox: 'dismissed' }); }}><Trash2 className="icon" /></button>
+        <button className={`btn btn-sm${armDismiss ? ' btn-danger' : ''}`} aria-label={armDismiss ? "Dismiss this position? It can't be undone" : 'Dismiss'} title="Dismiss (not a trade to journal)"
+          onClick={() => { if (!armDismiss) return setArmDismiss(true); onSeen(); void saveMt5({ ...d, inbox: 'dismissed' }); }} onBlur={() => setArmDismiss(false)}>
+          <Trash2 className="icon" aria-hidden />{armDismiss && 'Dismiss?'}
+        </button>
       </div>
       {err && <p className="form-msg bad" role="alert">{err}</p>}
     </li>
@@ -159,27 +161,36 @@ function InboxRow({ d, candidates, rs, onLog, isNew, onSeen }: { d: Mt5Doc; cand
 
 /** Settings: connect MT5 (setup steps, downloads, status). */
 export function Mt5Panel() {
-  const [status, setStatus] = useState<{ enabled: boolean; last: string | null; positions: number } | null>(null);
+  const [status, setStatus] = useState<{ enabled: boolean; last: string | null; positions: number; accounts?: { login: string; ea?: string | null; at: string }[] } | 'failed' | null>(null);
   const inbox = useLive(() => db.mt5.where('inbox').equals('pending').count(), []) ?? 0;
   useEffect(() => {
-    fetch('/api/import/status', { redirect: 'manual' })
-      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').includes('json') ? r.json() : null))
-      .then(setStatus).catch(() => {});
+    fetch('/api/import/status?count=1', { redirect: 'manual' })
+      .then((r) => (isJson(r) ? r.json() : 'failed'))
+      .then(setStatus).catch(() => setStatus('failed'));
   }, []);
+  // EA older than 1.21 sends the trailed stop as the stop, so Inbox R can be wrong: ask for the update.
+  const old = status && status !== 'failed' ? (status.accounts ?? []).filter((a) => eaOutdated(a.ea)) : [];
   const url = location.origin;
   return (
     <section className="card panel" aria-labelledby="mt5p-h">
       <h2 id="mt5p-h">MT5 auto-import</h2>
       <p className="muted">The TradeGateSync Expert Advisor sends your MT5 positions here: entries fill the matching checklist trade, closes fill its exit and net P&L, and anything without a checklist waits in the MT5 Inbox (Trades page).</p>
       <p className="mt5-status" role="status">
-        {status == null ? 'Checking…' : !status.enabled ? <span className="bad">Not switched on yet: finish steps 1–3.</span>
+        {status == null ? 'Checking…' : status === 'failed' ? <span className="bad">Couldn't check: you may be offline or need to sign in again (reload the page).</span>
+          : !status.enabled ? <span className="bad">Not switched on yet: finish steps 1–3.</span>
           : status.last ? <span className="ok">Connected · last import {when(status.last)} · {status.positions} positions · Inbox {inbox}</span>
           : <span>Switched on · waiting for the first import from MT5.</span>}
       </p>
+      {old.length > 0 && (
+        <p className="banner warn" role="status">
+          MT5 #{old.map((a) => a.login).join(', #')} runs an older TradeGateSync (needs {EA_CURRENT}): it can send your trailed stop instead of your
+          initial stop, so R can be wrong. Download the EA below, replace it in <code>MQL5\Experts</code>, then remove it from the chart and drag it on again.
+        </p>
+      )}
       <ol className="mt5-steps">
         <li><strong>Create a service token</strong> (Cloudflare dashboard): Zero Trust → <em>Access</em> → <em>Service credentials</em> → <em>Service Tokens</em> → <em>Create Service Token</em>. Name it <code>TradeGate MT5</code>, duration <em>Non-expiring</em>. Copy the <strong>Client ID</strong> and <strong>Client Secret</strong> (the secret is shown once).</li>
         <li><strong>Allow it into TradeGate</strong>: Zero Trust → <em>Access</em> → <em>Applications</em> → TradeGate → <em>Policies</em> → <em>Add a policy</em>: Action <em>Service Auth</em>, Include <em>Service Token</em> = <code>TradeGate MT5</code> → Save.</li>
-        <li><strong>Tell TradeGate the Client ID</strong>: in PowerShell in the <code>web</code> folder run <code>npx wrangler pages secret put ACCESS_SERVICE_CLIENT_ID --project-name tradegate</code> and paste the Client ID (only that token can post imports).</li>
+        <li><strong>Tell TradeGate the Client ID</strong>: in PowerShell in the <code>web</code> folder run <code>npx wrangler pages secret put ACCESS_SERVICE_CLIENT_ID --project-name tradegate</code> and paste the Client ID (only that token can post imports), then deploy again (<code>npm run deploy</code>) so the site picks it up.</li>
         <li><strong>MT5</strong>: Tools → Options → <em>Expert Advisors</em> → tick <em>Allow WebRequest for listed URL</em> and add <code>{url}</code>.</li>
         <li><strong>Install the EA</strong>: download it below, then in MT5 File → <em>Open Data Folder</em> → <code>MQL5\Experts</code> → paste. In the Navigator right-click <em>Expert Advisors</em> → Refresh, drag <strong>TradeGateSync</strong> onto any chart, paste the Client ID and Secret in <em>Inputs</em>, and make sure <em>Algo Trading</em> is on. The chart shows "TradeGate sync · last sync …".</li>
         <li><strong>Prop accounts are automatic</strong>: TradeGate recognises the prop firm from MT5's company and server name and creates the challenge (the firm's Phase 1 preset, sized by your first deposit); the EA panel shows "Prop · challenge name". Check its target, limits and phase once under Prop challenges → Edit rules. Accounts at ordinary brokers import as Personal.</li>

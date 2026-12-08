@@ -1,6 +1,6 @@
 // MT5 import: validate what the TradeGateSync EA sends, map broker symbols, match MT5 positions to checklist trades.
 // Shared by the import Pages Function (entry matching) and the client (Inbox, exit prefill).
-import { enabledRules, heldOverWeekend, missingEntry, openTrade, type Trade } from '../lib/trade';
+import { enabledRules, heldOverWeekend, missingEntry, openTrade, rMultiple, type Trade } from '../lib/trade';
 import type { RuleSet } from './ruleset';
 import { PRESETS, parseRules, type Challenge, type ChallengeRules } from './prop';
 
@@ -8,6 +8,9 @@ export interface Mt5Position {
   login: string; position_id: string; symbol: string; direction: 'long' | 'short';
   opened_at: string; open_price: number; sl: number | null; tp: number | null; lots: number;
   closed_at: string | null; close_price: number | null; profit: number | null; // net of commission and swap
+  // sl = the INITIAL stop (entry deal) from EA 1.21; sl_now = the stop now / at the close (after trailing).
+  // EA 1.20 and older send only `sl`, which is the current stop.
+  sl_now?: number | null;
 }
 export type InboxState = 'open' | 'pending' | 'linked' | 'logged' | 'dismissed';
 /** Stored per MT5 account + position ticket; `id` = `${login}-${position_id}`. */
@@ -29,7 +32,7 @@ const price = (v: unknown, k: string, opt = false): number | null => {
 };
 
 /** Account details the EA sends with each post: broker names (for firm detection), first deposit, live balance/equity. */
-export interface Mt5Account { company: string; server: string; deposit: number | null; depositAt: string | null; balance: number | null; equity: number | null }
+export interface Mt5Account { company: string; server: string; deposit: number | null; depositAt: string | null; balance: number | null; equity: number | null; ea: string | null }
 
 /**
  * Validates an untrusted EA body: { login, positions, company?, server?, first_deposit?, first_deposit_at?, balance?, equity? }.
@@ -54,6 +57,7 @@ export function parseImport(input: unknown): { login: string; positions: Mt5Posi
     return {
       login, position_id, symbol: o.symbol.trim(), direction: dir, opened_at: time(o.opened_at, `${at}.opened_at`), open_price: price(o.open_price, `${at}.open_price`)!,
       sl: price(o.sl, `${at}.sl`, true), tp: price(o.tp, `${at}.tp`, true), lots: o.lots,
+      ...(o.sl_now === undefined ? {} : { sl_now: price(o.sl_now, `${at}.sl_now`, true) }),
       closed_at, close_price: closed_at ? price(o.close_price, `${at}.close_price`) : null, profit: (o.profit as number | null) ?? null,
     } satisfies Mt5Position;
   });
@@ -62,7 +66,7 @@ export function parseImport(input: unknown): { login: string; positions: Mt5Posi
   const fin = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const account: Mt5Account = {
     company: str(b.company), server: str(b.server), deposit: dep, depositAt: dep != null && b.first_deposit_at != null ? time(b.first_deposit_at, 'first_deposit_at') : null,
-    balance: fin(b.balance), equity: fin(b.equity),
+    balance: fin(b.balance), equity: fin(b.equity), ea: /^\d+\.\d+$/.test(String(b.ea ?? '')) ? String(b.ea) : null, // EA 1.21+
   };
   return { login, positions, account };
 }
@@ -100,12 +104,17 @@ export function autoChallenge(o: { firm: string; login: string; deposit: number 
   };
 }
 
+/** The EA version that sends the initial stop separately (`sl` + `sl_now`). Older EAs: R may use a trailed stop. */
+export const EA_CURRENT = '1.21';
+export const eaOutdated = (v: string | null | undefined) => !v || Number(v) < Number(EA_CURRENT);
+
 const ALIASES: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' };
 
 /** Broker symbol → TradeGate pair: "XAUUSD.m" / "xauusdm" / "GOLD" → "XAUUSD"; unknown symbols keep their letters and digits. */
 export function normalizeSymbol(symbol: string, pairs: string[]): string {
   const s = symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (ALIASES[s]) return ALIASES[s];
+  const alias = Object.keys(ALIASES).find((a) => s.startsWith(a)); // "GOLD.i" → GOLDI → XAUUSD
+  if (alias) return ALIASES[alias];
   const known = pairs.find((p) => s.startsWith(p));
   if (known) return known;
   return /^[A-Z]{6}[A-Z]?$/.test(s) ? s.slice(0, 6) : s; // FX with a one-letter broker suffix
@@ -147,8 +156,13 @@ export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'clos
  * recorded as an override: the trade was taken, so it is never dropped). Already open: exact price, lots and time.
  * Returns null when nothing changes (closed/logged trades, or no SL in MT5 so R can't be set).
  */
-export function applyEntry(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null {
-  if (t.state === 'OPEN') return { ...t, entry_price: p.open_price, lots: p.lots, opened_at: p.opened_at, sl: p.sl ?? t.sl, tp: p.tp ?? t.tp };
+export function applyEntry(t: Trade, p: Mt5Position, rs: RuleSet, firstLink = true): Trade | null {
+  if (t.state === 'OPEN') {
+    // R uses the initial stop: MT5's stop is taken on first link only (a trailed stop would flip a win negative).
+    const next = { ...t, entry_price: p.open_price, lots: p.lots, opened_at: p.opened_at, sl: firstLink ? p.sl ?? t.sl : t.sl, tp: p.tp ?? t.tp };
+    const same = next.entry_price === t.entry_price && next.lots === t.lots && next.opened_at === t.opened_at && next.sl === t.sl && next.tp === t.tp;
+    return same ? null : next; // nothing changed → no write, no re-sync on every EA resend
+  }
   if ((t.state !== 'DRAFT' && t.state !== 'TRADEABLE') || p.sl == null) return null;
   try {
     return openTrade(t, { entry_price: p.open_price, sl: p.sl, tp: p.tp, risk_pct: t.risk_pct, lots: p.lots }, rs, p.opened_at, { override: true });
@@ -168,18 +182,21 @@ export function autoClose(t: Trade, p: Mt5Position, rs: RuleSet): Trade | null {
   // e.g. long 2000, SL 1990, exit 2020 → 20 / 10 = +2R. A close stamped before the open (clock skew) is clamped to the open.
   const closed_at = p.closed_at < t.opened_at ? t.opened_at : p.closed_at;
   return {
-    ...t, state: 'CLOSED', exit_price: p.close_price, closed_at, exit_reason: guessExitReason(p), exit_ticked: [],
+    ...t, state: 'CLOSED', exit_price: p.close_price, closed_at, exit_reason: guessExitReason(p, t.sl), exit_ticked: [],
     broken_rules: [...t.broken_rules.filter((id) => !exitIds.includes(id)), ...(heldOverWeekend(t.opened_at, closed_at) ? ['X5'] : [])],
-    result_r: (p.close_price - t.entry_price) / (t.entry_price - t.sl), pnl: p.profit ?? t.pnl, lots: t.lots ?? p.lots,
+    result_r: rMultiple(p.close_price, t.entry_price, t.sl), pnl: p.profit ?? t.pnl, lots: t.lots ?? p.lots,
   };
 }
 
 /** Exit reason when MT5 closed at (about) the SL or TP; null otherwise (the user picks). */
-export function guessExitReason(p: Pick<Mt5Position, 'sl' | 'tp' | 'close_price' | 'open_price'>): 'SL hit' | 'TP hit' | null {
+export function guessExitReason(p: Pick<Mt5Position, 'sl' | 'sl_now' | 'tp' | 'close_price' | 'open_price'>, initialSl?: number | null): 'SL hit' | 'TP hit' | 'trailed stop' | null {
   if (p.close_price == null) return null;
   // Within 0.02% of the price (about $0.40 on gold at 2000) counts as "at" the level: slippage and spread move the fill.
   const tol = p.open_price * 0.0002;
-  if (p.sl != null && Math.abs(p.close_price - p.sl) <= tol) return 'SL hit';
+  // Closed at MT5's stop: if that stop was moved away from the initial one, you trailed it (by structure).
+  const stop = p.sl_now ?? p.sl; // the stop at the close (EA 1.21 sends it separately from the initial stop)
+  const first = initialSl ?? p.sl;
+  if (stop != null && Math.abs(p.close_price - stop) <= tol) return first != null && Math.abs(stop - first) > tol ? 'trailed stop' : 'SL hit';
   if (p.tp != null && Math.abs(p.close_price - p.tp) <= tol) return 'TP hit';
   return null;
 }
@@ -187,11 +204,11 @@ export function guessExitReason(p: Pick<Mt5Position, 'sl' | 'tp' | 'close_price'
 /** Inbox → "Log as no checklist": a logged LIVE trade with every required entry rule recorded as broken. */
 export function noChecklistTrade(p: Mt5Position & { pair: string }, rs: RuleSet, accountId: string | null, id: string, now: string, slTyped?: number): Trade {
   if (!p.closed_at || p.close_price == null) throw new Error('only closed MT5 positions can be logged');
-  const sl = p.sl ?? slTyped ?? null;
+  const sl = slTyped ?? p.sl ?? null; // the initial stop you typed wins: MT5 only keeps the last (trailed) one
   const base: Trade = {
     id, mode: 'LIVE', pair: p.pair, direction: p.direction, state: 'LOGGED', rules_version: rs.version, entry_ticked: [], override: true, broken_rules: [],
     entry_price: p.open_price, sl, tp: p.tp, risk_pct: null, opened_at: p.opened_at, exit_price: p.close_price, closed_at: p.closed_at,
-    exit_reason: guessExitReason(p), exit_ticked: [], result_r: sl != null && sl !== p.open_price ? (p.close_price - p.open_price) / (p.open_price - sl) : null,
+    exit_reason: guessExitReason(p, sl), exit_ticked: [], result_r: sl != null && sl !== p.open_price ? (p.close_price - p.open_price) / (p.open_price - sl) : null,
     pnl: p.profit, notes: `Imported from MT5 position ${p.position_id} without a checklist.`, screenshot_url: null,
     created_at: now, updated_at: now, logged_at: now, deleted_at: null, account_id: accountId, lots: p.lots,
   };
@@ -201,3 +218,7 @@ export function noChecklistTrade(p: Mt5Position & { pair: string }, rs: RuleSet,
 /** The MT5 account the EA reported most recently (the one you're trading on now), or null if none has reported. */
 export const newestLogin = (accounts: { login: string; at: string }[]): string | null =>
   accounts.reduce<{ login: string; at: string } | null>((best, a) => (!best || a.at > best.at ? a : best), null)?.login ?? null;
+
+/** The newest challenge with that MT5 login, as the server import picks it (undefined = personal account). */
+export const challengeFor = <C extends { mt5_login?: string | null; deleted_at: string | null; created_at: string }>(cs: C[], login: string) =>
+  cs.filter((c) => !c.deleted_at && c.mt5_login === login).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];

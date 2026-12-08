@@ -18,6 +18,14 @@ $pre = @{ 'ui-e2e' = @('preseed-ui.mjs'); 'phone-e2e' = @('seed100.mjs', 'seedjo
 New-Item -ItemType Directory -Force $out | Out-Null
 $failed = @()
 foreach ($suite in $Suites) {   # note: PowerShell names are case-insensitive, so no $S / $s pairs here
+  # A leftover test server (from a crashed or stopped run) would hold port 8788: free just that port (never other wrangler
+  # processes, e.g. a deploy or remote migration running in another window).
+  for ($i = 0; $i -lt 20; $i++) {   # whatever still listens on 8788 (any process), stop it and wait until the port is free
+    $held = Get-NetTCPConnection -LocalPort 8788 -State Listen -ErrorAction SilentlyContinue
+    if (-not $held) { break }
+    $held | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+    Start-Sleep 1
+  }
   $db = Join-Path $out "db-$suite"
   if (Test-Path $db) { Remove-Item -Recurse -Force $db -Confirm:$false }
   Push-Location $web
@@ -42,9 +50,8 @@ foreach ($suite in $Suites) {   # note: PowerShell names are case-insensitive, s
     ($text -split "`n" | Where-Object { $_ -match '^FAIL' } | Select-Object -First 6) -join "`n"
     if ($fail -or $crashed -or -not $pass) { $failed += $suite }
   }
-  Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'wrangler' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  Get-Process workerd -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
+  & taskkill.exe /T /F /PID $srv.Id *> $null   # this suite's server and its children only
+  Get-NetTCPConnection -LocalPort 8788 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
   Start-Sleep 2
 }
 if ($failed) { "FAILED: $($failed -join ', ')"; exit 1 } else { "ALL PASSED ($($Suites.Count) suites)" }

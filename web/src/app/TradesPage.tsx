@@ -33,13 +33,20 @@ export function TradesPage() {
   // Keep the drawer on the freshest copy (sync may update it while open).
   const live = editing && all.find((t) => t.id === editing.id);
   const unseen = useUnseen();
-  const open = (t: Trade) => { setEditing(t); unseen.seeTrade(t.id); }; // opening a trade = seen
-  // Deep link from an alert: /trades?t=<id> opens that trade.
-  const linked = new URLSearchParams(location.search).get('t');
+  const open = (t: Trade) => { setEditing(t); unseen.seeTrade(t.id); }; // opening a trade = seen (reads the DB, no wait)
+  // A trade open in the drawer is seen, including an alert for it that syncs in while it's open (e.g. right after a push tap).
+  const openNew = !!editing && unseen.trade(editing.id);
+  useEffect(() => { if (editing && openNew) unseen.seeTrade(editing.id); }, [editing?.id, openNew]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Deep link from an alert: /trades?t=<id> opens that trade (switching to Backtest if it is a backtest trade).
+  const [linked, setLinked] = useState(() => new URLSearchParams(location.search).get('t'));
   useEffect(() => {
-    const t = linked && unseen.ready && all.find((x) => x.id === linked); // wait for alerts too, or "seen" marks nothing
-    if (t) { open(t); history.replaceState(null, '', '/trades'); }
-  }, [linked, all.length, unseen.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!linked) return;
+    void db.trades.get(linked).then((t) => {
+      if (!t) return; // not synced here yet: tried again when trades change
+      if (t.mode !== mode) return pickMode(t.mode);
+      open(t); setLinked(null); history.replaceState(null, '', '/trades');
+    });
+  }, [linked, all.length, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Shell
@@ -153,12 +160,16 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
   useBackCloses(true, onClose);
   const account = useLive(() => (t.account_id ? db.challenges.get(t.account_id) : Promise.resolve(undefined)), [t.account_id]);
 
+  // Focus Close once when the drawer opens, and give focus back to what opened it when it closes (not on every sync re-render).
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
     closeBtn.current?.focus();
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, [onClose]);
+    return () => { removeEventListener('keydown', esc); opener?.focus?.(); };
+  }, []);
 
   const remove = async () => {
     if (!armDelete) return setArmDelete(true);

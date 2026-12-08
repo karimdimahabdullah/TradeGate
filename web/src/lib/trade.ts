@@ -9,8 +9,6 @@ export type Direction = 'long' | 'short';
 export type TradeState = 'DRAFT' | 'TRADEABLE' | 'OPEN' | 'CLOSED' | 'LOGGED';
 export type ExitMark = 'followed' | 'broken' | 'na';
 
-// Not used by the app any more: the pair list is a setting (DEFAULT_PAIRS in shared/settings.ts).
-export const PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'] as const;
 export const EXIT_REASONS = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'Friday close'] as const;
 
 /** Mirrors the D1 `trades` row (JSON columns as arrays, override as boolean). */
@@ -116,6 +114,9 @@ export function heldOverWeekend(opened: string, closed: string): boolean {
   return new Date(closed) >= fri;
 }
 
+/** R from the initial stop; null when the stop sits at entry (no risk to divide by). */
+export const rMultiple = (exit: number, entry: number, sl: number) => (entry === sl ? null : (exit - entry) / (entry - sl));
+
 export function closeTrade(
   t: Trade,
   c: { exit_price: number; closed_at: string; exit_reason: string; marks: Record<string, ExitMark>; pnl?: number | null; notes?: string | null; screenshot_url?: string | null },
@@ -136,7 +137,7 @@ export function closeTrade(
     ...t, state: 'CLOSED', exit_price: c.exit_price, closed_at: c.closed_at, exit_reason: c.exit_reason,
     exit_ticked: marked('followed'), broken_rules: [...entryBroken, ...marked('broken')],
     // R = (exit − entry) / (entry − SL), signed correctly for both directions. e.g. long 2000, SL 1990, exit 2015 → +1.5R.
-    result_r: (c.exit_price - t.entry_price) / (t.entry_price - t.sl),
+    result_r: rMultiple(c.exit_price, t.entry_price, t.sl),
     pnl: c.pnl ?? null, notes: c.notes ?? t.notes, screenshot_url: c.screenshot_url ?? t.screenshot_url,
   };
 }

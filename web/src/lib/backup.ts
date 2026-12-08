@@ -1,11 +1,12 @@
 // Export (CSV/JSON), full backup (trades + journal + screenshots) and safe restore.
 // Restore merges: a record is applied only if it is newer than the copy already here, so an old backup
 // can never overwrite recent work; the server's last-write-wins then reconciles across devices.
+import type { Table } from 'dexie';
 import { parseTrade } from '../../functions/lib/trade-row';
 import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
 import { parseChallenge, type Challenge } from '../shared/prop';
-import { parsePairs } from '../shared/settings';
+import { DELETED_KEEP_MS, parsePairs, SEEN_NOTE_KEEP_MS } from '../shared/settings';
 import { db } from './db';
 import { loggedInOrder } from './metrics';
 import { sync } from './sync';
@@ -173,32 +174,28 @@ export async function restoreBackup(file: File) {
   return count;
 }
 
-const PURGE_AFTER = 30 * 86_400_000;
-const NOTE_KEEP = 90 * 86_400_000; // same rule as the server's daily purge (functions/api/trades/index.ts)
 /** A seen alert older than 90 days: the bell only shows the latest 30, and "New" marks need unread ones only. */
 export const isOldSeenNote = (n: { read_at: string | null; created_at: string }, now: number) =>
-  !!n.read_at && n.created_at < new Date(now - NOTE_KEEP).toISOString();
+  !!n.read_at && n.created_at < new Date(now - SEEN_NOTE_KEEP_MS).toISOString();
 /**
  * Soft-deleted trades, weeks and challenges older than 30 days are removed from this device (the server purges its copy too).
  * Rows still waiting in an outbox are kept, so a delete that hasn't reached the server yet is not lost.
  * Seen alerts older than 90 days are removed too (unseen ones are always kept).
  */
 export async function purgeLocal(now = Date.now()) {
-  const cutoff = new Date(now - PURGE_AFTER).toISOString();
-  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.challenges, db.challengeOutbox], async () => {
-    for (const t of await db.trades.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
-      if (!(await db.outbox.get(t.id))) await db.trades.delete(t.id);
-    }
-    for (const w of await db.weeks.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
-      if (!(await db.weekOutbox.get(w.id))) await db.weeks.delete(w.id);
-    }
-    for (const c of await db.challenges.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
-      if (!(await db.challengeOutbox.get(c.id))) await db.challenges.delete(c.id);
-    }
-  });
-  await db.transaction('rw', [db.notes, db.noteOutbox], async () => {
-    for (const n of await db.notes.filter((x) => isOldSeenNote(x, now)).toArray()) {
-      if (!(await db.noteOutbox.get(n.id))) await db.notes.delete(n.id); // "seen" not yet sent to the server: keep
-    }
-  });
+  const cutoff = new Date(now - DELETED_KEEP_MS).toISOString();
+  const deletedLongAgo = (x: { deleted_at: string | null }) => !!x.deleted_at && x.deleted_at < cutoff;
+  // Read-only scan first, so startup never waits on a write lock when nothing is old enough (the usual case).
+  const purge = async <T extends { id: string }>(table: Table<T, string, any>, outbox: Table<{ id: string }, string, any>, old: (r: T) => boolean) => {
+    const ids = (await table.filter(old).primaryKeys()) as string[];
+    if (!ids.length) return;
+    await db.transaction('rw', table, outbox, async () => {
+      const queued = new Set((await outbox.bulkGet(ids)).filter(Boolean).map((r) => r!.id));
+      await table.bulkDelete(ids.filter((id) => !queued.has(id)));
+    });
+  };
+  await purge(db.trades, db.outbox, deletedLongAgo);
+  await purge(db.weeks, db.weekOutbox, deletedLongAgo);
+  await purge(db.challenges, db.challengeOutbox, deletedLongAgo);
+  await purge(db.notes, db.noteOutbox, (n) => isOldSeenNote(n, now)); // a "seen" not yet sent to the server is kept
 }

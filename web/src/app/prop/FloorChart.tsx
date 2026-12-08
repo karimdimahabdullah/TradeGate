@@ -1,17 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { DayPoint } from '../../lib/prop';
-import '../dashboard/charts.css';
+import { useWidth } from '../dashboard/charts'; // also loads the shared chart styles
 
 /** Balance (line + wash), drawdown floor (dashed red), realized peak (dotted green), intraday low (ticks), breach days (red pins). */
 export function FloorChart({ days, startBalance, format, height = 260 }: { days: DayPoint[]; startBalance: number; format: (v: number) => string; height?: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
-    if (ref.current) ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
 
   const pad = { l: 72, r: 16, t: 14, b: 26 };
   const pts = [{ day: 'Start', open: startBalance, close: startBalance, low: startBalance, floor: days[0]?.floor ?? startBalance, peak: startBalance, breach: false }, ...days];

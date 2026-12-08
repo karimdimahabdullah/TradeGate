@@ -47,7 +47,7 @@
 .rule[aria-checked='true'] { border-color: var(--gain); background: var(--gain-soft); }
 .box { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--border-strong); background: var(--surface); display: grid; place-items: center; color: #fff; }
 .box .icon { width: 14px; height: 14px; }
-.rule[aria-checked='true'] .box { background: var(--gain); border-color: var(--gain); }
+.rule[aria-checked='true'] .box { background: var(--gain-fill); border-color: var(--gain-fill); } /* white tick ≥ 3:1 in both themes */
 .rule-l { flex: 1; font-size: 13px; line-height: 1.35; }
 .rule kbd { color: var(--text-3); }
 

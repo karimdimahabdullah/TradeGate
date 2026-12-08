@@ -70,15 +70,15 @@ try {
   ok(true, 'BACKTEST shows only its own 2 trades');
   await p.click('[role="radio"]::-p-text(LIVE)');
 
-  // Multi-client: another device edits trade #1 on the server; this page must show it within 15 s
+  // Multi-client: another device edits trade #1 on the server; this page must show it within 35 s
   const target = seed[0];
   const changed = { ...target, exit_price: 104, result_r: 4, updated_at: new Date().toISOString() };
   const r = await fetch(`${B}/api/trades/${target.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(changed) });
   ok(r.ok, 'other device saves an edit (+4.00R) to the server');
   const t0 = Date.now();
-  await p.waitForFunction(() => document.body.innerText.includes('+4.00R'), { timeout: 16000 }).then(
-    () => ok(true, `change from the other device appeared after ${((Date.now() - t0) / 1000).toFixed(1)} s (limit 15 s)`),
-    () => ok(false, 'change from the other device did not appear within 15 s'));
+  await p.waitForFunction(() => document.body.innerText.includes('+4.00R'), { timeout: 36000 }).then(
+    () => ok(true, `change from the other device appeared after ${((Date.now() - t0) / 1000).toFixed(1)} s (limit 35 s)`),
+    () => ok(false, 'change from the other device did not appear within 35 s'));
 
   // Dark + phone
   await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });

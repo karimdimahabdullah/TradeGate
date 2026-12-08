@@ -24,7 +24,6 @@
 .log tr:last-child td { border-bottom: 0; }
 .log .r { text-align: right; }
 .log .pair { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 .deleted { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .deleted li { display: flex; align-items: center; gap: var(--space-3); padding: 8px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -46,10 +45,6 @@
 .trade-facts dd { margin: 2px 0 0; }
 .trade-notes { margin: 0; font-size: 13px; white-space: pre-wrap; }
 .marks legend { font-size: 13px; font-weight: 500; color: var(--text-2); margin-bottom: var(--space-2); }
-.mark-row { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.entry-record { font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); }
-.entry-record summary { cursor: pointer; font-weight: 500; }
-.entry-record ul { margin: var(--space-2) 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .drawer { animation: drawer-in 180ms ease-out; }

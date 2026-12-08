@@ -6,10 +6,10 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.20"
+#property version   "1.21"
 #property strict
 
-const string EA_VERSION = "1.20";   // keep equal to #property version (shown in the panel title)
+const string EA_VERSION = "1.21";   // keep equal to #property version (shown in the panel title)
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
 input string AccessClientId     = "";                        // Cloudflare Access service token: Client ID
 input string AccessClientSecret = "";                        // Cloudflare Access service token: Client Secret
@@ -50,7 +50,7 @@ bool LoadCredentials()
    return g_id != "" && g_secret != "";
   }
 
-//==================== on-chart panel (styled like Position Sizer) ====================
+//--- on-chart panel (styled like Position Sizer)
 #define PFX "TGS_"
 bool   g_ok = false;          // last send accepted by TradeGate
 string g_lastSync = "–";      // time of the last accepted send
@@ -177,8 +177,8 @@ string AccountJson()
            }
      }
    double dep = MathMax(g_dep, 0); long depAt = g_depAt;
-   return StringFormat(",\"company\":\"%s\",\"server\":\"%s\",\"first_deposit\":%s,\"first_deposit_at\":%s,\"balance\":%s,\"equity\":%s",
-                       JsonEscape(AccountInfoString(ACCOUNT_COMPANY)), JsonEscape(AccountInfoString(ACCOUNT_SERVER)),
+   return StringFormat(",\"ea\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"first_deposit\":%s,\"first_deposit_at\":%s,\"balance\":%s,\"equity\":%s",
+                       EA_VERSION, JsonEscape(AccountInfoString(ACCOUNT_COMPANY)), JsonEscape(AccountInfoString(ACCOUNT_SERVER)),
                        dep > 0 ? DoubleToString(dep, 2) : "null", depAt > 0 ? IntegerToString(depAt) : "null",
                        DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2), DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2));
   }
@@ -235,6 +235,7 @@ string PositionJson(ulong position_id)
    string symbol = "", dir = "";
    long opened = 0, closed = 0;
    double open_price = 0, vol_in = 0, vol_out = 0, close_value = 0, profit = 0, sl = 0, tp = 0;
+   double sl_in = 0, sl_now = 0;   // initial stop (entry deal) and the stop now / at the close (after trailing)
    for(int i = 0; i < n; i++)
      {
       ulong d = HistoryDealGetTicket(i);
@@ -252,7 +253,7 @@ string PositionJson(ulong position_id)
          symbol = HistoryDealGetString(d, DEAL_SYMBOL);
          dir = (type == DEAL_TYPE_BUY) ? "buy" : "sell";
          vol_in += vol;
-         if(HistoryDealGetDouble(d, DEAL_SL) > 0) sl = HistoryDealGetDouble(d, DEAL_SL);
+         if(sl_in == 0 && HistoryDealGetDouble(d, DEAL_SL) > 0) sl_in = HistoryDealGetDouble(d, DEAL_SL);   // first entry's stop
          if(HistoryDealGetDouble(d, DEAL_TP) > 0) tp = HistoryDealGetDouble(d, DEAL_TP);
         }
       else if(entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_OUT_BY)
@@ -260,7 +261,7 @@ string PositionJson(ulong position_id)
          vol_out += vol;
          close_value += vol * price;
          closed = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME));
-         if(HistoryDealGetDouble(d, DEAL_SL) > 0) sl = HistoryDealGetDouble(d, DEAL_SL);
+         if(HistoryDealGetDouble(d, DEAL_SL) > 0) sl_now = HistoryDealGetDouble(d, DEAL_SL);   // trailed stop at the close
          if(HistoryDealGetDouble(d, DEAL_TP) > 0) tp = HistoryDealGetDouble(d, DEAL_TP);
         }
      }
@@ -268,13 +269,15 @@ string PositionJson(ulong position_id)
    bool is_closed = vol_out >= vol_in - 1e-8;
    if(!is_closed && PositionSelectByTicket(position_id))   // still open: live SL/TP
      {
-      sl = PositionGetDouble(POSITION_SL);
+      sl_now = PositionGetDouble(POSITION_SL);
       tp = PositionGetDouble(POSITION_TP);
      }
+   // R is measured from the INITIAL stop (you trail by structure). No stop on the entry deal: the earliest one known.
+   sl = sl_in > 0 ? sl_in : sl_now;
    int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
    if(digits <= 0) digits = 5;
-   string json = StringFormat("{\"position_id\":\"%I64u\",\"symbol\":\"%s\",\"direction\":\"%s\",\"opened_at\":%I64d,\"open_price\":%s,\"sl\":%s,\"tp\":%s,\"lots\":%s",
-                              position_id, JsonEscape(symbol), dir, opened, Num(open_price, digits), Num(sl, digits), Num(tp, digits), Num(vol_in, 8));
+   string json = StringFormat("{\"position_id\":\"%I64u\",\"symbol\":\"%s\",\"direction\":\"%s\",\"opened_at\":%I64d,\"open_price\":%s,\"sl\":%s,\"sl_now\":%s,\"tp\":%s,\"lots\":%s",
+                              position_id, JsonEscape(symbol), dir, opened, Num(open_price, digits), Num(sl, digits), Num(sl_now, digits), Num(tp, digits), Num(vol_in, 8));
    if(is_closed)
       json += StringFormat(",\"closed_at\":%I64d,\"close_price\":%s,\"profit\":%s", closed, Num(close_value / vol_out, digits), Num(profit, 2));
    else
@@ -344,6 +347,9 @@ void Enqueue(ulong position_id)
   }
 
 //--- send everything queued, BATCH at a time; failed batches stay queued
+int    g_fails = 0;      // consecutive server errors (5xx) for the position at the head of the queue
+string g_failId = "";
+
 void Flush()
   {
    int sends = 0;
@@ -368,6 +374,18 @@ void Flush()
             ArrayRemove(g_queue, 0, 1);
             continue;
            }
+         if(g_lastCode >= 500 && g_lastCode <= 599)   // server error: find the one position causing it, never block the rest
+           {
+            if(g_batch > 1) { g_batch = 1; break; }
+            if(g_failId != g_queue[0]) { g_failId = g_queue[0]; g_fails = 0; }
+            if(++g_fails >= 5)
+              {
+               Print("TradeGateSync: position ", g_queue[0], " failed 5 times on the server and was skipped (", g_status, ")");
+               ArrayRemove(g_queue, 0, 1);
+               g_fails = 0;
+               continue;
+              }
+           }
          break;
         }
       if(count > 0) g_batch = MathMin(10, g_batch * 2);   // recovered: grow back to 10
@@ -377,7 +395,7 @@ void Flush()
    SetStatus(g_status);
   }
 
-//--- queue every position with an entry deal since `from`, plus all open positions
+//--- queue every position with any deal (entry or close) since `from`, plus all open positions
 void QueueSince(datetime from)
   {
    if(HistorySelect(from, TimeCurrent() + 86400))
@@ -385,7 +403,7 @@ void QueueSince(datetime from)
         {
          ulong d = HistoryDealGetTicket(i);
          long type = HistoryDealGetInteger(d, DEAL_TYPE);
-         if((type == DEAL_TYPE_BUY || type == DEAL_TYPE_SELL) && HistoryDealGetInteger(d, DEAL_ENTRY) == DEAL_ENTRY_IN)
+         if(type == DEAL_TYPE_BUY || type == DEAL_TYPE_SELL)
             Enqueue((ulong)HistoryDealGetInteger(d, DEAL_POSITION_ID));
         }
    for(int i = 0; i < PositionsTotal(); i++)

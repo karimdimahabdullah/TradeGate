@@ -13,7 +13,12 @@ export function SyncPill() {
     : s.pending || s.state === 'syncing' ? [`Saving${q}`, '', RefreshCw]
     : ['Synced', 'ok', Cloud];
   const body = <><Icon className="icon" aria-hidden />{label}</>;
-  return s.state === 'auth'
-    ? <button className={`badge pill ${cls}`} onClick={() => location.assign(`/api/signin?to=${encodeURIComponent(location.pathname + location.search)}`)} title="Login expired: sign in again. Queued trades are kept.">{body}</button>
-    : <span className={`badge pill ${cls}`} title={s.message} role="status">{body}</span>;
+  // One live region that stays mounted, so the switch to "Sign in again" (a button) is announced too.
+  return (
+    <span role="status">
+      {s.state === 'auth'
+        ? <button className={`badge pill ${cls}`} onClick={() => location.assign(`/api/signin?to=${encodeURIComponent(location.pathname + location.search)}`)} title="Login expired: sign in again. Queued trades are kept.">{body}</button>
+        : <span className={`badge pill ${cls}`} title={s.message}>{body}</span>}
+    </span>
+  );
 }

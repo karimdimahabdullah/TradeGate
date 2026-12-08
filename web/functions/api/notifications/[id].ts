@@ -16,7 +16,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     .bind(b.read_at ?? null, b.updated_at, new Date().toISOString(), id, b.updated_at).run();
   if (res.meta.changes === 0) {
     const row = await env.DB.prepare(`SELECT ${NOTE_COLS} FROM notifications WHERE id = ?`).bind(id).first<Parameters<typeof noteOf>[0]>();
-    if (!row) return Response.json({ error: 'unknown notification' }, { status: 404 });
+    if (!row) return Response.json({ error: 'unknown notification', code: 'gone' }, { status: 404 });
     return Response.json({ error: 'server copy is newer', server: noteOf(row) }, { status: 409 });
   }
   return Response.json({ ok: true });

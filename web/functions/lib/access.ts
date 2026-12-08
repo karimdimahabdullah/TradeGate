@@ -57,7 +57,9 @@ export function sameSitePath(to: string | null): string {
   const base = 'https://tradegate.invalid';
   try {
     const u = new URL(to ?? '/', base);
-    return u.origin === base ? u.pathname + u.search + u.hash : '/';
+    const p = u.pathname + u.search + u.hash;
+    // "/.//evil.com" keeps our origin but normalizes to "//evil.com", which a browser follows to another site.
+    return u.origin === base && !p.startsWith('//') && !p.startsWith('/\\') ? p : '/';
   } catch {
     return '/';
   }

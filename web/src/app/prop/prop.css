@@ -5,11 +5,6 @@
 .st-passed { color: var(--gain-text) !important; }
 .st-failed { color: var(--loss-text) !important; }
 
-.pill { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); font-size: 13px; font-weight: 500; }
-.pill.ok { color: var(--gain-text); background: var(--gain-soft); border-color: var(--gain-muted); }
-.pill.bad { color: var(--loss-text); background: var(--loss-soft); border-color: color-mix(in srgb, var(--loss) 35%, transparent); }
-.pill.warn { color: var(--warn-text); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
-
 .pstatus { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pstatus::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .pstatus.active { color: var(--accent-text); background: var(--accent-soft); }
@@ -23,7 +18,6 @@
 .pcard-link { color: inherit; text-decoration: none; }
 .pcard-link:focus-visible { outline: none; }
 .pcard-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; } /* whole card clickable */
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .pcard-h { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); }
 .pcard-h h3 { font: 600 15px/1.3 var(--font-display); color: var(--text); }
 .pcard-h p { margin: 2px 0 0; font-size: 12px; }
@@ -46,12 +40,10 @@
 .ptable th { text-align: left; font-weight: 500; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .ptable td { padding: 10px; border-bottom: 1px solid var(--border); }
 .ptable tbody tr { cursor: pointer; }
-.ptable tbody tr:hover, .ptable tbody tr:focus-visible { background: var(--surface-2); outline: none; }
+.ptable tbody tr:hover { background: var(--surface-2); }
+.ptable tbody tr:focus-visible { background: var(--surface-2); outline: 2px solid var(--ring); outline-offset: -2px; }
 .ptable .r { text-align: right; }
 .ptable td.muted { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
-.t-ok { color: var(--gain-text); }
-.t-warn { color: var(--warn-text); }
-.t-bad { color: var(--loss-text); }
 
 /* detail */
 .pstatus-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px var(--space-4); margin-bottom: var(--space-3); font-size: 14px; border-left: 4px solid var(--accent); }
@@ -82,9 +74,6 @@
 .ptrades li .r { margin-left: auto; }
 
 /* forms */
-.field select { width: 100%; min-height: 38px; padding: 8px 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
-.field select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.field small { font-weight: 400; min-height: 1em; }
 .pform-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
 .ppreset { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: var(--space-2) var(--space-3); align-items: end; margin-bottom: var(--space-3); }
 .ppreset-note { grid-column: 1 / -1; margin: 0; font-size: 12px; }
@@ -142,8 +131,8 @@
   .ptable thead { display: none; }
   .ptable tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
   .ptable td { display: none; padding: 0; border: 0; text-align: left; }
-  .ptable td:first-child { display: block; grid-column: 1 / 3; overflow-wrap: anywhere; } /* long account names wrap */
-  .ptable td:nth-child(4) { display: block; justify-self: end; }
+  .ptable td.pt-name { display: block; grid-column: 1 / 3; overflow-wrap: anywhere; } /* long account names wrap */
+  .ptable td.pt-status { display: block; justify-self: end; }
   .ptable td[data-l] { display: block; white-space: nowrap; }
   .ptable td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--text-3); }
 }
