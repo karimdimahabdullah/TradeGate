@@ -16,6 +16,7 @@ import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import './journal.css';
 
+const TOUCH = matchMedia('(pointer: coarse)').matches; // phone: no Ctrl+V or drag-and-drop
 const selectedFromUrl = () => new URLSearchParams(location.search).get('week');
 const select = (id: string) => history.replaceState(null, '', `/journal?week=${id}`);
 
@@ -448,7 +449,7 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
       ) : (
         <button className="drop" onClick={() => fileRef.current?.click()} disabled={busy}>
           <ImagePlus className="icon" aria-hidden />
-          {busy ? 'Compressing…' : 'Paste a screenshot (Ctrl+V), drop it here, or click to choose (several at once is fine)'}
+          {busy ? 'Compressing…' : TOUCH ? 'Tap to choose screenshots (several at once is fine)' : 'Paste a screenshot (Ctrl+V), drop it here, or click to choose (several at once is fine)'}
         </button>
       )}
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />

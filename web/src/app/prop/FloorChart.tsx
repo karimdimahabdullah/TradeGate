@@ -34,11 +34,11 @@ export function FloorChart({ days, startBalance, format, height = 260 }: { days:
       {width > 0 && (
         <svg width={width} height={height} role="img" tabIndex={0}
           aria-label={`Balance vs drawdown floor over ${days.length} trading days. Latest balance ${format(pts.at(-1)!.close)}, floor ${format(pts.at(-1)!.floor)}.`}
-          onMouseMove={(e) => {
+          onPointerMove={(e) => {
             const x = e.clientX - e.currentTarget.getBoundingClientRect().left - pad.l;
             setHover(Math.max(0, Math.min(pts.length - 1, Math.round((x / (iw || 1)) * (pts.length - 1)))));
           }}
-          onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)}
+          onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight') setHover((v) => Math.min(pts.length - 1, (v ?? -1) + 1));
             if (e.key === 'ArrowLeft') setHover((v) => Math.max(0, (v ?? pts.length) - 1));

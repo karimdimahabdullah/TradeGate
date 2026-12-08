@@ -2,7 +2,7 @@ import { Cloud, CloudOff, LogIn, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { syncStatus } from '../lib/sync';
 
-/** Sync state as text + icon (never colour alone). Expired login → click to reload and sign in. */
+/** Sync state as text + icon (never colour alone). Expired login → click to sign in (via /api/signin, which the offline copy can't intercept). */
 export function SyncPill() {
   const s = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
   const q = s.pending ? ` · ${s.pending} queued` : '';
@@ -14,6 +14,6 @@ export function SyncPill() {
     : ['Synced', 'ok', Cloud];
   const body = <><Icon className="icon" aria-hidden />{label}</>;
   return s.state === 'auth'
-    ? <button className={`badge pill ${cls}`} onClick={() => location.reload()} title="Login expired: reload to sign in. Queued trades are kept.">{body}</button>
+    ? <button className={`badge pill ${cls}`} onClick={() => location.assign(`/api/signin?to=${encodeURIComponent(location.pathname + location.search)}`)} title="Login expired: sign in again. Queued trades are kept.">{body}</button>
     : <span className={`badge pill ${cls}`} title={s.message} role="status">{body}</span>;
 }

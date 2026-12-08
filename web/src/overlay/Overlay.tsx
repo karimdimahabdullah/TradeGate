@@ -87,10 +87,19 @@ export function Overlay() {
   return <OverlayPanel win={window} pip={CAN_PIP ? { label: 'Pop out', onClick: () => void popOut().catch(console.error) } : null} />;
 }
 
+/** Own component: sync status changes every 15 s and must not re-render (and re-evaluate) the whole panel. */
+function ConflictBanner() {
+  const { conflict } = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
+  return conflict ? (
+    <div className="banner warn" role="status">
+      {conflict} <button className="btn btn-sm" onClick={clearConflict}>Dismiss</button>
+    </div>
+  ) : null;
+}
+
 function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick: () => void } | null }) {
   const rs = useRules();
   const pairs = usePairs();
-  const status = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
   const activeQ = useLive(
     () => db.trades.filter((t) => t.state !== 'LOGGED' && !t.deleted_at).toArray()
       .then((a) => a.sort((x, y) => y.created_at.localeCompare(x.created_at))),
@@ -371,11 +380,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
         </div>
       </header>
 
-      {status.conflict && (
-        <div className="banner warn" role="status">
-          {status.conflict} <button className="btn btn-sm" onClick={clearConflict}>Dismiss</button>
-        </div>
-      )}
+      <ConflictBanner />
 
       <Strip trades={logged} mode={mode} />
       {account && accountEval && (

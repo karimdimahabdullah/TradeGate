@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type CryptoKey, type JWTVerifyGetKey } from 'jose';
-import { verifyAccessJwt, verifyServiceJwt } from './access';
+import { sameSitePath, verifyAccessJwt, verifyServiceJwt } from './access';
 
 const TEAM = 'myteam.cloudflareaccess.com';
 const AUD = 'aud-tag-123';
@@ -78,4 +78,10 @@ describe('verifyServiceJwt (MT5 EA via an Access service token)', () => {
   test('rejects a token signed by another key', async () => {
     await expect(verifyServiceJwt(await sign({ common_name: CLIENT }, { key: otherPriv }), scfg())).rejects.toThrow();
   });
+});
+
+test('sign-in return path stays on this site', () => {
+  expect(sameSitePath('/overlay?desktop=1')).toBe('/overlay?desktop=1');
+  expect(sameSitePath(null)).toBe('/');
+  for (const bad of ['//evil.com/x', '/\\evil.com', 'https://evil.com/', 'javascript:alert(1)']) expect(sameSitePath(bad)).toBe('/');
 });

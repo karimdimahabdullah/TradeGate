@@ -59,7 +59,7 @@ export function SettingsPage() {
           <div className="row" style={{ marginTop: 16 }}>
             <label className="field">
               <span>Add a pair</span>
-              <input value={input} placeholder="e.g. GBPUSD" onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+              <input value={input} placeholder="e.g. GBPUSD" autoCapitalize="characters" autoCorrect="off" spellCheck={false} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
             </label>
             <button className="btn" onClick={add}>Add</button>
             <button className="btn btn-primary" onClick={save} disabled={!draft}>Save pairs</button>

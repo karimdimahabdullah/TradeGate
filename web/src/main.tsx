@@ -1,17 +1,11 @@
 import './styles/tokens.css';
 import './lib/theme'; // applies the saved theme before first paint
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { DashboardPage } from './app/dashboard/Dashboard';
-import { JournalPage } from './app/journal/JournalPage';
-import { PropPage } from './app/prop/PropPage';
-import { SettingsPage } from './app/pages';
-import { TradesPage } from './app/TradesPage';
 import { refreshAlerts } from './lib/alerts';
 import { purgeLocal } from './lib/backup';
 import { startSync } from './lib/sync';
-import { Overlay } from './overlay/Overlay';
 
 // Service worker: app shell works offline; new deploys activate on next load (desktop shell included).
 registerSW({ immediate: true });
@@ -19,24 +13,27 @@ startSync();
 void refreshAlerts(); // re-register this device for push so alerts can't silently stop (see alerts.ts)
 void purgeLocal(); // drop soft-deleted records older than 30 days from this device
 
-const routes: Record<string, () => React.JSX.Element> = {
-  '/': DashboardPage,
-  '/dashboard': DashboardPage,
-  '/trades': TradesPage,
-  '/journal': JournalPage,
-  '/prop': PropPage,
-  '/settings': SettingsPage,
-  '/overlay': Overlay,
+// Each page loads on demand (the overlay/PiP window doesn't pull in the dashboard, journal PDF code, etc.).
+const routes: Record<string, React.LazyExoticComponent<() => React.JSX.Element>> = {
+  '/': lazy(() => import('./app/dashboard/Dashboard').then((m) => ({ default: m.DashboardPage }))),
+  '/trades': lazy(() => import('./app/TradesPage').then((m) => ({ default: m.TradesPage }))),
+  '/journal': lazy(() => import('./app/journal/JournalPage').then((m) => ({ default: m.JournalPage }))),
+  '/prop': lazy(() => import('./app/prop/PropPage').then((m) => ({ default: m.PropPage }))),
+  '/settings': lazy(() => import('./app/pages').then((m) => ({ default: m.SettingsPage }))),
+  '/overlay': lazy(() => import('./overlay/Overlay').then((m) => ({ default: m.Overlay }))),
 };
+routes['/dashboard'] = routes['/'];
 
 function NotFound() {
   return <p style={{ padding: 24 }}>Page not found. <a href="/dashboard">Go to the dashboard</a></p>;
 }
 
-const View = routes[location.pathname.replace(/\/$/, '') || '/'] ?? NotFound;
+const View: React.ComponentType = routes[location.pathname.replace(/\/$/, '') || '/'] ?? NotFound;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <View />
+    <Suspense fallback={null}>
+      <View />
+    </Suspense>
   </StrictMode>,
 );

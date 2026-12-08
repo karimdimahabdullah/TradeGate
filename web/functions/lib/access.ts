@@ -51,3 +51,14 @@ export async function verifyServiceJwt(token: string | null, cfg: Omit<AccessCon
   if (payload.common_name !== cfg.clientId) throw new Error('service token not allowed');
   return cfg.clientId;
 }
+
+/** Where /api/signin may send you back to: a path on this site only (never another site, e.g. "//evil.com"). */
+export function sameSitePath(to: string | null): string {
+  const base = 'https://tradegate.invalid';
+  try {
+    const u = new URL(to ?? '/', base);
+    return u.origin === base ? u.pathname + u.search + u.hash : '/';
+  } catch {
+    return '/';
+  }
+}

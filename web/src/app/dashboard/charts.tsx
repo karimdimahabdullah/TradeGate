@@ -60,7 +60,7 @@ export function LineChart({ points, format, height = 220, title, summary }: {
     <div ref={ref} className="chart" style={{ height }}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={`${title}. ${summary}`}
-          onMouseMove={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())} onMouseLeave={() => setHover(null)}
+          onPointerMove={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(null)}
           tabIndex={0} onKeyDown={(e) => {
             if (e.key === 'ArrowRight') setHover((v) => Math.min(points.length - 1, (v ?? -1) + 1));
             if (e.key === 'ArrowLeft') setHover((v) => Math.max(0, (v ?? points.length) - 1));

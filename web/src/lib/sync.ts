@@ -346,6 +346,8 @@ export function startSync() {
   void sync();
   addEventListener('online', () => void sync());
   addEventListener('focus', () => void sync());
+  // Phone app brought back to the front: the 15 s timer may have been frozen in the background.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void sync(); });
   let tick = 0;
   // Every 15 s while visible; once a minute in a hidden tab (keeps D1/Functions free-tier usage low).
   setInterval(() => { if (!document.hidden || ++tick % 4 === 0) void sync(); }, 15_000);

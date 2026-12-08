@@ -160,4 +160,5 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
   .tri button, .seg button { min-height: 44px; }
   .chip { height: 44px; }
   .chip button { width: 40px; height: 40px; }
+  kbd { display: none; } /* keyboard shortcut hints mean nothing on a phone */
 }

@@ -87,7 +87,7 @@ export function AlertBell() {
 const STATE_TEXT: Record<AlertState, string> = {
   on: 'On for this device.',
   off: 'Off on this device.',
-  blocked: 'Blocked by the browser: allow notifications for this site (lock icon in the address bar → Notifications → Allow), then try again.',
+  blocked: 'Blocked by the browser: allow notifications for this site (lock icon in the address bar → Notifications → Allow), then try again. In the phone app: Android Settings → Apps → TradeGate (or your browser) → Notifications → Allow.',
   unsupported: 'This browser cannot receive push alerts. On iPhone, add TradeGate to the Home Screen first (Share → Add to Home Screen) and open it from there.',
   'not-set-up': 'Push is not set up on the server yet.',
 };
