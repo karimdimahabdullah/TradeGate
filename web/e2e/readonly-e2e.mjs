@@ -1,0 +1,27 @@
+// Trade drawer is read-only (no inputs, no Save), Delete still works. Expects seed100 data on local wrangler.
+import puppeteer from 'puppeteer-core';
+const B = 'http://127.0.0.1:8788', OUT = process.argv[2];
+let fail = 0; const ok = (c, m) => { if (!c) fail++; console.log(c ? 'PASS' : 'FAIL', m); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const browser = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const p = await browser.newPage(); await p.setViewport({ width: 1366, height: 860 });
+const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto(`${B}/trades`, { waitUntil: 'networkidle0' });
+await p.waitForFunction(() => document.querySelectorAll('table.log tbody tr').length > 0, { timeout: 30000 });
+const before = await p.$$eval('table.log tbody tr', (r) => r.length);
+await p.click('table.log tbody tr');
+await p.waitForSelector('.drawer');
+ok(await p.$$eval('.drawer input, .drawer textarea, .drawer select', (e) => e.length) === 0, 'no input fields in the trade view');
+ok(!(await p.$('.drawer ::-p-text(Save changes)')), 'no Save button');
+ok((await p.$eval('.drawer', (d) => d.innerText)).includes('read-only record'), 'labelled read-only');
+ok(await p.$$eval('.trade-facts div', (d) => d.length) === 10, 'shows 10 trade facts (incl. Account, phase 9)');
+await p.screenshot({ path: `${OUT}/trade-readonly.png` });
+await p.click('.drawer-f .btn'); await wait(200);
+ok(!!(await p.$('.drawer ::-p-text(Delete this trade?)')), 'Delete asks for confirmation');
+await p.click('.drawer-f .btn'); await wait(800);
+ok(!(await p.$('.drawer')), 'drawer closes after delete');
+const after = await p.$eval('.log-more, section', () => document.body.innerText.match(/(\d+) live trades/)?.[1]);
+ok(Number(after) === 99, `trade count 100 → ${after}`);
+ok((await p.evaluate(() => document.body.innerText)).includes('Recently deleted'), 'deleted trade listed under Recently deleted');
+ok(errs.length === 0, `no page errors ${errs.join(' | ')}`);
+console.log(`${fail} failed`); await browser.close(); process.exit(fail ? 1 : 0);

@@ -16,3 +16,6 @@ android/local.properties
 *.p12
 *.pfx
 *keystore-password*
+
+# e2e test output (throwaway databases, screenshots, logs)
+web/e2e/out/

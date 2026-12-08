@@ -1,0 +1,10 @@
+{
+  "name": "tradegate-e2e",
+  "version": "1.0.0",
+  "description": "Browser e2e suites for TradeGate (puppeteer-core + local Edge). Run: powershell -File run.ps1",
+  "type": "module",
+  "dependencies": {
+    "puppeteer-core": "^24.43.1"
+  },
+  "private": true
+}

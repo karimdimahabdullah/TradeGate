@@ -1,0 +1,23 @@
+// LOCAL TEST DB ONLY: one prop challenge + one OPEN checklist trade (so the overlay shows the exit form with P&L).
+import puppeteer from 'puppeteer-core';
+const B = 'http://127.0.0.1:8788';
+const put = (path, body) => fetch(B + path, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const rules = { start_balance: 5000, max_dd: 500, dd_type: 'static', lock_level: null, daily_loss: 250, profit_target: 500, min_days: 3, consistency_pct: null, day_boundary: 'utc' };
+const CID = crypto.randomUUID();
+console.log('challenge', (await put(`/api/challenges/${CID}`, { id: CID, name: 'Test 5K Phase 1', firm: 'FundingPips', phase: 'Phase 1', start_date: '2026-11-01', rules, txns: [], created_at: '2026-11-01T00:00:00.000Z', updated_at: '2026-11-01T00:00:00.000Z', deleted_at: null })).status);
+const { trades } = await (await fetch(`${B}/api/trades?since=`)).json();
+const t = trades.find((x) => x.state === 'LOGGED' && x.mode === 'LIVE');
+const now = new Date().toISOString();
+const open = { ...t, id: crypto.randomUUID(), state: 'OPEN', exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, pnl: null, logged_at: null, opened_at: now, created_at: now, updated_at: now, broken_rules: [] };
+if (!trades.some((x) => x.state === 'OPEN')) console.log('open trade', (await put(`/api/trades/${open.id}`, open)).status);
+const b = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const p = await b.newPage();
+await p.setViewport({ width: 360, height: 800, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+await p.goto(`${B}/prop`, { waitUntil: 'networkidle0' });
+await p.waitForSelector('.ptable tbody tr', { timeout: 20000 }).catch(() => {});
+console.log('prop', JSON.stringify(await p.evaluate(() => { const s = document.querySelector('.ptable-scroll'); const doc = document.documentElement;
+  return { table: s && [s.clientWidth, s.scrollWidth], page: doc.scrollWidth - doc.clientWidth, shown: s && [...document.querySelectorAll('.ptable thead th')].filter((th) => getComputedStyle(th).display !== 'none').map((th) => th.textContent) }; })));
+await p.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });
+await new Promise((r) => setTimeout(r, 4000));
+console.log('overlay inputs', JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('label.field')].map((l) => `${l.querySelector('span')?.textContent}=${l.querySelector('input')?.inputMode || 'text'}`))));
+await b.close();

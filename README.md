@@ -85,8 +85,12 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
+npm run build; powershell -File e2e\run.ps1   # browser tests (18 suites, ~12 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
+
+Browser tests need Microsoft Edge and `npm install` once in `web/e2e`. They never touch the live site; output
+(databases, screenshots, logs) goes to `web/e2e/out/`. Run one suite with `-Suites alerts-e2e`.
 
 If you added a migration in `web/migrations/`, apply it **before** deploying:
 `npm run db:migrate:remote`.
