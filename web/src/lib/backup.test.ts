@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { newWeek } from '../shared/journal';
-import { BACKUP_FORMAT, isNewer, parseBackup, tradesToCsv, type Backup } from './backup';
+import { BACKUP_FORMAT, isNewer, isOldSeenNote, parseBackup, tradesToCsv, type Backup } from './backup';
 import { newTrade, type Trade } from './trade';
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -70,4 +70,11 @@ describe('isNewer (restore never overwrites newer data)', () => {
   ])('local %s vs backup %s → %s', (local, incoming, want) => {
     expect(isNewer(local ? { updated_at: local } : undefined, { updated_at: incoming })).toBe(want);
   });
+});
+
+test('only seen alerts older than 90 days are purged from the device', () => {
+  const now = Date.parse('2026-12-08T00:00:00.000Z');
+  expect(isOldSeenNote({ read_at: '2026-01-02T00:00:00.000Z', created_at: '2026-09-01T00:00:00.000Z' }, now)).toBe(true); // 98 days, seen
+  expect(isOldSeenNote({ read_at: null, created_at: '2026-01-01T00:00:00.000Z' }, now)).toBe(false); // never seen: kept
+  expect(isOldSeenNote({ read_at: '2026-11-01T00:00:00.000Z', created_at: '2026-10-01T00:00:00.000Z' }, now)).toBe(false); // 68 days
 });

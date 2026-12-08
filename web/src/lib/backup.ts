@@ -174,9 +174,14 @@ export async function restoreBackup(file: File) {
 }
 
 const PURGE_AFTER = 30 * 86_400_000;
+const NOTE_KEEP = 90 * 86_400_000; // same rule as the server's daily purge (functions/api/trades/index.ts)
+/** A seen alert older than 90 days: the bell only shows the latest 30, and "New" marks need unread ones only. */
+export const isOldSeenNote = (n: { read_at: string | null; created_at: string }, now: number) =>
+  !!n.read_at && n.created_at < new Date(now - NOTE_KEEP).toISOString();
 /**
  * Soft-deleted trades, weeks and challenges older than 30 days are removed from this device (the server purges its copy too).
  * Rows still waiting in an outbox are kept, so a delete that hasn't reached the server yet is not lost.
+ * Seen alerts older than 90 days are removed too (unseen ones are always kept).
  */
 export async function purgeLocal(now = Date.now()) {
   const cutoff = new Date(now - PURGE_AFTER).toISOString();
@@ -189,6 +194,11 @@ export async function purgeLocal(now = Date.now()) {
     }
     for (const c of await db.challenges.filter((x) => !!x.deleted_at && x.deleted_at < cutoff).toArray()) {
       if (!(await db.challengeOutbox.get(c.id))) await db.challenges.delete(c.id);
+    }
+  });
+  await db.transaction('rw', [db.notes, db.noteOutbox], async () => {
+    for (const n of await db.notes.filter((x) => isOldSeenNote(x, now)).toArray()) {
+      if (!(await db.noteOutbox.get(n.id))) await db.notes.delete(n.id); // "seen" not yet sent to the server: keep
     }
   });
 }
