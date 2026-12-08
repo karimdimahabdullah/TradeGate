@@ -144,14 +144,14 @@ function AccountsTable({ rows, onOpen }: { rows: { c: Challenge; e: Evaluation }
               <tr key={c.id} onClick={() => onOpen(c.id)} tabIndex={0} onKeyDown={(k) => k.key === 'Enter' && onOpen(c.id)}>
                 <td><strong>{c.name}</strong></td><td>{c.firm}</td><td>{c.phase}</td><td><StatusBadge s={e.status} /></td>
                 <td className="muted">{e.reason ?? ''}</td>
-                <td className={`r num ${e.netPnl >= 0 ? 'ok' : 'bad'}`}>{money(e.netPnl, true)}</td>
+                <td className={`r num ${e.netPnl >= 0 ? 'ok' : 'bad'}`} data-l="P&L">{money(e.netPnl, true)}</td>
                 <td className="r num">{money(e.balance)}</td>
                 <Mt5Cell login={c.mt5_login} />
                 <td className="r num">{money(Math.max(0, e.buffer))}</td>
-                <td className={`r num t-${band(e.bufferPct)}`}>{pct(e.bufferPct)}</td>
+                <td className={`r num t-${band(e.bufferPct)}`} data-l="Buffer">{pct(e.bufferPct)}</td>
                 <td className="r num">{c.rules.profit_target == null ? '–' : pct(e.targetPct)}</td>
                 <td className="r num">{e.consistency ? pct(e.consistency.score) : '–'}</td>
-                <td className="r num">{e.tradingDays} / {c.rules.min_days}</td>
+                <td className="r num" data-l="Days">{e.tradingDays} / {c.rules.min_days}</td>
               </tr>
             ))}
           </tbody>

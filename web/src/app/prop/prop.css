@@ -134,10 +134,16 @@
 .ptx li > .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 @media (max-width: 700px) { .ppreset-wide { grid-column: auto; } .psave { grid-template-columns: minmax(0, 1fr); } }
 
-/* Phones: "All accounts" keeps Account, Status, P&L, Buffer % and Days; every challenge's full numbers are on its card above. */
+/* Phones: "All accounts" becomes one small card per account (name + status, then labelled P&L, Buffer, Days), so
+   nothing scrolls sideways or gets cut off; every challenge's full numbers are on its card above. */
 @media (max-width: 600px) {
-  .ptable { min-width: 0; white-space: normal; font-size: 12px; } /* long account names wrap instead of pushing the table wide */
-  .ptable :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(7), :nth-child(8), :nth-child(9), :nth-child(11), :nth-child(12)) { display: none; }
-  .ptable :is(th, td) { padding-inline: 6px; }
-  .ptable td.num { white-space: nowrap; } /* "0 / 3" and money stay on one line */
+  .ptable-scroll { overflow: visible; margin: 0; padding: 0; }
+  .ptable, .ptable tbody { display: block; white-space: normal; }
+  .ptable thead { display: none; }
+  .ptable tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .ptable td { display: none; padding: 0; border: 0; text-align: left; }
+  .ptable td:first-child { display: block; grid-column: 1 / 3; overflow-wrap: anywhere; } /* long account names wrap */
+  .ptable td:nth-child(4) { display: block; justify-self: end; }
+  .ptable td[data-l] { display: block; white-space: nowrap; }
+  .ptable td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--text-3); }
 }
