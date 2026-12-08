@@ -37,9 +37,9 @@ export function TradesPage() {
   // Deep link from an alert: /trades?t=<id> opens that trade.
   const linked = new URLSearchParams(location.search).get('t');
   useEffect(() => {
-    const t = linked && all.find((x) => x.id === linked);
+    const t = linked && unseen.ready && all.find((x) => x.id === linked); // wait for alerts too, or "seen" marks nothing
     if (t) { open(t); history.replaceState(null, '', '/trades'); }
-  }, [linked, all.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [linked, all.length, unseen.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Shell

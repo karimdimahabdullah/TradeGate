@@ -18,8 +18,11 @@ export const useNotes = () => useLive(() => db.notes.orderBy('created_at').rever
 
 /** Trade ids and MT5 position ids that have an alert you haven't seen yet ("New"). */
 export function useUnseen() {
-  const unread = useLive(() => db.notes.filter((n) => !n.read_at).toArray(), []) ?? [];
+  const loaded = useLive(() => db.notes.filter((n) => !n.read_at).toArray(), []);
+  const unread = loaded ?? [];
   return {
+    /** False until this device's alerts have loaded (marking seen before that would mark nothing). */
+    ready: loaded !== undefined,
     trade: (id: string) => unread.some((n) => n.trade_id === id),
     mt5: (id: string) => unread.some((n) => n.mt5_id === id),
     /** Opening a trade / acting on an Inbox row marks its alerts seen. */
