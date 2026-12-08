@@ -49,4 +49,17 @@ export async function disableAlerts(): Promise<AlertState> {
   return 'off';
 }
 
+/**
+ * Called at every app start: if this device has alerts on, send its subscription to the server again (the save is an
+ * upsert, so repeating it is harmless). Heals the case where the server dropped it (push service said 404/410) or the
+ * browser rotated it, which would otherwise leave Settings saying "on" while no alerts arrive.
+ * shortcut: no `pushsubscriptionchange` handler in the service worker (Chromium rarely fires it); a rotated
+ * subscription is re-sent the next time the app opens. Upgrade if alerts ever stop while the app stays closed for days.
+ */
+export async function refreshAlerts() {
+  if (!supported() || Notification.permission !== 'granted') return;
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  if (sub) await fetch('/api/push', json({ endpoint: sub.endpoint, device: deviceId() })).catch(() => null);
+}
+
 export const testAlert = () => fetch('/api/push/test', json({})).then((r) => (r.ok ? r.json() as Promise<{ devices: number }> : null)).catch(() => null);

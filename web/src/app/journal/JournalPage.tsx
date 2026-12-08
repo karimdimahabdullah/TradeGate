@@ -12,6 +12,7 @@ import { isViolation, type Trade } from '../../lib/trade';
 import {
   defaultWeekStart, newWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
+import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import './journal.css';
 
@@ -216,9 +217,12 @@ function PdfThumb({ week, trades }: { week: Week; trades: Trade[] }) {
   const [src, setSrc] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    // Phones: no previews (each is a full A4 page render; a list of weeks could exhaust a low-RAM phone). The button
+    // still downloads the PDF. Elsewhere: wait 2 s so autosaves while typing don't re-render on every keystroke pause.
+    if (matchMedia('(max-width: 600px)').matches) return;
     let live = true;
-    weekPreview(week, trades).then((u) => live && setSrc(u)).catch(() => {});
-    return () => { live = false; };
+    const t = setTimeout(() => weekPreview(week, trades).then((u) => live && setSrc(u)).catch(() => {}), 2000);
+    return () => { live = false; clearTimeout(t); };
   }, [week.id, week.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
   const download = async () => {
     setBusy(true);
@@ -474,6 +478,7 @@ function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean;
 
 function Lightbox({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   const url = useImageUrl(id);
+  useBackCloses(true, onClose);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', esc);

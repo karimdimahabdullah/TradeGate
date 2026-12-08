@@ -22,6 +22,8 @@ export interface Backup {
   weeks: Week[];
   challenges?: Challenge[]; // added with prop tracking; older backups have none
   images: { id: string; data: string }[]; // base64 bytes
+  // Your versions that lost a sync conflict (db.conflicts), kept for reference only: restore does not apply them.
+  conflicts?: unknown[];
 }
 
 export const isNewer = (local: { updated_at: string } | undefined, incoming: { updated_at: string }) =>
@@ -119,7 +121,7 @@ export async function exportJson() {
 
 /** Full backup file. Screenshots not on this device are fetched from the server; returns how many could not be included. */
 export async function downloadBackup(): Promise<{ trades: number; weeks: number; images: number; missing: number }> {
-  const [trades, weeks, challenges, pairsRow] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs')]);
+  const [trades, weeks, challenges, pairsRow, conflicts] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs'), db.conflicts.toArray()]);
   const ids = [...new Set(weeks.flatMap((w) => imageIdsOf(w.doc)))];
   const images: Backup['images'] = [];
   let missing = 0;
@@ -130,7 +132,7 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
   }
   const backup: Backup = {
     format: BACKUP_FORMAT, version: 1, created_at: new Date().toISOString(),
-    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], trades, weeks, challenges, images,
+    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], trades, weeks, challenges, images, conflicts,
   };
   download(`tradegate-backup-${stamp()}.json`, new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   await db.meta.put({ key: 'lastBackupAt', value: backup.created_at });

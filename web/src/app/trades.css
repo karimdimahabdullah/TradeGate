@@ -57,15 +57,20 @@
 }
 
 @media (max-width: 900px) {
-  .block { grid-template-columns: 1fr; gap: var(--space-2); }
-  .stats { grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+  /* minmax(0, …): a plain 1fr column can't shrink below its content, which pushed boxes and stats past the card on phones */
+  .block { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+  .stats div { min-width: 0; }
   .table-wrap { margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); }
+}
+@media (max-width: 600px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* 2×2 on phones: four numbers side by side ran together */
 }
 
 .page-actions { flex-wrap: wrap; align-items: center; }
 .drawer-wide { width: min(620px, 100%); }
 .chip-toggle { min-width: 44px; height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); font: 500 12px var(--font-mono); }
-.chip-toggle.on { background: var(--loss); border-color: var(--loss); color: #fff; }
+.chip-toggle.on { background: var(--loss-fill); border-color: var(--loss-fill); color: #fff; }
 .small { font-size: 12px; }
 .preview { min-width: 560px; }
 .row-bad td { background: var(--loss-soft); }

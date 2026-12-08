@@ -191,7 +191,13 @@ const toJpeg = (c: HTMLCanvasElement) =>
 
 export async function downloadWeekPdf(week: Week, trades: Trade[]) {
   const pages = await renderWeek(week, trades);
-  const blob = jpegPdf(await Promise.all(pages.map(async (c) => ({ jpeg: await toJpeg(c), w: c.width, h: c.height }))));
+  // One page at a time, freeing each full-size canvas once encoded: low-RAM phones can't hold them all at once.
+  const jpegs: { jpeg: Uint8Array; w: number; h: number }[] = [];
+  for (const c of pages) {
+    jpegs.push({ jpeg: await toJpeg(c), w: c.width, h: c.height });
+    c.width = c.height = 0;
+  }
+  const blob = jpegPdf(jpegs);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `TradeGate week ${week.number} (${week.week_start}).pdf`;
@@ -200,18 +206,24 @@ export async function downloadWeekPdf(week: Week, trades: Trade[]) {
 }
 
 const previews = new Map<string, Promise<string>>();
+let queue: Promise<unknown> = Promise.resolve(); // previews render one after another, never all weeks at once
 /** Small image of page 1, cached per saved version of the week. */
 export function weekPreview(week: Week, trades: Trade[]): Promise<string> {
   const key = `${week.id}@${week.updated_at}`;
   if (!previews.has(key)) {
-    previews.set(key, renderWeek(week, trades, 1).then(([c]) => {
+    for (const k of previews.keys()) if (k.startsWith(`${week.id}@`)) previews.delete(k); // drop older versions
+    const job = queue.then(() => renderWeek(week, trades, 1)).then(([c]) => {
       const s = document.createElement('canvas');
       s.width = 124; s.height = 175;
       const x = s.getContext('2d')!;
       x.imageSmoothingQuality = 'high';
       x.drawImage(c, 0, 0, s.width, s.height);
-      return s.toDataURL('image/png');
-    }));
+      const url = s.toDataURL('image/png');
+      c.width = c.height = 0; // free the full-size page now
+      return url;
+    });
+    queue = job.catch(() => {});
+    previews.set(key, job);
   }
   return previews.get(key)!;
 }

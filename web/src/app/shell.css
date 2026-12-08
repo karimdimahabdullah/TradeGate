@@ -41,6 +41,7 @@
 .rules-table th { text-align: left; font-weight: 500; color: var(--text-3); padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .rules-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .rules-table tr:last-child td { border-bottom: 0; }
+@media (max-width: 600px) { .rules-table th:nth-child(3), .rules-table td:nth-child(3) { display: none; } .rules-table th, .rules-table td { padding-inline: 6px; } }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { alertState, disableAlerts, enableAlerts, testAlert, type AlertState } from '../../lib/alerts';
 import { db } from '../../lib/db';
 import { useLive } from '../../lib/live';
+import { useBackCloses } from '../controls';
 import { markSeen } from '../../lib/sync';
 import type { Note } from '../../shared/notify';
 import './alerts.css';
@@ -49,6 +50,7 @@ export function AlertBell() {
     addEventListener('mousedown', close); addEventListener('keydown', close);
     return () => { removeEventListener('mousedown', close); removeEventListener('keydown', close); };
   }, [open]);
+  useBackCloses(open, () => setOpen(false));
   const go = async (n: Note) => { await markSeen([n]); location.href = n.url; };
   return (
     <div className="bell" ref={box}>

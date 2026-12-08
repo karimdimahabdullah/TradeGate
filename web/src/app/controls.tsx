@@ -1,8 +1,29 @@
-import { useSyncExternalStore, type Ref } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type Ref } from 'react';
 import { undoDelete, undoStore } from '../lib/sync';
 import { fmtR } from '../lib/format';
 import { isViolation, type Trade } from '../lib/trade';
 import { outcome } from '../lib/metrics';
+
+/**
+ * Phone Back button closes this panel (drawer, popover, image viewer) instead of leaving the page or closing the app.
+ * While `open`, one extra history entry exists; Back pops it and we close. Closed another way (X, Escape, tap outside):
+ * we remove our entry ourselves so the history stays clean.
+ */
+export function useBackCloses(open: boolean, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose; // latest callback, without re-running the effect
+  useEffect(() => {
+    if (!open) return;
+    history.pushState({ tgPanel: true }, '');
+    let byBack = false;
+    const pop = () => { byBack = true; close.current(); };
+    addEventListener('popstate', pop);
+    return () => {
+      removeEventListener('popstate', pop);
+      if (!byBack && history.state?.tgPanel) history.back();
+    };
+  }, [open]);
+}
 
 /** Segmented single-choice control. */
 export function Seg<T extends string>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: string; onPick: (v: T) => void }) {
@@ -16,11 +37,13 @@ export function Seg<T extends string>({ label, options, value, onPick }: { label
   );
 }
 
-export function Field({ label, value, onChange, type = 'text', inputRef }: { label: string; value: string; onChange: (v: string) => void; type?: string; inputRef?: Ref<HTMLInputElement> }) {
+// signed: the value can be negative (P&L). Many Android number pads (inputMode decimal) have no minus key, so those
+// fields get the normal keyboard.
+export function Field({ label, value, onChange, type = 'text', inputRef, signed }: { label: string; value: string; onChange: (v: string) => void; type?: string; inputRef?: Ref<HTMLInputElement>; signed?: boolean }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <input ref={inputRef} type={type} inputMode={type === 'text' ? 'decimal' : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input ref={inputRef} type={type} inputMode={type === 'text' && !signed ? 'decimal' : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }

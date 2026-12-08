@@ -10,7 +10,7 @@ import { SeenMark, useUnseen } from './alerts/Alerts';
 import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
 import { BacktestActions } from './BacktestTools';
-import { SampleBoxes, Seg } from './controls';
+import { SampleBoxes, Seg, useBackCloses } from './controls';
 import { Placeholder, Shell } from './Shell';
 import './trades.css';
 
@@ -150,6 +150,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
   const entryRules = enabledRules(rs, 'entry');
   const [armDelete, setArmDelete] = useState(false);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  useBackCloses(true, onClose);
   const account = useLive(() => (t.account_id ? db.challenges.get(t.account_id) : Promise.resolve(undefined)), [t.account_id]);
 
   useEffect(() => {

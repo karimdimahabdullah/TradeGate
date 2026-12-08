@@ -11,7 +11,10 @@ import type { Trade } from './trade';
 /** Local-first store: every write lands here before any network call. */
 export const db = new Dexie('tradegate') as Dexie & {
   trades: EntityTable<Trade, 'id'>;
-  outbox: EntityTable<{ id: string }, 'id'>; // trade ids whose latest local version is not yet on the server
+  // Trade ids whose latest local version is not yet on the server. `base` = the server version the queued edit started
+  // from (sent as X-TG-Base; lets sync merge field by field when the server copy changed meanwhile, see merge.ts).
+  // Not indexed, so no schema version bump is needed.
+  outbox: EntityTable<{ id: string; base?: Trade }, 'id'>;
   conflicts: EntityTable<{ seq?: number; at: string; kind?: 'week' | 'challenge' | 'mt5' | 'note'; local: Trade | Week | Challenge | Mt5Doc | Note; server: Trade | Week | Challenge | Mt5Doc | Note }, 'seq'>; // versions that lost LWW
   meta: EntityTable<{ key: string; value: string }, 'key'>;
   weeks: EntityTable<Week, 'id'>;

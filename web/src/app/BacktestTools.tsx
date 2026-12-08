@@ -6,7 +6,7 @@ import { usePairs } from '../lib/settings';
 import { saveTrade } from '../lib/sync';
 import { EXIT_REASONS, type Direction } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
-import { Field, Seg } from './controls';
+import { Field, Seg, useBackCloses } from './controls';
 
 /** Buttons + drawers for adding BACKTEST trades by hand or from a CSV file. */
 export function BacktestActions({ rs }: { rs: RuleSet }) {
@@ -22,6 +22,7 @@ export function BacktestActions({ rs }: { rs: RuleSet }) {
 }
 
 function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useBackCloses(true, onClose);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', esc);

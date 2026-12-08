@@ -5,6 +5,9 @@ import type { Challenge } from '../shared/prop';
 import type { Mt5Doc } from '../shared/mt5';
 import type { Note } from '../shared/notify';
 import type { Trade } from './trade';
+import { mergeTrade } from './merge';
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export type PushResult<T = Trade> =
   | { kind: 'ok' }
@@ -13,14 +16,17 @@ export type PushResult<T = Trade> =
   | { kind: 'auth' } // Access session expired: needs re-login; queue is kept
   | { kind: 'error'; message: string };
 
+/** The server answered but failed (HTTP 5xx/4xx on a download): shown as a sync error, unlike being offline. */
+class ServerError extends Error {}
+
 const isJson = (r: Response) => (r.headers.get('content-type') ?? '').includes('application/json');
 const authLost = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400) || r.status === 401 || r.status === 403 || (r.ok && !isJson(r));
 
 /** PUT one record; classifies the outcome so the queue knows whether to keep, drop or reconcile it. */
-export async function push<T>(url: string, body: BodyInit, contentType: string, f: typeof fetch = fetch): Promise<PushResult<T>> {
+export async function push<T>(url: string, body: BodyInit, contentType: string, f: typeof fetch = fetch, extra: Record<string, string> = {}): Promise<PushResult<T>> {
   let res: Response;
   try {
-    res = await f(url, { method: 'PUT', redirect: 'manual', headers: { 'content-type': contentType, 'X-TG-Device': deviceId() }, body });
+    res = await f(url, { method: 'PUT', redirect: 'manual', headers: { 'content-type': contentType, 'X-TG-Device': deviceId(), ...extra }, body });
   } catch {
     return { kind: 'offline' };
   }
@@ -39,7 +45,27 @@ export function deviceId(): string {
   return id;
 }
 
-export const pushOne = (t: Trade, f: typeof fetch = fetch) => push<Trade>(`/api/trades/${t.id}`, JSON.stringify(t), 'application/json', f);
+// base = the server version the edit started from; the server refuses (409) if its copy changed since then.
+export const pushOne = (t: Trade, f: typeof fetch = fetch, base?: Trade) =>
+  push<Trade>(`/api/trades/${t.id}`, JSON.stringify(t), 'application/json', f, base ? { 'X-TG-Base': base.updated_at } : {});
+
+/**
+ * Per-record retry delay for saves the server rejects (e.g. HTTP 400/500): 15 s, doubling up to 1 h, so one bad record
+ * never hammers the server every 15 s forever. Offline / signed-out never counts (those stop the whole sync instead).
+ * In memory only: a reload retries at once.
+ */
+export function createBackoff(base = 15_000, max = 3_600_000) {
+  const state = new Map<string, { n: number; next: number }>();
+  return {
+    ready: (id: string, now = Date.now()) => (state.get(id)?.next ?? 0) <= now,
+    failed: (id: string, now = Date.now()) => {
+      const n = (state.get(id)?.n ?? 0) + 1;
+      state.set(id, { n, next: now + Math.min(max, base * 2 ** (n - 1)) });
+    },
+    ok: (id: string) => void state.delete(id),
+  };
+}
+const retry = createBackoff();
 
 /** Pull merge: take the server copy unless a local edit is still queued or local is newer. */
 export const acceptServer = <T extends { updated_at: string }>(local: T | undefined, server: T, pending: boolean) =>
@@ -129,9 +155,11 @@ async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind
   for (const { id } of await k.outbox.toArray()) {
     const d = await table.get(id);
     if (!d) { await k.outbox.delete(id); continue; }
+    if (!retry.ready(`${k.kind}:${id}`)) { onError(`${k.label(d)} save failed: retrying later`); continue; }
     const r = await push<T>(`${k.url}/${id}`, JSON.stringify(d), 'application/json');
     if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return 'stop'; }
-    if (r.kind === 'error') { onError(`${k.label(d)} save failed (${r.message})`); continue; }
+    if (r.kind === 'error') { retry.failed(`${k.kind}:${id}`); onError(`${k.label(d)} save failed (${r.message})`); continue; }
+    retry.ok(`${k.kind}:${id}`);
     await db.transaction('rw', k.table, k.outbox, db.conflicts, async () => {
       const cur = await table.get(id);
       if (r.kind === 'conflict') {
@@ -140,7 +168,7 @@ async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind
         await k.outbox.delete(id);
       } else if (cur?.updated_at === d.updated_at) await k.outbox.delete(id);
     });
-    if (r.kind === 'conflict') setStatus({ conflict: `${k.label(d)} was changed on another device; that newer version was kept (your copy is saved in conflicts).` });
+    if (r.kind === 'conflict') setStatus({ conflict: `${k.label(d)} was changed on another device; that newer version was kept (your copy is included in your next full backup).` });
   }
   return 'ok';
 }
@@ -152,7 +180,8 @@ async function pullDocs<T extends { id: string; updated_at: string }>(k: DocKind
   for (let pages = 0; pages < 50; pages++) {
     const since = (await db.meta.get(k.cursorKey))?.value ?? '';
     const res = await fetch(`${k.url}?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
-    if (authLost(res) || !res.ok) return false;
+    if (authLost(res)) return false;
+    if (!res.ok) throw new ServerError(`Download failed (${k.kind}: server answered HTTP ${res.status})`);
     const body = (await res.json()) as Record<string, unknown> & { cursor: string };
     const list = body[k.listKey] as T[];
     await db.transaction('rw', k.table, k.outbox, db.meta, async () => {
@@ -184,7 +213,10 @@ export async function saveTrade(t: Trade): Promise<Trade> {
     if (prev && now <= prev.updated_at) now = new Date(Date.parse(prev.updated_at) + 1).toISOString(); // keep LWW strictly increasing
     const next = { ...t, updated_at: now };
     await db.trades.put(next);
-    await db.outbox.put({ id: t.id });
+    // Remember the server version this edit started from. Already queued: keep the older base (the server has not
+    // seen any of the queued edits yet). Not queued: the local copy IS the last server version.
+    const queued = await db.outbox.get(t.id);
+    await db.outbox.put({ id: t.id, base: queued ? queued.base : prev });
     return next;
   });
   setStatus({ pending: await pendingCount() });
@@ -233,34 +265,56 @@ async function runOnce() {
     const t = await db.trades.get(id);
     if (!t) { await db.outbox.delete(id); continue; }
     if (graceLeft(t) > 0) continue; // still undoable: stays queued; deleteTrade's timer syncs it after the window
-    const r = await pushOne(t);
+    if (!retry.ready(`trade:${id}`)) { lastError = `${t.pair} trade save failed: retrying later`; continue; }
+    const r = await pushOne(t, fetch, (await db.outbox.get(id))?.base);
     if (r.kind === 'offline' || r.kind === 'auth') {
       setStatus({ state: r.kind, pending: await pendingCount() });
       return;
     }
-    if (r.kind === 'error') { lastError = r.message; continue; }
+    if (r.kind === 'error') { retry.failed(`trade:${id}`); lastError = r.message; continue; }
+    retry.ok(`trade:${id}`);
+    let lost: string[] = [];
     await db.transaction('rw', db.trades, db.outbox, db.conflicts, async () => {
       const cur = await db.trades.get(id);
       if (r.kind === 'conflict') {
-        await db.conflicts.add({ at: new Date().toISOString(), local: cur ?? t, server: r.server });
-        await db.trades.put(r.server);
-        await db.outbox.delete(id);
-      } else if (cur?.updated_at === t.updated_at) await db.outbox.delete(id); // edited again mid-push → keep queued
+        // The server copy changed since this edit started (MT5 fill, or an edit on another device). Merge field by
+        // field: your changes + the server's changes. Only fields BOTH changed go to the server's value; then your
+        // whole copy is kept in db.conflicts (part of the full backup), so nothing is lost.
+        const local = cur ?? t;
+        const m = mergeTrade((await db.outbox.get(id))?.base, local, r.server);
+        lost = m.lost;
+        if (lost.length) await db.conflicts.add({ at: new Date().toISOString(), local, server: r.server });
+        if (same(m.merged, r.server)) {
+          await db.trades.put(r.server);
+          await db.outbox.delete(id);
+        } else {
+          // Re-queue the merged trade on top of the server version; it is pushed in the next round below.
+          await db.trades.put({ ...m.merged, updated_at: bump(r.server.updated_at) });
+          await db.outbox.put({ id, base: r.server });
+          again = true;
+        }
+      } else if (cur?.updated_at === t.updated_at) await db.outbox.delete(id);
+      // Edited again mid-push → keep queued; the server now holds `t`, so that is the new base.
+      else await db.outbox.put({ id, base: t });
     });
-    if (r.kind === 'conflict') setStatus({ conflict: `${t.pair} was changed on another device; that newer version was kept (your copy is saved in conflicts).` });
+    if (lost.length) setStatus({ conflict: `${t.pair}: changed here and on the server at the same time (${lost.join(', ')}). The server's version of those was kept; your copy is included in your next full backup.` });
   }
   // Screenshots first (a synced week must never point at a missing picture on another device).
   for (const { id } of await db.imageOutbox.toArray()) {
     const img = await db.images.get(id);
     if (!img) { await db.imageOutbox.delete(id); continue; }
+    if (!retry.ready(`image:${id}`)) { lastError = 'Screenshot upload failed: retrying later'; continue; }
     const r = await push(`/api/images/${id}?week=${img.week_id}`, img.blob, img.blob.type || 'application/octet-stream');
     if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return; }
-    if (r.kind === 'error') { lastError = `Screenshot upload failed (${r.message})`; continue; } // kept locally, retried next time
+    if (r.kind === 'error') { retry.failed(`image:${id}`); lastError = `Screenshot upload failed (${r.message})`; continue; } // kept locally, retried with a growing delay
+    retry.ok(`image:${id}`);
     await db.imageOutbox.delete(id);
   }
   const onError = (m: string) => { lastError = m; };
   if ((await pushDocs(CHALLENGES, onError)) === 'stop' || (await pushDocs(WEEKS, onError)) === 'stop' || (await pushDocs(MT5, onError)) === 'stop' || (await pushDocs(NOTES, onError)) === 'stop') return;
-  const pulled = (await pull().catch(() => false)) && (await pullDocs(WEEKS).catch(() => false)) && (await pullDocs(CHALLENGES).catch(() => false)) && (await pullDocs(MT5).catch(() => false)) && (await pullDocs(NOTES).catch(() => false));
+  // A network failure means offline; a server that answered with an error is shown as an error (not "offline").
+  const step = (f: () => Promise<boolean>) => f().catch((e) => { if (e instanceof ServerError) lastError = e.message; return false; });
+  const pulled = (await step(pull)) && (await step(() => pullDocs(WEEKS))) && (await step(() => pullDocs(CHALLENGES))) && (await step(() => pullDocs(MT5))) && (await step(() => pullDocs(NOTES)));
   // Alerts this device caused (e.g. a trade logged here) are seen here; your other devices show them as New.
   if (pulled) await markSeen(await db.notes.filter((n) => !n.read_at && n.device === deviceId()).toArray());
   setStatus({ state: lastError ? 'error' : pulled ? 'idle' : 'offline', message: lastError, pending: await pendingCount() });
@@ -268,10 +322,13 @@ async function runOnce() {
 
 /** Fetch trades other clients changed since our cursor (server receive time). Returns false if unreachable. */
 async function pull(): Promise<boolean> {
-  for (;;) {
+  // At most 50 pages per round, and stop if the cursor didn't move (like pullDocs): a stuck cursor must never loop
+  // forever and burn the free daily request quota. Anything left is fetched in the next round.
+  for (let pages = 0; pages < 50; pages++) {
     const since = (await db.meta.get('cursor'))?.value ?? '';
     const res = await fetch(`/api/trades?since=${encodeURIComponent(since)}`, { redirect: 'manual' });
-    if (authLost(res) || !res.ok) return false;
+    if (authLost(res)) return false;
+    if (!res.ok) throw new ServerError(`Download failed (trades: server answered HTTP ${res.status})`);
     const { trades, cursor } = (await res.json()) as { trades: Trade[]; cursor: string; more: boolean };
     await db.transaction('rw', db.trades, db.outbox, db.meta, async () => {
       for (const s of trades) {
@@ -279,8 +336,9 @@ async function pull(): Promise<boolean> {
       }
       await db.meta.put({ key: 'cursor', value: cursor });
     });
-    if (trades.length < 500) return true;
+    if (trades.length < 500 || cursor === since) return true;
   }
+  return true;
 }
 
 /** Start background sync: now, on reconnect, on focus, and every 15 s. */

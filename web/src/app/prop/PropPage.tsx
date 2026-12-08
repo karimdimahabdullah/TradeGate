@@ -106,28 +106,30 @@ function StatusBadge({ s }: { s: Status }) {
 function AccountCard({ c, e, onOpen }: { c: Challenge; e: Evaluation; onOpen: () => void }) {
   const r = c.rules;
   return (
-    <button className="card pcard" onClick={onOpen}>
+    <article className="card pcard">
       <div className="pcard-h">
         <div>
-          <h3>{c.firm} — {c.name}</h3>
+          {/* the title link covers the whole card (::after), so the card stays one click while its contents stay readable */}
+          <h3><a className="pcard-link" href={`/prop?c=${c.id}`} onClick={(ev) => { ev.preventDefault(); onOpen(); }}>{c.firm} — {c.name}</a></h3>
           <p className="muted">{c.phase} · {money(r.start_balance)} · {DD_LABEL[r.dd_type]}</p>
         </div>
         <StatusBadge s={e.status} />
       </div>
       {e.reason && <p className="pcard-reason">{e.reason} · {e.failedOn}</p>}
       <dl className="pcard-kpis">
-        <div><dt>Balance</dt><dd className={`pill num ${e.netPnl >= 0 ? 'ok' : 'bad'}`}>{money(e.balance)}</dd></div>
+        <div><dt>Balance</dt><dd className={`pill num ${e.netPnl >= 0 ? 'ok' : 'bad'}`}>{money(e.balance)}<span className="sr"> ({e.netPnl >= 0 ? 'up' : 'down'} {money(Math.abs(e.netPnl))})</span></dd></div>
         <Mt5Kpi login={c.mt5_login} calculated={e.balance} />
-        <div><dt>DD buffer</dt><dd className={`pill num ${band(e.bufferPct)}`}>{money(Math.max(0, e.buffer))}</dd></div>
+        <div><dt>DD buffer</dt><dd className={`pill num ${band(e.bufferPct)}`}>{money(Math.max(0, e.buffer))}<span className="sr"> ({BAND_WORD[band(e.bufferPct)]})</span></dd></div>
         <div><dt>Trading days</dt><dd className="num">{e.tradingDays} / {r.min_days}</dd></div>
       </dl>
       <Bar label="Drawdown buffer" value={e.bufferPct} right={`${Math.round(e.bufferPct)}%`} tone={band(e.bufferPct)} />
       {r.profit_target != null && (
         <Bar label="Profit target" value={e.targetPct ?? 0} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={(e.targetPct ?? 0) >= 100 ? 'ok' : 'accent'} />
       )}
-    </button>
+    </article>
   );
 }
+const BAND_WORD: Record<string, string> = { ok: 'healthy', warn: 'getting low', bad: 'critical' };
 
 function AccountsTable({ rows, onOpen }: { rows: { c: Challenge; e: Evaluation }[]; onOpen: (id: string) => void }) {
   return (
@@ -174,7 +176,7 @@ function Mt5Kpi({ login, calculated }: { login: string | null | undefined; calcu
   const { live } = useMt5Account(login);
   if (!live) return null;
   const off = Math.abs(live.balance - calculated) >= 0.01;
-  return <div><dt>MT5 balance</dt><dd className={`pill num ${off ? 'bad' : 'ok'}`} title={off ? `Differs by ${money(live.balance - calculated, true)}: log your MT5 Inbox trades` : 'Matches'}>{money(live.balance)}</dd></div>;
+  return <div><dt>MT5 balance</dt><dd className={`pill num ${off ? 'bad' : 'ok'}`} title={off ? `Differs by ${money(live.balance - calculated, true)}: log your MT5 Inbox trades` : 'Matches'}>{money(live.balance)}<span className="sr"> ({off ? `differs by ${money(live.balance - calculated, true)}` : 'matches'})</span></dd></div>;
 }
 const Mt5Cell = ({ login }: { login: string | null | undefined }) => {
   const { live } = useMt5Account(login);

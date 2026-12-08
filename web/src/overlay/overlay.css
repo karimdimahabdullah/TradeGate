@@ -62,8 +62,8 @@
 .result > span:first-child { font-family: var(--font-mono); font-size: 18px; }
 
 .go { width: 100%; min-height: 44px; }
-.btn-warn { background: var(--warn); border-color: var(--warn); color: #fff; }
-.btn-warn:hover:not(:disabled) { background: var(--warn-text); }
+.btn-warn { background: var(--warn-fill); border-color: var(--warn-fill); color: #fff; }
+.btn-warn:hover:not(:disabled) { background: var(--warn-fill-hover); }
 .override { border: 1px solid var(--loss); border-radius: var(--radius); padding: 12px; background: var(--loss-soft); font-size: 13px; color: var(--text); }
 .override p { margin: 0 0 6px; color: var(--loss-text); }
 .override p .icon { vertical-align: -3px; }

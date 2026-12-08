@@ -29,5 +29,5 @@ async function purgeDaily(env: Env, cutoff: string) {
     env.DB.prepare('DELETE FROM challenges WHERE deleted_at IS NOT NULL AND deleted_at < ?').bind(cutoff),
     // seen alerts older than 90 days (the bell shows the latest 30; "New" marks only need unread ones)
     env.DB.prepare('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?').bind(new Date(now - 90 * 86_400_000).toISOString()),
-  ]).catch(() => {});
+  ]).catch((e) => console.error("daily purge failed", e)); // visible in Cloudflare Workers Logs
 }

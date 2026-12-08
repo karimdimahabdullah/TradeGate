@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade } from './trade';
-import { GRACE_MS, acceptServer, graceLeft, pushOne } from './sync';
+import { GRACE_MS, acceptServer, createBackoff, graceLeft, pushOne } from './sync';
 
 const t = newTrade({ id: 'a', mode: 'LIVE', pair: 'EURUSD', direction: 'long', now: '2026-12-07T10:00:00.000Z' }, { version: 1, rules: [] });
 const fetchReturning = (res: Response | Error) => (async () => {
@@ -49,4 +49,22 @@ describe('graceLeft (a delete reaches the server and Notion only after the Undo 
   test('just deleted → still in the window', () => expect(graceLeft(del('2026-12-07T10:00:00.000Z'), t0 + 4000)).toBe(GRACE_MS - 4000));
   test('window over → 0 (push now)', () => expect(graceLeft(del('2026-12-07T10:00:00.000Z'), t0 + GRACE_MS)).toBe(0));
   test('not deleted → 0', () => expect(graceLeft(del(null), t0)).toBe(0));
+});
+
+describe('retry backoff for records the server keeps rejecting', () => {
+  test('doubles from 15 s up to 1 h; success clears it', () => {
+    const b = createBackoff();
+    expect(b.ready('x', 0)).toBe(true);
+    b.failed('x', 0);
+    expect(b.ready('x', 14_999)).toBe(false);
+    expect(b.ready('x', 15_000)).toBe(true);
+    b.failed('x', 15_000); // 2nd failure → 30 s
+    expect(b.ready('x', 44_999)).toBe(false);
+    expect(b.ready('x', 45_000)).toBe(true);
+    for (let i = 0; i < 20; i++) b.failed('x', 0);
+    expect(b.ready('x', 3_600_000 - 1)).toBe(false);
+    expect(b.ready('x', 3_600_000)).toBe(true); // capped at 1 h
+    b.ok('x');
+    expect(b.ready('x', 0)).toBe(true);
+  });
 });
