@@ -8,7 +8,14 @@ import { purgeLocal } from './lib/backup';
 import { startSync } from './lib/sync';
 
 // Service worker: app shell works offline; new deploys activate on next load (desktop shell included).
-registerSW({ immediate: true });
+registerSW({
+  immediate: true,
+  // A tab kept open for days only checked for a new version when a page loaded, so fixes didn't arrive. Check again
+  // each time you come back to the app (not on a timer: the update reloads the page, never mid-typing).
+  onRegisteredSW(_url, reg) {
+    if (reg) document.addEventListener('visibilitychange', () => { if (!document.hidden) void reg.update().catch(() => {}); });
+  },
+});
 startSync();
 void refreshAlerts(); // re-register this device for push so alerts can't silently stop (see alerts.ts)
 void purgeLocal(); // drop soft-deleted records older than 30 days from this device
