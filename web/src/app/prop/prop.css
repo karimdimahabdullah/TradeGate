@@ -133,3 +133,11 @@
 .ptx li > strong { white-space: nowrap; }
 .ptx li > .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 @media (max-width: 700px) { .ppreset-wide { grid-column: auto; } .psave { grid-template-columns: minmax(0, 1fr); } }
+
+/* Phones: "All accounts" keeps Account, Status, P&L, Buffer % and Days; every challenge's full numbers are on its card above. */
+@media (max-width: 600px) {
+  .ptable { min-width: 0; white-space: normal; font-size: 12px; } /* long account names wrap instead of pushing the table wide */
+  .ptable :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(7), :nth-child(8), :nth-child(9), :nth-child(11), :nth-child(12)) { display: none; }
+  .ptable :is(th, td) { padding-inline: 6px; }
+  .ptable td.num { white-space: nowrap; } /* "0 / 3" and money stay on one line */
+}

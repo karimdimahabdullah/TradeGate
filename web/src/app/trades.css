@@ -74,3 +74,28 @@
 .small { font-size: 12px; }
 .preview { min-width: 560px; }
 .row-bad td { background: var(--loss-soft); }
+
+/* Phones: each trade is a two-line row instead of an 11-column table (which needed ~490 px on a 310 px screen):
+     line 1: [New] pair ........ R result [view]
+     line 2:       closed date . rules badge
+   Entry, SL, Exit, # and exit reason are one tap away in the drawer. */
+@media (max-width: 600px) {
+  .log { min-width: 0; }
+  .log, .log tbody { display: block; }
+  .log thead { display: none; }
+  .log tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 44px; column-gap: 8px; row-gap: 2px; align-items: center;
+    grid-template-areas: "seen pair result view" "seen closed rules view"; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .log td { border: 0; padding: 0; }
+  .log td:nth-child(1) { grid-area: seen; }
+  .log td:nth-child(3) { grid-area: closed; font-size: 12px; color: var(--text-3); }
+  .log td:nth-child(4) { grid-area: pair; }
+  .log td:nth-child(8) { grid-area: result; }
+  .log td:nth-child(9) { grid-area: rules; justify-self: end; }
+  .log td:nth-child(11) { grid-area: view; }
+  .log td:is(:nth-child(2), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(10)) { display: none; }
+  .log td .badge { white-space: normal; }
+  /* 20-trade boxes need ≥ 24 px each: give the cards a little less padding on phones */
+  .panel { padding-inline: var(--space-4); }
+  .block { padding-inline: var(--space-2); }
+  .strip-boxes, .block .strip-boxes { gap: 3px; }
+}

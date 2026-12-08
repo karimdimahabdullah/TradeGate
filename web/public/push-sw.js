@@ -12,8 +12,8 @@ self.addEventListener('push', (e) => {
       const r = await fetch('/api/notifications?recent=1', { credentials: 'include', redirect: 'manual' });
       if (r.ok && (r.headers.get('content-type') || '').includes('json')) notes = (await r.json()).notifications || [];
     } catch { /* offline or signed out: generic alert below */ }
-    const opts = (n) => ({ body: n.body, tag: n.id, icon: '/icon.png', badge: '/favicon.svg', data: { url: n.url }, timestamp: Date.parse(n.created_at) });
-    if (!notes.length) return self.registration.showNotification('TradeGate', { body: 'New trade activity: open TradeGate to see it.', tag: 'tg-generic', icon: '/icon.png', data: { url: '/trades' } });
+    const opts = (n) => ({ body: n.body, tag: n.id, icon: '/icon-192.png', badge: '/badge-96.png', data: { url: n.url }, timestamp: Date.parse(n.created_at) });
+    if (!notes.length) return self.registration.showNotification('TradeGate', { body: 'New trade activity: open TradeGate to see it.', tag: 'tg-generic', icon: '/icon-192.png', badge: '/badge-96.png', data: { url: '/trades' } });
     const shown = await shownIds();
     const fresh = notes.filter((n) => !shown.includes(n.id)).reverse(); // oldest first
     // Chrome requires every push to show a notification (userVisibleOnly), or it may revoke the subscription.

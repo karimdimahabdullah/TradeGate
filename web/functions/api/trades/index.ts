@@ -1,4 +1,5 @@
 import type { Env } from '../../lib/env';
+import { orphanImages } from '../../lib/orphans';
 import { fromRow, type Row } from '../../lib/trade-row';
 
 // The pull half of trade sync (the push half is trades/[id].ts). Also runs the daily clean-up of old deleted rows.
@@ -30,4 +31,17 @@ async function purgeDaily(env: Env, cutoff: string) {
     // seen alerts older than 90 days (the bell shows the latest 30; "New" marks only need unread ones)
     env.DB.prepare('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?').bind(new Date(now - 90 * 86_400_000).toISOString()),
   ]).catch((e) => console.error("daily purge failed", e)); // visible in Cloudflare Workers Logs
+  await purgeOrphanImages(env, cutoff).catch((e) => console.error('screenshot purge failed', e));
+}
+
+// Screenshots older than 30 days that no journal week mentions (see lib/orphans.ts for the safety rules). The 30 days
+// keep the restore window and never race an upload whose week hasn't synced yet. Weeks are read once, not per image,
+// so this stays cheap on D1's daily row-read quota even after years of journaling.
+async function purgeOrphanImages(env: Env, cutoff: string) {
+  const weeks = await env.DB.prepare('SELECT doc FROM journal_weeks').all<{ doc: string }>();
+  const old = await env.DB.prepare('SELECT id FROM images WHERE created_at < ?').bind(cutoff).all<{ id: string }>();
+  const gone = orphanImages(old.results.map((r) => r.id), weeks.results.map((w) => w.doc));
+  for (let i = 0; i < gone.length; i += 50) {
+    await env.DB.batch(gone.slice(i, i + 50).map((id) => env.DB.prepare('DELETE FROM images WHERE id = ?').bind(id)));
+  }
 }

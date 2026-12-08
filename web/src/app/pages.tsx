@@ -109,8 +109,17 @@ export function SettingsPage() {
   );
 }
 
+// Screenshots live in the free database (500 MB limit, shared with everything else). Warn well before it fills up:
+// a full database would stop every save from syncing (they'd wait safely on the device, but nothing would upload).
+const STORAGE_WARN_MB = 400;
+
 function DataPanel() {
   const last = useLive(() => db.meta.get('lastBackupAt'), []);
+  const [shots, setShots] = useState<{ count: number; mb: number } | null>(null);
+  useEffect(() => {
+    fetch('/api/images', { redirect: 'manual' }).then((r) => (r.ok ? r.json() : null))
+      .then((j: { count: number; bytes: number } | null) => j && setShots({ count: j.count, mb: j.bytes / 1_048_576 })).catch(() => {});
+  }, []);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<string>) => {
@@ -146,6 +155,12 @@ function DataPanel() {
       </div>
       {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
       <p className="muted small">Deleted trades and journal weeks can be restored for 30 days, then they are removed for good.</p>
+      {shots && (
+        <p className={`small ${shots.mb >= STORAGE_WARN_MB ? 'form-msg bad' : 'muted'}`} role={shots.mb >= STORAGE_WARN_MB ? 'alert' : undefined}>
+          Journal screenshots: {shots.count} · {shots.mb.toFixed(1)} MB of the free 500 MB database.
+          {shots.mb >= STORAGE_WARN_MB && ' Nearly full: download a full backup, then remove old screenshots you no longer need.'}
+        </p>
+      )}
     </section>
   );
 }

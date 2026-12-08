@@ -151,3 +151,13 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
 .undo-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: var(--space-3);
   max-width: calc(100vw - 32px); padding: 8px 8px 8px 14px; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow-md); font-size: 13px; }
 .undo-bar .btn { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--bg) 40%, transparent); }
+
+/* Touch screens (phone app): every tap target at least 44 px (WCAG 2.5.5, Android's 48 dp guidance).
+   Mouse/trackpad screens keep the compact sizes above. */
+@media (pointer: coarse) {
+  .btn, .btn-sm { min-height: 44px; }
+  .btn-icon { min-height: 44px; width: 44px; }
+  .tri button, .seg button { min-height: 44px; }
+  .chip { height: 44px; }
+  .chip button { width: 40px; height: 40px; }
+}

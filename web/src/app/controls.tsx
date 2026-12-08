@@ -37,13 +37,13 @@ export function Seg<T extends string>({ label, options, value, onPick }: { label
   );
 }
 
-// signed: the value can be negative (P&L). Many Android number pads (inputMode decimal) have no minus key, so those
-// fields get the normal keyboard.
-export function Field({ label, value, onChange, type = 'text', inputRef, signed }: { label: string; value: string; onChange: (v: string) => void; type?: string; inputRef?: Ref<HTMLInputElement>; signed?: boolean }) {
+// Number fields open the phone's number pad (inputMode decimal). Gboard's pad has a minus key, so negative P&L can be
+// typed there (checked on the owner's Tecno Pop 8, 2026-12-08).
+export function Field({ label, value, onChange, type = 'text', inputRef }: { label: string; value: string; onChange: (v: string) => void; type?: string; inputRef?: Ref<HTMLInputElement> }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <input ref={inputRef} type={type} inputMode={type === 'text' && !signed ? 'decimal' : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input ref={inputRef} type={type} inputMode={type === 'text' ? 'decimal' : undefined} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }

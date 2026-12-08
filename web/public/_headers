@@ -1,0 +1,8 @@
+# Security headers for the app shell (Cloudflare Pages). API responses (Functions) set their own.
+# script-src 'self': only TradeGate's own bundled scripts can run, so a future XSS bug or a bad npm package can't load code from elsewhere.
+# style-src 'unsafe-inline': React style attributes and the Picture-in-Picture window's copied styles need it (styles can't run code).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

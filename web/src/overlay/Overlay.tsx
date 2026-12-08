@@ -476,7 +476,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <Seg label="Exit reason" options={EXIT_REASONS} value={ex.reason} onPick={pickReason} />
             <div className="grid2">
               <Field label="Exit price" value={ex.price} onChange={(price) => setEx({ ...ex, price })} />
-              <Field label={account ? 'P&L (auto if empty)' : 'P&L (optional)'} value={ex.pnl} signed onChange={(pnl) => setEx({ ...ex, pnl })} />
+              <Field label={account ? 'P&L (auto if empty)' : 'P&L (optional)'} value={ex.pnl} onChange={(pnl) => setEx({ ...ex, pnl })} />
             </div>
             {account && accountEval && trade?.entry_price != null && trade.sl != null && ex.price !== '' && !ex.pnl && (() => {
               const exit = Number(ex.price);

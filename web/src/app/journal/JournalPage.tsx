@@ -463,6 +463,9 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
 function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean; onOpen: () => void; onRemove: () => void }) {
   const url = useImageUrl(id);
   const selecting = picked !== undefined;
+  // Two taps to remove (first tap arms, resets after 3 s): a stray tap on the phone must not delete a screenshot.
+  const [arm, setArm] = useState(false);
+  useEffect(() => { if (!arm) return; const t = setTimeout(() => setArm(false), 3000); return () => clearTimeout(t); }, [arm]);
   return (
     <figure className={`thumb${picked ? ' is-picked' : ''}`}>
       <button className={`thumb-img${selecting ? ' selecting' : ''}`} onClick={onOpen}
@@ -471,7 +474,9 @@ function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean;
       </button>
       {selecting
         ? <span className="thumb-check" aria-hidden>{picked && <Check className="icon" strokeWidth={3} />}</span>
-        : <button className="thumb-x" onClick={onRemove} aria-label="Remove screenshot"><X className="icon" /></button>}
+        : <button className={`thumb-x${arm ? ' armed' : ''}`} onClick={() => (arm ? onRemove() : setArm(true))}
+            aria-label={arm ? 'Tap again to remove this screenshot' : 'Remove screenshot'} title={arm ? 'Tap again to remove' : 'Remove'}>
+            {arm ? <Trash2 className="icon" /> : <X className="icon" />}</button>}
     </figure>
   );
 }
