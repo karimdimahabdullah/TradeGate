@@ -7,7 +7,7 @@
 .week-card-ph .icon { width: 32px; height: 32px; }
 .week-card-t { display: grid; gap: 2px; padding: var(--space-3) var(--space-4) var(--space-4); font-size: 14px; }
 .week-card-t strong { font: 600 18px/1.2 var(--font-display); letter-spacing: -0.01em; }
-.week-card:hover { border-color: var(--accent); }
+@media (hover: hover) { .week-card:hover { border-color: var(--accent); } }
 .week-card-open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .week-card-pdf { position: absolute; top: 8px; right: 8px; }
 .new-journal { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
@@ -19,7 +19,7 @@
 .week-title { display: flex; align-items: baseline; gap: var(--space-3); margin-right: auto; flex-wrap: wrap; }
 .week-num { font: 600 22px/1.2 var(--font-display); letter-spacing: -0.02em; display: inline-flex; align-items: baseline; gap: 6px; }
 .week-num input { width: 72px; font: inherit; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 0 4px; background: none; }
-.week-num input:hover, .week-num input:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
+@media (hover: hover) { .week-num input:hover, .week-num input:focus { border-color: var(--border-strong); background: var(--surface); outline: none; } }
 
 .tabs-row { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius); background: var(--surface-2); align-self: flex-start; flex-wrap: wrap; }
 .tabs-row button { min-height: 36px; padding: 0 14px; border-radius: 6px; border: 0; background: none; font-weight: 500; color: var(--text-2); }
@@ -39,18 +39,18 @@
 .thumb-img { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .thumb img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
 .thumb-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px;
-  border: 0; background: rgb(15 23 42 / 0.7); color: #fff; }
-.thumb-x:hover { background: var(--loss); }
+  border: 0; background: rgb(20 22 28 / 0.7); color: #fff; }
+@media (hover: hover) { .thumb-x:hover { background: var(--loss); } }
 .drop { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px; border-radius: var(--radius);
   border: 1.5px dashed var(--border-strong); background: var(--surface); color: var(--text-3); font-size: 13px; }
-.drop:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
+@media (hover: hover) { .drop:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); } }
 
 .scenario { border: 1px solid var(--border); border-left: 3px solid var(--gain); border-radius: var(--radius); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
 .scenario.sell { border-left-color: var(--loss); }
 .scenario-h { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .scenario-h .badge { text-transform: capitalize; }
 .scenario-name { flex: 1 1 200px; min-width: 0; font: 600 14px var(--font-display); border: 1px solid transparent; border-radius: var(--radius-sm); padding: 4px 6px; background: none; color: var(--text); }
-.scenario-name:hover, .scenario-name:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
+@media (hover: hover) { .scenario-name:hover, .scenario-name:focus { border-color: var(--border-strong); background: var(--surface); outline: none; } }
 
 .day { display: flex; flex-direction: column; gap: var(--space-3); }
 .treview { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
@@ -59,7 +59,7 @@
 .scen-sel { margin-left: auto; flex-direction: row; align-items: center; gap: 8px; }
 .scen-sel select { min-height: 34px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); max-width: 260px; }
 
-.lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgb(2 6 23 / 0.85); cursor: zoom-out; }
+.lightbox { position: fixed; inset: 0; z-index: 60; overscroll-behavior: contain; display: grid; place-items: center; padding: 24px; background: rgb(2 6 23 / 0.85); cursor: zoom-out; }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: var(--radius); box-shadow: var(--shadow-md); }
 .lightbox-x { position: absolute; top: 16px; right: 16px; }
 
@@ -71,12 +71,12 @@
 /* Formatting toolbar + formatted view */
 .rich-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .rich-btn { min-width: 32px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; }
-.rich-btn:hover { background: var(--surface-2); }
+@media (hover: hover) { .rich-btn:hover { background: var(--surface-2); } }
 .rich-btn.b { font-weight: 700; }
 .rich-btn.i { font-style: italic; font-family: Georgia, serif; }
 .rich-hint { margin-left: auto; font: 11px var(--font-mono); color: var(--text-3); }
 .rich-view { min-height: 44px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--radius); cursor: text; color: var(--text); font-weight: 400; }
-.rich-view:hover, .rich-view:focus-visible { border-color: var(--border-strong); background: var(--surface); }
+@media (hover: hover) { .rich-view:hover, .rich-view:focus-visible { border-color: var(--border-strong); background: var(--surface); } }
 .rich-out { font-size: 15px; line-height: 1.7; }
 .rich-out p { margin: 0 0 10px; }
 .rich-out p:last-child, .rich-out ul:last-child { margin-bottom: 0; }
@@ -91,11 +91,11 @@
 .thumb-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 16 / 10; border-radius: var(--radius);
   border: 1.5px dashed var(--border-strong); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; }
 .thumb-add small { color: var(--text-3); font-weight: 400; }
-.thumb-add:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
+@media (hover: hover) { .thumb-add:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); } }
 .thumb-img.selecting { cursor: pointer; }
 .thumb.is-picked { outline: 3px solid var(--accent); outline-offset: -3px; }
 .thumb-check { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px;
-  border: 2px solid #fff; background: rgb(15 23 42 / 0.45); color: #fff; pointer-events: none; }
-.thumb.is-picked .thumb-check { background: var(--accent); border-color: var(--accent); }
+  border: 2px solid #fff; background: rgb(20 22 28 / 0.45); color: #fff; pointer-events: none; }
+.thumb.is-picked .thumb-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 @media (pointer: coarse) { .thumb-x { width: 44px; height: 44px; } } /* touch: big enough to hit */
 .thumb-x.armed { background: var(--loss-fill); color: #fff; } /* armed: next tap removes */

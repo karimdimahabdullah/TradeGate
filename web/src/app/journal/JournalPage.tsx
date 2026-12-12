@@ -50,7 +50,7 @@ export function JournalPage() {
   };
 
   if (week) return (
-    <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review and conclusion">
+    <Shell title="Weekly journal" subtitle="Analysis and scenarios on Sunday, review and conclusion on Saturday.">
       <WeekEditor key={week.id} stored={week} trades={trades} weeks={weeks!} onClose={close} />
     </Shell>
   );

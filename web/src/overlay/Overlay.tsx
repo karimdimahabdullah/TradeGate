@@ -211,6 +211,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const [error, setError] = useState('');
   const [confirmOverride, setConfirmOverride] = useState<string[] | null>(null);
   const [armedReset, setArmedReset] = useState(false);
+  const [loggedAt, setLoggedAt] = useState(0); // brief "Trade logged" confirmation after Log
+  useEffect(() => {
+    if (!loggedAt) return;
+    const t = setTimeout(() => setLoggedAt(0), 2600);
+    return () => clearTimeout(t);
+  }, [loggedAt]);
   const [det, rawSetDet] = useState({ entry: '', sl: '', tp: '', risk: '', lots: '' });
   const [ex, rawSetEx] = useState(emptyExit);
   const entryInput = useRef<HTMLInputElement>(null);
@@ -329,6 +335,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     }
     await saveTrade(logTrade(t, now()));
     setSelId(null);
+    setLoggedAt(Date.now());
   });
   const stepBack = (to: 'entry' | 'exit') => run(async () => {
     if (!trade || !rs) return;
@@ -468,6 +475,11 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       </header>
 
       <ConflictBanner />
+      {loggedAt > 0 && (
+        <p className="logged-flash" role="status" key={loggedAt}>
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Trade logged
+        </p>
+      )}
 
       <Strip trades={logged} mode={mode} />
       {account && accountEval && (

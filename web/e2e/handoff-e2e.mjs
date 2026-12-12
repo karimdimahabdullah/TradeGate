@@ -48,6 +48,7 @@ try {
   ok(await setting('theme') === 'dark', 'its choice seeds the server (not overwritten with light)');
   await b.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   await until(b, () => document.documentElement.dataset.theme === 'dark').then(() => ok(true, 'device B opens in dark mode'), () => ok(false, 'device B opens in dark mode'));
+  ok(await b.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#0e1116', 'phone status bar colour follows dark mode');
   await b.click('[aria-label="Switch to light mode"]');
   await wait(1500);
   await a.reload({ waitUntil: 'networkidle0' });

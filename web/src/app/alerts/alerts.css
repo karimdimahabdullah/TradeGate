@@ -4,9 +4,9 @@
 .bell-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: min(380px, calc(100vw - 24px)); max-height: min(520px, 70vh); display: flex; flex-direction: column; padding: 0; overflow: hidden; box-shadow: var(--shadow-md); }
 @media (max-width: 600px) { .bell-pop { position: fixed; top: auto; left: 12px; right: 12px; width: auto; } } /* top:auto = stays just below the bell */
 .bell-pop header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.bell-pop ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.bell-pop ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
 .bell-item { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: start; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.bell-item:hover, .bell-item:focus-visible { background: var(--accent-soft); }
+@media (hover: hover) { .bell-item:hover, .bell-item:focus-visible { background: var(--accent-soft); } }
 .bell-item:focus-visible { outline-offset: -2px; } /* not clipped by the popover's overflow */
 .bell-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; }
 .bell-item.unread .bell-dot { background: var(--accent); }

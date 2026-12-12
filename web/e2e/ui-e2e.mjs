@@ -66,6 +66,7 @@ await step('trade 1 (keyboard, win)', async () => {
   await key('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('Start checklist'));
   ok((await text()).includes('1/20'), 'logged → strip shows 1/20');
+  ok(await page.evaluate(() => document.querySelector('.logged-flash[role=status]')?.textContent.includes('Trade logged')), 'logging shows the "Trade logged" confirmation');
   ok(await page.$('.sq.win') != null, 'strip box is green (followed + win)');
 });
 

@@ -45,6 +45,20 @@ try {
   await p.tap('.thumb-x'); await wait(200); await p.tap('.thumb-x.armed'); await wait(800);
   ok(await count() === n0 - 1, 'journal: second tap removes the screenshot');
 
+  // Phone navigation: a bottom tab bar with the five main places; Settings in the top bar; content not hidden under it.
+  await p.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
+  const nav = await p.evaluate(() => {
+    const bar = document.querySelector('.tabbar'); const r = bar?.getBoundingClientRect();
+    return { shown: !!bar && getComputedStyle(bar).display !== 'none', bottom: r ? Math.round(innerHeight - r.bottom) : -1,
+      tabs: [...document.querySelectorAll('.tabbar a')].map((a) => a.textContent.trim()), active: document.querySelector('.tabbar a[aria-current=page]')?.textContent.trim(),
+      settings: getComputedStyle(document.querySelector('.side-settings')).display !== 'none', topRow: getComputedStyle(document.querySelector('.side nav')).display,
+      minTab: Math.min(...[...document.querySelectorAll('.tabbar a')].map((a) => a.getBoundingClientRect().height)),
+      pad: parseFloat(getComputedStyle(document.querySelector('.page')).paddingBottom) };
+  });
+  ok(nav.shown && nav.bottom === 0 && nav.tabs.join() === 'Dashboard,Trades,Checklist,Journal,Prop', `bottom tab bar with the five places (${nav.tabs.join(', ')})`);
+  ok(nav.active === 'Dashboard' && nav.settings && nav.topRow === 'none', 'current tab marked, Settings in the top bar, old top row gone');
+  ok(nav.minTab >= 44 && nav.pad >= 56, `tabs ${nav.minTab}px tall, page keeps ${nav.pad}px clear above the bar`);
+
   // Trades: log table + sample boxes fit; touch-sized controls.
   await p.goto(`${B}/trades`, { waitUntil: 'networkidle0' });
   await until(() => document.querySelector('.log tbody tr'));

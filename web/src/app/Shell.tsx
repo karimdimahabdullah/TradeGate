@@ -16,6 +16,14 @@ const NAV = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
+const TABS = [
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/trades', label: 'Trades', icon: Table2 },
+  { href: '/overlay', label: 'Checklist', icon: PanelTopOpen },
+  { href: '/journal', label: 'Journal', icon: BookOpenText },
+  { href: '/prop', label: 'Prop', icon: Trophy },
+];
+
 /** The TradeGate gate-and-tick mark (same geometry as the logo masters), white on the accent tile. */
 export function LogoMark() {
   return (
@@ -72,8 +80,19 @@ export function Shell({ title, subtitle, actions, children }: { title: string; s
         <div className="side-foot">
           <SyncPill />
           <ThemeToggle />
+          <a href="/settings" className="btn btn-icon side-settings" aria-label="Settings" title="Settings"
+            aria-current={path === '/settings' ? 'page' : undefined}><Settings className="icon" aria-hidden /></a>
         </div>
       </aside>
+      {/* Phone: the five main places in a bottom tab bar, one thumb-tap away (Settings sits in the top bar). */}
+      <nav className="tabbar" aria-label="Main">
+        {TABS.map(({ href, label, icon: Icon }) => (
+          <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>
+            <Icon className="icon" aria-hidden />
+            <span>{label}</span>
+          </a>
+        ))}
+      </nav>
       <main className="page">
         <header className="page-h">
           <div>

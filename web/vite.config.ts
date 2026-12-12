@@ -13,8 +13,8 @@ export default defineConfig({
         short_name: 'TradeGate',
         start_url: '/overlay',
         display: 'standalone',
-        background_color: '#020617',
-        theme_color: '#020617',
+        background_color: '#f6f4ef',
+        theme_color: '#f6f4ef',
         icons: [
           { src: '/icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' },
           { src: '/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },

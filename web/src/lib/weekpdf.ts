@@ -10,7 +10,9 @@ import { isViolation, type Trade } from './trade';
 
 const W = 1240, H = 1754, M = 96; // A4 at 150 dpi, margin
 const INK = '#0F172A', BLACK = '#000000', MUTED = '#64748B', GAIN = '#15803D', LOSS = '#B91C1C', RULE = '#E2E8F0';
-const SANS = "'Funnel Sans', 'Segoe UI', sans-serif", DISPLAY = "'Funnel Display', 'Segoe UI', sans-serif";
+// PDF font: Aptos (the user's choice: Microsoft's Office body font), used when the device has it installed. Microsoft's
+// licence doesn't allow bundling it, so devices without it fall back to their own system sans (never the site's font).
+const SANS = "Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", DISPLAY = SANS;
 
 async function loadImage(id: string): Promise<ImageBitmap | null> {
   try {

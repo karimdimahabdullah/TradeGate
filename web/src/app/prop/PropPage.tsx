@@ -89,7 +89,7 @@ export function Bar({ label, value, right, tone }: { label: string; value: numbe
     <div className="pbar">
       <div className="pbar-h"><span>{label}</span><span className="num">{right}</span></div>
       <div className="pbar-t" role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-        <div className={`pbar-f ${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+        <div className={`pbar-f ${tone}`} style={{ transform: `scaleX(${Math.max(0, Math.min(100, value)) / 100})` }} />
       </div>
     </div>
   );

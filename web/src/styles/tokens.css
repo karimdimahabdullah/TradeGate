@@ -1,77 +1,91 @@
 /* TradeGate design tokens — light by default, dark via [data-theme='dark'].
-   Direction: calm light SaaS (reference: useclubstack.com) — slate neutrals, one blue accent,
-   semantic green/red for results, Funnel Display / Funnel Sans / DM Mono. */
-@import '@fontsource/funnel-display/latin-500.css';
-@import '@fontsource/funnel-display/latin-600.css';
-@import '@fontsource/funnel-sans/latin-400.css';
-@import '@fontsource/funnel-sans/latin-500.css';
-@import '@fontsource/funnel-sans/latin-600.css';
-@import '@fontsource/dm-mono/latin-400.css';
-@import '@fontsource/dm-mono/latin-500.css';
+   Identity "Ink & amber" (2026-12-12): warm paper and deep ink, one amber accent (the gate), green/red kept for
+   results only, rust for warnings. IBM Plex Sans for text, IBM Plex Mono for every number. Contrast checked:
+   body text ≥ 4.6:1 on every surface in both themes; ink on amber 6.1:1 (light) / 8.2:1 (dark). */
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
 
 :root {
-  --font-display: 'Funnel Display', 'Segoe UI', system-ui, sans-serif;
-  --font-sans: 'Funnel Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, Consolas, monospace;
+  --font-display: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
 
-  --bg: #f8fafc;
-  --surface: #ffffff;
-  --surface-2: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-2: #475569;
-  --text-3: #5b6a80; /* 5.5:1 on white, ≥5:1 on the tinted surfaces (surface-2, accent-soft) */
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --accent-text: #1d4ed8;
-  --on-accent: #ffffff;
-  /* Fills that carry white text: ≥4.5:1 in both themes (the plain accent/gain/loss/warn are too light for white text in dark mode) */
-  --accent-fill: #2563eb; --accent-fill-hover: #1d4ed8;
+  --bg: #f6f4ef;
+  --surface: #fffdf9;
+  --surface-2: #efece4;
+  --border: #e3ded3;
+  --border-strong: #cfc8b9;
+  --text: #14161c;
+  --text-2: #4a4d55;
+  --text-3: #63666e; /* 5.6:1 on surface, 4.9:1 on surface-2 */
+  --accent: #c8891a; /* the gate: fills, bars, the logo tile — never small text */
+  --accent-hover: #b57a12;
+  --accent-soft: #fbf1dc;
+  --accent-text: #8a5a08; /* amber for text and links, 5.8:1 */
+  --on-accent: #14161c; /* ink on amber: white on amber fails contrast */
+  --accent-fill: #c8891a; --accent-fill-hover: #b57a12;
   --gain-fill: #047857; --gain-fill-hover: #065f46;
   --loss-fill: #dc2626; --loss-fill-hover: #b91c1c;
-  --warn-fill: #b45309; --warn-fill-hover: #92400e;
-  --gain: #059669; /* fills, large numbers */
-  --gain-text: #047857; /* small text, 5.5:1 */
-  --gain-soft: #ecfdf5;
-  --gain-muted: #a7f3d0;
+  --warn-fill: #c2410c; --warn-fill-hover: #9a3412;
+  --gain: #059669;
+  --gain-text: #047857;
+  --gain-soft: #e8f6ef;
+  --gain-muted: #a7e3c6;
   --loss: #dc2626;
   --loss-text: #b91c1c;
-  --loss-soft: #fef2f2;
-  --warn: #d97706;
-  --warn-text: #b45309;
-  --warn-soft: #fffbeb;
-  --ring: #2563eb;
-  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
-  --shadow-md: 0 4px 16px rgb(15 23 42 / 0.08);
+  --loss-soft: #fdeeec;
+  --warn: #c2410c; /* rust, kept apart from the amber accent */
+  --warn-text: #9a3412;
+  --warn-soft: #fdf0e7;
+  --ring: #8a5a08;
+  --ink: #14161c; /* logo tile, undo bar: ink in both themes */
+  --shadow-sm: 0 1px 2px rgb(20 22 28 / 0.06);
+  --shadow-md: 0 6px 20px rgb(20 22 28 / 0.10);
 
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;
+  --radius-pill: 999px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  /* Type scale (one step = one role): caption, label, body, lead, title, headline */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 19px;
+  --text-2xl: 28px;
+  /* Motion: fast = hover/press, base = state change, panel = drawers and sheets. Entering = ease-out. */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-panel: 220ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-2: #1a2333;
-  --border: #243044;
-  --border-strong: #334155;
-  --text: #f1f5f9;
-  --text-2: #a5b4c8;
-  --text-3: #8391a7; /* 5.3:1 on surface */
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-soft: rgb(59 130 246 / 0.14);
-  --accent-text: #93c5fd;
-  --on-accent: #ffffff;
+  --bg: #0e1116;
+  --surface: #161a21;
+  --surface-2: #1d222b;
+  --border: #262c36;
+  --border-strong: #343b47;
+  --text: #f2efe8;
+  --text-2: #b4b0a6;
+  --text-3: #8e8a80; /* 5.1:1 on surface */
+  --accent: #e3a23b;
+  --accent-hover: #f0b456;
+  --accent-soft: rgb(227 162 59 / 0.14);
+  --accent-text: #f0bc63;
+  --on-accent: #14161c;
+  --accent-fill: #e3a23b; --accent-fill-hover: #f0b456;
   --gain: #10b981;
   --gain-text: #34d399;
   --gain-soft: rgb(16 185 129 / 0.14);
@@ -79,23 +93,24 @@
   --loss: #ef4444;
   --loss-text: #f87171;
   --loss-soft: rgb(239 68 68 / 0.14);
-  --warn: #f59e0b;
-  --warn-text: #fbbf24;
-  --warn-soft: rgb(245 158 11 / 0.14);
-  --ring: #60a5fa;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.35);
+  --warn: #fb923c;
+  --warn-text: #fdba74;
+  --warn-soft: rgb(251 146 60 / 0.14);
+  --ring: #e3a23b;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--text); }
-body { font: 14px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+html, body { margin: 0; background: var(--bg); color: var(--text); overflow-x: clip; }
+body { font: var(--text-md)/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.015em; margin: 0; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+h1 { font-weight: 700; }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-3); }
 .ok { color: var(--gain-text); }
@@ -105,11 +120,12 @@ svg.icon { width: 16px; height: 16px; flex: none; }
 /* Shared controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-4);
   border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 500; }
-.btn:hover:not(:disabled) { background: var(--surface-2); }
+@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--surface-2); } }
 .btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
-.btn-primary:hover:not(:disabled) { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); }
+.btn-primary { font-weight: 600; }
+@media (hover: hover) { .btn-primary:hover:not(:disabled) { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); } }
 .btn-danger { background: var(--loss-fill); border-color: var(--loss-fill); color: #fff; }
-.btn-danger:hover:not(:disabled) { background: var(--loss-fill-hover); }
+@media (hover: hover) { .btn-danger:hover:not(:disabled) { background: var(--loss-fill-hover); } }
 .btn-sm { min-height: 30px; padding: 0 var(--space-3); font-size: 13px; }
 .btn-icon { min-height: 32px; width: 32px; padding: 0; }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--surface-2); color: var(--text-2); }
@@ -133,7 +149,7 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .sq.viol { background: var(--loss); border-color: var(--loss); }
 .tri, .seg { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px; border-radius: var(--radius); background: var(--surface-2); }
 .tri button, .seg button { flex: 1 1 auto; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--text-2); }
-.tri button:hover, .seg button:hover { color: var(--text); }
+@media (hover: hover) { .tri button:hover, .seg button:hover { color: var(--text); } }
 .seg button[aria-checked='true'], .tri .t-na[aria-checked='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 .seg button { font-family: var(--font-mono); }
 .tri .t-followed[aria-checked='true'] { background: var(--gain-fill); color: #fff; }
@@ -141,16 +157,19 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid2 input { font-family: var(--font-mono); }
 button.sq { padding: 0; cursor: pointer; }
-button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
+@media (hover: hover) { button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .badge, .field input { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
+  .btn, .badge, .field input { transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out); }
+  .tri button, .seg button { transition: transform var(--dur-fast) var(--ease-out); }
+  /* Press feedback: the control answers the tap at once (most needed on the phone, where there is no hover). */
+  .btn:active:not(:disabled), .tri button:active, .seg button:active { transform: scale(0.97); }
 }
 
 /* Undo bar after a delete (app pages + overlay) */
 .undo-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: var(--space-3);
-  max-width: calc(100vw - 32px); padding: 8px 8px 8px 14px; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow-md); font-size: 13px; }
-.undo-bar .btn { background: transparent; color: inherit; border-color: color-mix(in srgb, var(--bg) 40%, transparent); }
+  max-width: calc(100vw - 32px); padding: 8px 8px 8px 14px; border-radius: var(--radius); background: var(--ink); color: #f2efe8; box-shadow: var(--shadow-md); font-size: var(--text-sm); }
+.undo-bar .btn { background: transparent; color: inherit; border-color: rgb(242 239 232 / 0.4); }
 
 /* Touch screens (phone app): every tap target at least 44 px (WCAG 2.5.5, Android's 48 dp guidance).
    Mouse/trackpad screens keep the compact sizes above. */
@@ -162,6 +181,9 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
   .chip button { width: 40px; height: 40px; }
   kbd { display: none; } /* keyboard shortcut hints mean nothing on a phone */
   .mt5-actions select, .mt5-sl { min-height: 44px; }
+  /* Phone reading size: inputs 16 px (no zoom, easier to read), body one step up. */
+  body { font-size: 15px; }
+  .field input, .field textarea, .field select { font-size: var(--text-lg); min-height: 44px; }
 }
 
 /* Shared by several pages, which load on demand: never put these in one page's stylesheet. */
