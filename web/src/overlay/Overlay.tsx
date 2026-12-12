@@ -2,13 +2,14 @@ import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, Pencil, PictureInPictur
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
-import { usePairs } from '../lib/settings';
+import { isJson, usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { challengeFor, guessExitReason } from '../shared/mt5';
 import { fmtPrice } from '../shared/prices';
+import { parseOverlayDraft, type OverlayDraft } from '../shared/settings';
 import { trackDocument } from '../lib/theme';
 import { LogoMark, ThemeToggle } from '../app/Shell';
 import { SyncPill } from './SyncPill';
@@ -44,10 +45,14 @@ type Pip = { requestWindow(o?: { width?: number; height?: number }): Promise<Win
 const pipApi = (window as unknown as { documentPictureInPicture?: Pip }).documentPictureInPicture;
 const CAN_PIP = !IS_DESKTOP && !!pipApi;
 
+// Copies the CSS text already loaded here instead of linking the files again: a re-download from the PiP window can be
+// redirected to the Cloudflare sign-in page once the session expires, leaving the pop-out unstyled. Vite emits root-relative
+// asset URLs (/assets/…), which resolve the same in the PiP document.
 function copyStyles(to: Document) {
   for (const sheet of document.styleSheets) {
-    if (sheet.href) {
-      // Link (not inline) so relative font URLs resolve against the stylesheet, not the PiP document.
+    let css: string | null = null;
+    try { css = Array.from(sheet.cssRules, (r) => r.cssText).join('\n'); } catch { /* unreadable (cross-origin): link it */ }
+    if (css == null && sheet.href) {
       const link = to.createElement('link');
       link.rel = 'stylesheet';
       link.href = sheet.href;
@@ -55,7 +60,7 @@ function copyStyles(to: Document) {
       continue;
     }
     const style = to.createElement('style');
-    style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
+    style.textContent = css ?? '';
     to.head.append(style);
   }
 }
@@ -95,6 +100,71 @@ function ConflictBanner() {
       {conflict} <button className="btn btn-sm" onClick={clearConflict}>Dismiss</button>
     </div>
   ) : null;
+}
+
+type Det = OverlayDraft['det'];
+type Ex = OverlayDraft['ex'];
+const DRAFT_URL = '/api/settings/overlay_draft';
+
+/**
+ * Continue on another device: your typed Details / Exit fields go to the server (0.6 s after you stop typing), and each
+ * device picks up a newer draft for the same trade and stage when the overlay opens, comes back to the front, or every
+ * 30 s while visible. Ticks and stage changes already travel with the trade itself (sync.ts).
+ */
+// The form a draft belongs to: DRAFT and TRADEABLE share the Details form (ticking a rule changes the state, not the form).
+const draftStage =(state: string) => (state === 'DRAFT' || state === 'TRADEABLE' ? 'details' : state === 'OPEN' ? 'exit' : 'none');
+
+// `dirty` = this device has typing the server hasn't confirmed yet (a remote draft never overwrites it). Drafts are ordered
+// by the server's own stamp (`seen` = the newest one this device sent or applied), never by device clocks.
+function useDraftSync(win: Window, trade: Trade | undefined, det: Det, ex: Ex, dirty: { current: boolean },
+  setDet: (d: Det) => void, setEx: (e: Ex) => void) {
+  const sent = useRef(''); // fields last sent or received
+  const seen = useRef('');
+  const tradeRef = useRef(trade);
+  tradeRef.current = trade;
+  const stage = trade ? draftStage(trade.state) : 'none';
+  // A new stage (opened, closed) is a new form: earlier typing no longer blocks drafts from your other device.
+  useEffect(() => { dirty.current = false; sent.current = ''; }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!trade || stage === 'none' || !dirty.current) return;
+    const body = JSON.stringify({ det, ex });
+    if (body === sent.current) return;
+    const t = setTimeout(() => {
+      const value: OverlayDraft = { trade_id: trade.id, state: stage, det, ex, updated_at: new Date().toISOString() };
+      sent.current = body;
+      fetch(DRAFT_URL, { method: 'PUT', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) })
+        .then(async (r) => {
+          if (!isJson(r)) throw new Error('not saved');
+          const stamp = (await r.json()).value?.updated_at;
+          if (stamp > seen.current) seen.current = stamp;
+          if (sent.current === body) dirty.current = false; // nothing typed since: confirmed
+        })
+        .catch(() => { sent.current = ''; }); // offline / signed out: the fields stay here; resent after the next edit
+    }, 600);
+    return () => clearTimeout(t);
+  }, [det, ex]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (stage === 'none') return;
+    const doc = win.document; // the pop-out has its own visibility (the main tab is often hidden behind MT5)
+    const pull = async () => {
+      try {
+        const r = await fetch(DRAFT_URL, { redirect: 'manual' });
+        if (!isJson(r)) return;
+        const d = parseOverlayDraft((await r.json()).value);
+        const t = tradeRef.current;
+        if (!d || !t || d.trade_id !== t.id || d.state !== draftStage(t.state) || dirty.current || d.updated_at <= seen.current) return;
+        seen.current = d.updated_at;
+        sent.current = JSON.stringify({ det: d.det, ex: d.ex });
+        setDet(d.det);
+        setEx(d.ex);
+      } catch { /* offline: keep this device's fields */ }
+    };
+    void pull();
+    const onShow = () => { if (!doc.hidden) void pull(); };
+    doc.addEventListener('visibilitychange', onShow);
+    const iv = setInterval(() => { if (!doc.hidden) void pull(); }, 30_000);
+    return () => { doc.removeEventListener('visibilitychange', onShow); clearInterval(iv); };
+  }, [trade?.id, stage, win]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick: () => void } | null }) {
@@ -141,15 +211,22 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const [error, setError] = useState('');
   const [confirmOverride, setConfirmOverride] = useState<string[] | null>(null);
   const [armedReset, setArmedReset] = useState(false);
-  const [det, setDet] = useState({ entry: '', sl: '', tp: '', risk: '', lots: '' });
-  const [ex, setEx] = useState(emptyExit);
+  const [det, rawSetDet] = useState({ entry: '', sl: '', tp: '', risk: '', lots: '' });
+  const [ex, rawSetEx] = useState(emptyExit);
   const entryInput = useRef<HTMLInputElement>(null);
+  // Typed-but-unsubmitted fields are shared with your other devices (see useDraftSync). Only your own typing counts as an
+  // edit; automatic fills (switching trade, MT5 prefill) use the raw setters so they never overwrite the other device's draft.
+  const dirty = useRef(false);
+  const setDet: typeof rawSetDet = (v) => { dirty.current = true; rawSetDet(v); };
+  const setEx: typeof rawSetEx = (v) => { dirty.current = true; rawSetEx(v); };
+  useDraftSync(win, trade, det, ex, dirty, rawSetDet, rawSetEx);
 
   // Fresh forms whenever we switch to another trade.
   useEffect(() => {
     const s = (v: number | null) => (v == null ? '' : String(v));
-    setDet({ entry: s(trade?.entry_price ?? null), sl: s(trade?.sl ?? null), tp: s(trade?.tp ?? null), risk: s(trade?.risk_pct ?? null), lots: s(trade?.lots ?? null) });
-    setEx(emptyExit());
+    dirty.current = false;
+    rawSetDet({ entry: s(trade?.entry_price ?? null), sl: s(trade?.sl ?? null), tp: s(trade?.tp ?? null), risk: s(trade?.risk_pct ?? null), lots: s(trade?.lots ?? null) });
+    rawSetEx(emptyExit());
     setConfirmOverride(null);
     setError('');
   }, [trade?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,10 +236,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (!mt5 || !trade) return;
     const s = (v: number | null) => (v == null ? '' : String(v));
     if (trade.state === 'DRAFT' || trade.state === 'TRADEABLE') {
-      setDet((d) => ({ ...d, entry: d.entry || s(mt5.open_price), sl: d.sl || s(mt5.sl), tp: d.tp || s(mt5.tp), lots: d.lots || s(mt5.lots) }));
+      rawSetDet((d) => ({ ...d, entry: d.entry || s(mt5.open_price), sl: d.sl || s(mt5.sl), tp: d.tp || s(mt5.tp), lots: d.lots || s(mt5.lots) }));
     }
     if (trade.state === 'OPEN' && mt5.closed_at) {
-      setEx((x) => ({
+      rawSetEx((x) => ({
         ...x, price: x.price || s(mt5.close_price), pnl: x.pnl || s(mt5.profit), reason: x.reason || guessExitReason(mt5, trade.sl) || '',
         time: x.time || toLocalInput(mt5.closed_at!), orig: x.orig ?? mt5.closed_at, // exact MT5 close time unless edited
       }));

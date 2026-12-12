@@ -125,7 +125,8 @@ try {
   // ---------- journal ----------
   await p.setViewport({ width: 1366, height: 900 });
   await p.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
-  if ((await text()).includes('No journal weeks yet')) await btn('New week');
+  if ((await text()).includes('No journal weeks yet')) { await btn('New journal'); await wait(300); await btn('Create journal'); }
+  else await p.click('.week-card-open');
   await until(() => document.querySelector('.week-h'));
   await p.click('[role="tab"]::-p-text(Sunday)');
   await until(() => document.querySelectorAll('.shots').length > 0);
@@ -155,8 +156,6 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('.shots')[0].querySelectorAll('button')].find((b) => b.textContent.includes('Delete 2 images?')).click());
   await until((n) => document.querySelectorAll('.shots')[0].querySelectorAll('.thumb').length === n, before + 1);
   ok(true, 'confirm → exactly the two selected pictures removed');
-  await until(() => document.querySelector('.pdf-thumb img')?.src.startsWith('data:image/png'));
-  ok(true, 'page-1 preview image beside each week');
   const dl = `${OUT}/dl-${Date.now()}`;
   mkdirSync(dl, { recursive: true });
   const cdp = await p.createCDPSession();
@@ -169,9 +168,11 @@ try {
   await wait(500);
   const bytes = file && readFileSync(`${dl}/${file}`);
   ok(bytes && bytes.subarray(0, 8).toString() === '%PDF-1.4' && bytes.length > 20000, `Download PDF → ${file} (${bytes?.length} bytes)`);
-  await p.click('.pdf-thumb');
+  await btn('Save & close');
+  await until(() => document.querySelector('.week-card-pdf'));
+  await p.click('.week-card-pdf');
   for (let i = 0; i < 60 && done < 2; i++) await wait(250);
-  ok(done >= 2, `clicking the preview downloads the PDF too (${done} downloads finished)`);
+  ok(done >= 2, `the week card's PDF button downloads the PDF too (${done} downloads finished)`);
   console.log('PDF dir', dl);
   await p.screenshot({ path: `${OUT}/p8-journal.png` });
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);

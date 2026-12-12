@@ -17,7 +17,7 @@
 .page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
 .page-h h1 { font-size: 30px; line-height: 1.15; }
 .page-h p { margin: 6px 0 0; }
-.page-actions { display: flex; gap: var(--space-2); }
+.page-actions { display: flex; align-items: flex-end; gap: var(--space-2); } /* bell lines up with labelled controls (Unit) */
 
 .empty-state { padding: var(--space-6); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 .empty-state h2 { font-size: 18px; }
@@ -43,7 +43,7 @@
 .rules-table tr:last-child td { border-bottom: 0; }
 @media (max-width: 600px) { .rules-table th:nth-child(3), .rules-table td:nth-child(3) { display: none; } .rules-table th, .rules-table td { padding-inline: 6px; } }
 /* Phone: the actions wrap under the title; keep the alerts bell at the right edge instead of beside the page controls. */
-@media (max-width: 600px) { .page-actions { flex: 1 1 100%; align-items: flex-end; } .page-actions .bell { margin-left: auto; } }
+@media (max-width: 600px) { .page-actions { flex: 1 1 100%; } .page-actions .bell { margin-left: auto; } }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

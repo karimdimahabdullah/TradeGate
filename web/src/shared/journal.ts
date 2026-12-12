@@ -43,6 +43,15 @@ export function defaultWeekStart(now: Date): string {
   return ymd(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - back)));
 }
 
+/** The journal week a picked day (YYYY-MM-DD) belongs to, as its Monday (Sunday = the coming week, like defaultWeekStart). */
+export const weekStartOf = (day: string): string => defaultWeekStart(utc(day));
+
+/** Default week for a new journal: the week after the latest journal; with none yet, the current week. */
+export function nextWeekStart(weeks: Pick<Week, 'week_start'>[], now: Date): string {
+  const latest = weeks.reduce<string | null>((m, w) => (m == null || w.week_start > m ? w.week_start : m), null);
+  return latest ? ymd(new Date(utc(latest).getTime() + 7 * DAY)) : defaultWeekStart(now);
+}
+
 export function weekLabel(w: Pick<Week, 'number' | 'week_start'>): string {
   const a = utc(w.week_start);
   const b = new Date(a.getTime() + 6 * DAY);

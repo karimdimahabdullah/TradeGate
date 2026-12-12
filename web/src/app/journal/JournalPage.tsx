@@ -7,10 +7,10 @@ import { useLive } from '../../lib/live';
 import { parseBlocks, toggleBullets, toggleMark, type Span } from '../../lib/richtext';
 import { usePairs } from '../../lib/settings';
 import { saveWeek } from '../../lib/sync';
-import { downloadWeekPdf, weekPreview } from '../../lib/weekpdf';
+import { downloadWeekPdf } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
-  defaultWeekStart, newWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, type Scenario, type Section, type Week, type WeekDoc,
+  imageIdsOf, newWeek, nextWeekStart, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
 import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
@@ -18,55 +18,114 @@ import './journal.css';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches; // phone: no Ctrl+V or drag-and-drop
 const selectedFromUrl = () => new URLSearchParams(location.search).get('week');
-const select = (id: string) => history.replaceState(null, '', `/journal?week=${id}`);
 
 export function JournalPage() {
   const weeks = useLive(() => db.weeks.filter((w) => !w.deleted_at).toArray().then((a) => a.sort((x, y) => y.week_start.localeCompare(x.week_start))), []);
   const trades = useLive(() => db.trades.toArray(), []) ?? [];
   const pairs = usePairs();
   const [selId, setSelId] = useState<string | null>(selectedFromUrl);
-  const week = weeks?.find((w) => w.id === selId) ?? weeks?.[0];
+  const [picking, setPicking] = useState(false);
+  const week = weeks?.find((w) => w.id === selId);
 
-  const create = async () => {
-    const latest = weeks?.[0];
-    let start = defaultWeekStart(new Date());
-    if (weeks?.some((w) => w.week_start === start)) {
-      // This week exists: open the week after the latest one instead.
-      start = new Date(Date.parse(`${latest!.week_start}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
-    }
-    const w = await saveWeek(newWeek({ id: crypto.randomUUID(), weekStart: start, pairs, now: new Date().toISOString(), prev: latest }));
-    setSelId(w.id);
-    select(w.id);
+  // Opening a week adds a history entry, so the phone's Back button returns to the cards.
+  useEffect(() => {
+    const onPop = () => setSelId(selectedFromUrl());
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, []);
+  const open = (id: string) => { history.pushState({ week: id }, '', `/journal?week=${id}`); setSelId(id); };
+  const close = () => {
+    if (history.state?.week) history.back();
+    else { history.replaceState(null, '', '/journal'); setSelId(null); }
   };
 
+  const create = async (start: string) => {
+    // Number and principles continue from the week just before the picked one (weeks is sorted newest first); a week
+    // earlier than all others starts at 1 and still carries the latest principles forward.
+    const before = weeks?.find((w) => w.week_start < start);
+    const fresh = newWeek({ id: crypto.randomUUID(), weekStart: start, pairs, now: new Date().toISOString(), prev: before ?? weeks?.[0] });
+    const w = await saveWeek(before ? fresh : { ...fresh, number: 1 });
+    setPicking(false);
+    open(w.id);
+  };
+
+  if (week) return (
+    <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review and conclusion">
+      <WeekEditor key={week.id} stored={week} trades={trades} weeks={weeks!} onClose={close} />
+    </Shell>
+  );
   return (
-    <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review and conclusion"
-      actions={<button className="btn btn-primary" onClick={() => void create()}><Plus className="icon" aria-hidden />New week</button>}>
+    <Shell title="Weekly journal" subtitle="Your saved weeks. Open one to complete or edit it."
+      actions={<button className="btn btn-primary" onClick={() => setPicking(true)}><Plus className="icon" aria-hidden />New journal</button>}>
+      {picking && weeks && <NewJournal suggested={nextWeekStart(weeks, new Date())} taken={weeks.map((w) => w.week_start)}
+        onCreate={(s) => void create(s)} onCancel={() => setPicking(false)} />}
       {weeks && weeks.length === 0 ? (
         <Placeholder icon={BookOpenText} title="No journal weeks yet" text="Start a week to write your analysis and scenarios. Your principles carry forward to every new week." />
-      ) : weeks && week && (
-        <div className="journal">
-          <nav className="weeks" aria-label="Journal weeks">
-            {weeks.map((w) => (
-              <div key={w.id} className="week-row">
-                <button className="week-item" aria-current={w.id === week.id ? 'page' : undefined} onClick={() => { setSelId(w.id); select(w.id); }}>
-                  <strong>Week {w.number}</strong>
-                  <span className="muted">{weekLabel(w).split(' · ')[1]}</span>
-                </button>
-                <PdfThumb week={w} trades={trades} />
-              </div>
-            ))}
-          </nav>
-          <WeekEditor key={week.id} stored={week} trades={trades} />
+      ) : weeks && (
+        <div className="week-cards">
+          {weeks.map((w) => <WeekCard key={w.id} week={w} trades={trades} onOpen={() => open(w.id)} />)}
         </div>
       )}
     </Shell>
   );
 }
 
+/** Picks the new journal's week (any day of it; stored as that week's Monday). Defaults to the week after the latest journal. */
+function NewJournal({ suggested, taken, onCreate, onCancel }: { suggested: string; taken: string[]; onCreate: (start: string) => void; onCancel: () => void }) {
+  const [day, setDay] = useState(suggested);
+  const start = day && day.slice(0, 4) >= '2000' ? weekStartOf(day) : '';
+  const dup = taken.includes(start);
+  return (
+    <form className="card panel new-journal" onSubmit={(e) => { e.preventDefault(); if (start && !dup) onCreate(start); }}>
+      <label className="field">
+        <span>Week of</span>
+        <input type="date" value={day} required onChange={(e) => setDay(e.target.value)} />
+      </label>
+      <p className={dup ? 'form-msg bad' : 'muted'} role="status">
+        {!start ? 'Pick a day.' : dup ? 'You already have a journal for this week: open its card instead.' : weekLabel({ number: 0, week_start: start }).split(' · ')[1]}
+      </p>
+      <div className="row">
+        <button className="btn btn-primary" type="submit" disabled={!start || dup}><Plus className="icon" aria-hidden />Create journal</button>
+        <button className="btn" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+/** A saved week: number, dates, month, and one of its screenshots (picked at random, stable per week) as the thumbnail. */
+function WeekCard({ week, trades, onOpen }: { week: Week; trades: Trade[]; onOpen: () => void }) {
+  const ids = imageIdsOf(week.doc);
+  const thumb = ids.length ? ids[hash(week.id) % ids.length] : undefined;
+  const url = useImageUrl(thumb ?? '');
+  const [busy, setBusy] = useState(false);
+  const range = weekLabel(week).split(' · ')[1];
+  const month = new Date(`${week.week_start}T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const pdf = async () => {
+    setBusy(true);
+    try { await downloadWeekPdf(week, trades); } finally { setBusy(false); }
+  };
+  return (
+    <article className="card week-card">
+      <button className="week-card-open" onClick={onOpen} aria-label={`Open week ${week.number}, ${range}`}>
+        {thumb && url ? <img src={url} alt="" loading="lazy" /> : <span className="week-card-ph" aria-hidden><BookOpenText className="icon" /></span>}
+        <span className="week-card-t">
+          <strong>Week {week.number}</strong>
+          <span>{range}</span>
+          <span className="muted">{month}</span>
+        </span>
+      </button>
+      <button className="btn btn-sm week-card-pdf" onClick={() => void pdf()} disabled={busy} aria-label={`Download week ${week.number} as PDF`}>
+        <FileDown className="icon" aria-hidden />{busy ? '…' : 'PDF'}
+      </button>
+    </article>
+  );
+}
+
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
 type Tab = 'analysis' | 'review';
 
-function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
+function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: Trade[]; weeks: Week[]; onClose: () => void }) {
   const [draft, setDraft] = useState(stored);
   const [tab, setTab] = useState<Tab>(() => (new Date().getUTCDay() === 0 ? 'analysis' : 'review'));
   const [status, setStatus] = useState<'saved' | 'saving'>('saved');
@@ -121,8 +180,29 @@ function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
 
   const remove = async () => {
     if (!armDelete) return setArmDelete(true);
+    clearTimeout(timer.current);
+    dirty.current = false; // the unmount flush must not re-save the week without deleted_at
     await saveWeek({ ...latest.current, deleted_at: new Date().toISOString() });
-    history.replaceState(null, '', '/journal');
+    onClose();
+  };
+  const saveAndClose = async () => { await flush(); onClose(); };
+  // Moving the week to another date: any day of it, stored as its Monday; refused if another journal has that week.
+  const [dateMsg, setDateMsg] = useState('');
+  // The field keeps what is being typed; the move happens on blur / Enter, so half-typed years never save.
+  const [day, setDay] = useState(draft.week_start);
+  useEffect(() => setDay(draft.week_start), [draft.week_start]);
+  const moveTo = (value: string) => {
+    if (!value || value.slice(0, 4) < '2000') { setDay(draft.week_start); return; }
+    const start = weekStartOf(value);
+    if (start === draft.week_start) { setDay(start); return; }
+    if (weeks.some((w) => w.id !== draft.id && w.week_start === start)) { setDay(draft.week_start); return setDateMsg('Another journal already covers that week.'); }
+    setDateMsg('');
+    // Review slots of the old week's trades go unless you wrote something in them (or the trade is also in the new week).
+    const keep = new Set(tradesInWeek(trades, start).map((t) => t.id));
+    update((d) => ({
+      ...d,
+      review: { ...d.review, trades: d.review.trades.filter((x) => keep.has(x.tradeId) || x.text.trim() || x.scenarioId || x.preImages.length || x.postImages.length) },
+    }), { week_start: start });
   };
 
   const a = draft.doc.analysis;
@@ -138,8 +218,15 @@ function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
           <label className="week-num">Week <input type="number" min={1} value={draft.number} aria-label="Week number"
             onChange={(e) => update((d) => d, { number: Math.max(1, Number(e.target.value) || 1) })} /></label>
           <span className="muted">{weekLabel(draft).split(' · ')[1]}</span>
+          <label className="week-date">
+            <span className="sr">Week of</span>
+            <input type="date" value={day} onChange={(e) => setDay(e.target.value)} onBlur={() => moveTo(day)}
+              onKeyDown={(e) => e.key === 'Enter' && moveTo(day)} />
+          </label>
+          {dateMsg && <span className="form-msg bad" role="alert">{dateMsg}</span>}
         </div>
         <span className={`badge ${status === 'saved' ? 'ok' : ''}`} role="status">{status === 'saved' ? 'Saved' : 'Saving…'}</span>
+        <button className="btn btn-sm btn-primary" onClick={() => void saveAndClose()}><Check className="icon" aria-hidden />Save &amp; close</button>
         <button className="btn btn-sm" disabled={pdfBusy} onClick={() => void pdf()}>
           <FileDown className="icon" aria-hidden />{pdfBusy ? 'Building PDF…' : 'Download PDF'}
         </button>
@@ -210,31 +297,6 @@ function WeekEditor({ stored, trades }: { stored: Week; trades: Trade[] }) {
         </div>
       )}
     </article>
-  );
-}
-
-/** Small image of the week's first PDF page; click downloads the PDF. */
-function PdfThumb({ week, trades }: { week: Week; trades: Trade[] }) {
-  const [src, setSrc] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    // Phones: no previews (each is a full A4 page render; a list of weeks could exhaust a low-RAM phone). The button
-    // still downloads the PDF. Elsewhere: wait 2 s so autosaves while typing don't re-render on every keystroke pause.
-    if (matchMedia('(max-width: 600px)').matches) return;
-    let live = true;
-    const t = setTimeout(() => weekPreview(week, trades).then((u) => live && setSrc(u)).catch(() => {}), 2000);
-    return () => { live = false; clearTimeout(t); };
-  }, [week.id, week.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
-  const download = async () => {
-    setBusy(true);
-    try { await downloadWeekPdf(week, trades); } finally { setBusy(false); }
-  };
-  return (
-    <button className="pdf-thumb" onClick={() => void download()} disabled={busy}
-      aria-label={`Download week ${week.number} as PDF`} title={`Download week ${week.number} as PDF`}>
-      {src ? <img src={src} alt="" width={62} height={88} /> : <span className="pdf-ph" aria-hidden />}
-      <span className="pdf-tag"><FileDown className="icon" aria-hidden />{busy ? '…' : 'PDF'}</span>
-    </button>
   );
 }
 

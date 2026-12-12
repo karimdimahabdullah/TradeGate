@@ -17,6 +17,49 @@ export function parsePairs(input: unknown): string[] {
   return out;
 }
 
+/** Light/dark theme, shared by every device. */
+export function parseTheme(input: unknown): 'light' | 'dark' {
+  if (input !== 'light' && input !== 'dark') throw new Error('theme: light or dark');
+  return input;
+}
+
+// The overlay's not-yet-submitted form fields (Details before Open, Exit before Close), so another device can carry on
+// where this one stopped. Tied to one trade and its stage: a draft for an earlier stage is ignored.
+export interface OverlayDraft {
+  trade_id: string;
+  state: string;
+  det: Record<'entry' | 'sl' | 'tp' | 'risk' | 'lots', string>;
+  ex: { marks: Record<string, 'na' | 'followed' | 'broken'>; reason: string; price: string; time: string; pnl: string; notes: string; url: string; orig: string | null };
+  updated_at: string;
+}
+export function parseOverlayDraft(input: unknown): OverlayDraft | null {
+  if (input == null) return null;
+  const o = input as Record<string, unknown>;
+  const s = (v: unknown, k: string, max = 40) => {
+    if (typeof v !== 'string' || v.length > max) throw new Error(`overlay_draft.${k}: text up to ${max} chars`);
+    return v;
+  };
+  if (typeof o !== 'object' || !/^[0-9a-f-]{36}$/i.test(String(o.trade_id))) throw new Error('overlay_draft.trade_id: UUID required');
+  const det = (o.det ?? {}) as Record<string, unknown>;
+  const ex = (o.ex ?? {}) as Record<string, unknown>;
+  const marks = (ex.marks ?? {}) as Record<string, unknown>;
+  if (typeof marks !== 'object' || Object.keys(marks).length > 50) throw new Error('overlay_draft.ex.marks: at most 50');
+  return {
+    trade_id: String(o.trade_id),
+    state: s(o.state, 'state', 20),
+    det: { entry: s(det.entry, 'det.entry'), sl: s(det.sl, 'det.sl'), tp: s(det.tp, 'det.tp'), risk: s(det.risk, 'det.risk'), lots: s(det.lots, 'det.lots') },
+    ex: {
+      marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => {
+        if (!/^[\w-]{1,20}$/.test(k) || (v !== 'na' && v !== 'followed' && v !== 'broken')) throw new Error('overlay_draft.ex.marks: rule id → na|followed|broken');
+        return [k, v];
+      })) as OverlayDraft['ex']['marks'],
+      reason: s(ex.reason, 'ex.reason'), price: s(ex.price, 'ex.price'), time: s(ex.time, 'ex.time'), pnl: s(ex.pnl, 'ex.pnl'),
+      notes: s(ex.notes, 'ex.notes', 10_000), url: s(ex.url, 'ex.url', 2_000), orig: ex.orig == null ? null : s(ex.orig, 'ex.orig'),
+    },
+    updated_at: s(o.updated_at, 'updated_at'),
+  };
+}
+
 // Retention, shared by the server's daily purge (functions/api/trades/index.ts) and each device's purge (lib/backup.ts).
 // Deleted trades/weeks/challenges stay as tombstones for a year (Undo is offered for 30 days), so a device that was
 // offline for weeks still learns of the delete instead of keeping or re-uploading the record.

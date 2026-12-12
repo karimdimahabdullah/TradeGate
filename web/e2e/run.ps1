@@ -11,7 +11,7 @@ $out = Join-Path $e2e 'out'
 $wr = Join-Path $web 'node_modules\.bin\wrangler.cmd' # the project's own wrangler: npx may try the network
 if (-not $Suites) {
   $Suites = 'ui-e2e', 'p7-e2e', 'dash-e2e', 'trades-e2e', 'journal-e2e', 'alerts-e2e', 'phone-e2e', 'p8-e2e', 'p9-e2e', 'p10-e2e',
-    'back-e2e', 'conflict-e2e', 'mt5bal-e2e', 'readonly-e2e', 'pip-e2e', 'acct-e2e', 'ptable-e2e', 'propcharts-e2e', 'routes-check'
+    'back-e2e', 'conflict-e2e', 'mt5bal-e2e', 'readonly-e2e', 'pip-e2e', 'acct-e2e', 'ptable-e2e', 'propcharts-e2e', 'handoff-e2e', 'routes-check'
 }
 # Starting data some suites expect (on top of the rule set, which every suite gets).
 $pre = @{ 'ui-e2e' = @('preseed-ui.mjs'); 'phone-e2e' = @('seed100.mjs', 'seedjournal.mjs'); 'readonly-e2e' = @('seed100.mjs'); 'routes-check' = @('seed100.mjs', 'seedjournal.mjs') }

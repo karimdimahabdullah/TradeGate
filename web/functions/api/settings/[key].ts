@@ -1,5 +1,5 @@
 import { parseProfiles } from '../../../src/shared/prop';
-import { DEFAULT_PAIRS, parsePairs } from '../../../src/shared/settings';
+import { DEFAULT_PAIRS, parseOverlayDraft, parsePairs, parseTheme } from '../../../src/shared/settings';
 import type { Env } from '../../lib/env';
 
 // GET/PUT /api/settings/:key — small app settings shared by all devices (pair list, custom prop profiles).
@@ -9,6 +9,8 @@ import type { Env } from '../../lib/env';
 const KEYS: Record<string, { parse: (v: unknown) => unknown; fallback: unknown }> = {
   pairs: { parse: parsePairs, fallback: DEFAULT_PAIRS },
   prop_profiles: { parse: parseProfiles, fallback: [] },
+  theme: { parse: parseTheme, fallback: null }, // null = never chosen: the first device to load seeds it with its own choice
+  overlay_draft: { parse: parseOverlayDraft, fallback: null },
 };
 
 export const onRequestGet: PagesFunction<Env> = async ({ env, params }) => {
@@ -29,8 +31,11 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
+  const now = new Date().toISOString();
+  // Drafts are ordered by the server's clock, not each device's (a phone running fast must not hide newer typing).
+  if (key === 'overlay_draft' && value) (value as { updated_at: string }).updated_at = now;
   await env.DB.prepare(
     'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
-  ).bind(key, JSON.stringify(value), new Date().toISOString()).run();
+  ).bind(key, JSON.stringify(value), now).run();
   return Response.json({ value });
 };

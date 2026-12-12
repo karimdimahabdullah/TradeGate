@@ -49,7 +49,10 @@ const paste = (n, color) => p.evaluate(async (n, color) => {
 try {
   await p.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
   await p.waitForFunction(() => document.body.innerText.includes('No journal weeks yet'));
-  await p.click('::-p-text(New week)');
+  await p.click('::-p-text(New journal)');
+  await p.waitForSelector('.new-journal input[type=date]');
+  ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-07', 'first New journal: date picker defaults to this week');
+  await p.click('::-p-text(Create journal)');
   await p.waitForSelector('.week-h');
   ok((await text()).includes('7–13 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '1'), 'New week on a Sunday → the coming week (Week 1 · 7–13 Dec 2026)');
   await p.click('[role="tab"]::-p-text(Sunday)');
@@ -129,12 +132,56 @@ try {
   const p2 = await ctx.newPage();
   await p2.setViewport({ width: 1366, height: 900 });
   await p2.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
+  await p2.waitForSelector('.week-card-open', { timeout: 20000 });
+  await p2.click('.week-card-open');
   await p2.waitForSelector('.week-h', { timeout: 20000 });
   await p2.click('[role="tab"]::-p-text(Sunday)');
   await p2.waitForSelector('.thumb img');
   const w2 = await p2.evaluate(() => new Promise((res) => { const i = document.querySelector('.thumb img'); i.onerror = () => res(0); i.complete ? res(i.naturalWidth) : (i.onload = () => res(i.naturalWidth)); }));
   ok(w2 === 1600 && await p2.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), `second device shows the text and loads the screenshot from the server (${w2}px)`);
   await ctx.close();
+
+  // Save & close → saved week as a card (week, dates, month, one of its screenshots); click reopens it; New journal = next week.
+  await p.click('::-p-text(Save & close)');
+  await p.waitForSelector('.week-card');
+  const card = await p.evaluate(() => document.querySelector('.week-card').innerText);
+  ok(/Week 1/.test(card) && card.includes('7–13 Dec 2026') && card.includes('December 2026'), `Save & close → card with week, dates and month (${card.replace(/\n/g, ' | ')})`);
+  ok(await p.evaluate(() => new Promise((res) => { const i = document.querySelector('.week-card img'); if (!i) return res(false); i.complete ? res(i.naturalWidth > 0) : (i.onload = () => res(true), i.onerror = () => res(false)); })),
+    'card thumbnail is one of the week\'s screenshots');
+  ok(new URL(p.url()).search === '', 'closing returns to /journal');
+  await p.click('.week-card-open');
+  await p.waitForSelector('.week-h');
+  await p.click('[role="tab"]::-p-text(Sunday)');
+  ok(await p.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), 'clicking the card reopens the week with its text, ready to edit');
+  await p.goBack();
+  await p.waitForSelector('.week-card');
+  ok(true, 'Back from an open week returns to the cards');
+  await p.click('::-p-text(New journal)');
+  await p.waitForSelector('.new-journal input[type=date]');
+  ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-14', 'New journal: date defaults to the week after the last journal (14 Dec)');
+  await p.evaluate(() => { const i = document.querySelector('.new-journal input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '2026-12-09'); i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await wait(200);
+  ok(await p.evaluate(() => document.querySelector('.new-journal').innerText.includes('already have a journal') && document.querySelector('.new-journal button[type=submit]').disabled), 'picking a day of an existing week is refused');
+  await p.evaluate(() => { const i = document.querySelector('.new-journal input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '2026-12-16'); i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await wait(200);
+  await p.click('::-p-text(Create journal)');
+  await p.waitForSelector('.week-h');
+  ok((await text()).includes('14–20 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '2'), 'a picked Wednesday → that week (Week 2 · 14–20 Dec 2026)');
+  await p.click('::-p-text(Save & close)');
+  await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 2);
+  await p.waitForFunction(() => document.body.innerText.includes('Synced'), { timeout: 20000 });
+  const weeksNow = (await (await fetch(`${B}/api/journal?since=`)).json()).weeks.filter((w) => !w.deleted_at);
+  ok(weeksNow.length === 2 && weeksNow.some((w) => w.week_start === '2026-12-14'), 'both journals are stored on the server');
+  // A journal for a week before all the others is not numbered after the latest one.
+  await p.click('::-p-text(New journal)');
+  await p.waitForSelector('.new-journal input[type=date]');
+  await p.evaluate(() => { const i = document.querySelector('.new-journal input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '2026-11-30'); i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await wait(200);
+  await p.click('::-p-text(Create journal)');
+  await p.waitForSelector('.week-h');
+  ok(await p.evaluate(() => document.querySelector('.week-num input').value) === '1', 'an earlier week starts at Week 1, not after the latest (Week 3)');
+  await p.click('::-p-text(Save & close)');
+  await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 3);
 
   await p.setViewport({ width: 390, height: 844 });
   await wait(400);

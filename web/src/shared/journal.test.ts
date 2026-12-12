@@ -1,8 +1,22 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from '../lib/trade';
 import {
-  defaultWeekStart, imageIdsOf, newWeek, parseWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, type Week,
+  defaultWeekStart, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
 } from './journal';
+
+describe('new journal week', () => {
+  test('defaults to the week after the latest journal (not after the first one listed)', () => {
+    expect(nextWeekStart([{ week_start: '2026-11-23' }, { week_start: '2026-11-30' }], new Date('2026-12-12T08:00:00Z'))).toBe('2026-12-07');
+  });
+  test('no journals yet → the current week', () => {
+    expect(nextWeekStart([], new Date('2026-12-12T08:00:00Z'))).toBe('2026-12-07');
+  });
+  test('any picked day maps to its Monday; Sunday belongs to the coming week', () => {
+    expect(weekStartOf('2026-12-10')).toBe('2026-12-07');
+    expect(weekStartOf('2026-12-13')).toBe('2026-12-14');
+    expect(weekStartOf('2026-12-07')).toBe('2026-12-07');
+  });
+});
 
 const ID = '7d2c4f0e-1b2a-4c3d-9e8f-0a1b2c3d4e5f';
 const IMG = '11111111-2222-4333-8444-555555555555';

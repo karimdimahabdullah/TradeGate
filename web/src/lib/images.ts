@@ -46,10 +46,12 @@ export function useImageUrl(id: string): string {
   const [url, setUrl] = useState(`/api/images/${id}`);
   useEffect(() => {
     let objectUrl: string | null = null;
+    let live = true;
+    setUrl(`/api/images/${id}`); // a new id must not keep showing the previous picture (or its revoked blob URL)
     void db.images.get(id).then((img) => {
-      if (img) setUrl((objectUrl = URL.createObjectURL(img.blob)));
+      if (img && live) setUrl((objectUrl = URL.createObjectURL(img.blob)));
     });
-    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    return () => { live = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [id]);
   return url;
 }

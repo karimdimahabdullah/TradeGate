@@ -16,9 +16,11 @@ try {
 
   // Journal: no previews on phones, screenshots fit, two-tap remove, viewer closes on Back.
   await p.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
+  await until(() => document.querySelectorAll('.week-card img').length >= 1);
+  ok(await overflowX() <= 0, `journal cards: no sideways scroll (${await overflowX()} px)`);
+  await p.click('.week-card-open');
   await until(() => document.querySelectorAll('.thumb-x').length >= 1);
-  await wait(3000);
-  ok(await p.evaluate(() => !document.querySelector('.pdf-thumb img')), 'journal: no PDF previews rendered on a phone');
+  await wait(1000);
   ok(await overflowX() <= 0, `journal: no sideways scroll (${await overflowX()} px)`);
   const size = await p.evaluate(() => { const r = document.querySelector('.thumb-x').getBoundingClientRect(); return [r.width, r.height]; });
   ok(size[0] >= 44 && size[1] >= 44, `journal: remove button is ${size.join('×')} px (≥ 44)`);
