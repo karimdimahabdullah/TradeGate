@@ -74,8 +74,8 @@ website. Build, signing and key backup: [`android/README.md`](android/README.md)
 ## Look and feel
 
 Identity "Ink & amber" (2026-12-12, chosen so TradeGate no longer resembles its original reference design): warm paper
-and deep ink surfaces, one amber accent (the gate in the logo), green/red only for results, rust for warnings; IBM Plex
-Sans for text and IBM Plex Mono for every number. All tokens (colour, type scale, motion) live in
+and deep ink surfaces, one amber accent (the gate in the logo), green/red only for results, rust for warnings; fonts
+Funnel Display (headings), Funnel Sans (text) and DM Mono (numbers); the journal PDF uses Aptos. All tokens (colour, type scale, motion) live in
 `web/src/styles/tokens.css`; text contrast is at least 4.6:1 on every surface in both themes.
 
 - **Phone:** a bottom tab bar (Dashboard, Trades, Checklist, Journal, Prop; Settings in the top bar). The active tab

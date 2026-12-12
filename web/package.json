@@ -13,8 +13,9 @@
     "deploy": "npm test && npm run build && wrangler pages deploy dist --branch main"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "^5.3.2",
-    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/dm-mono": "^5.3.1",
+    "@fontsource/funnel-display": "^5.3.1",
+    "@fontsource/funnel-sans": "^5.3.1",
     "dexie": "^4.4.7",
     "jose": "^6.3.0",
     "lucide-react": "^1.88.0",

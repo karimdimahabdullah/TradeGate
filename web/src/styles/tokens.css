@@ -1,18 +1,20 @@
 /* TradeGate design tokens — light by default, dark via [data-theme='dark'].
    Identity "Ink & amber" (2026-12-12): warm paper and deep ink, one amber accent (the gate), green/red kept for
-   results only, rust for warnings. IBM Plex Sans for text, IBM Plex Mono for every number. Contrast checked:
+   results only, rust for warnings. Fonts: Funnel Display / Funnel Sans / DM Mono (the user's choice, 2026-12-12). Contrast checked:
    body text ≥ 4.6:1 on every surface in both themes; ink on amber 6.1:1 (light) / 8.2:1 (dark). */
-@import '@fontsource/ibm-plex-sans/latin-400.css';
-@import '@fontsource/ibm-plex-sans/latin-500.css';
-@import '@fontsource/ibm-plex-sans/latin-600.css';
-@import '@fontsource/ibm-plex-sans/latin-700.css';
-@import '@fontsource/ibm-plex-mono/latin-400.css';
-@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import '@fontsource/funnel-display/latin-500.css';
+@import '@fontsource/funnel-display/latin-600.css';
+@import '@fontsource/funnel-display/latin-700.css';
+@import '@fontsource/funnel-sans/latin-400.css';
+@import '@fontsource/funnel-sans/latin-500.css';
+@import '@fontsource/funnel-sans/latin-600.css';
+@import '@fontsource/dm-mono/latin-400.css';
+@import '@fontsource/dm-mono/latin-500.css';
 
 :root {
-  --font-display: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --font-display: 'Funnel Display', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Funnel Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, Consolas, monospace;
 
   --bg: #f6f4ef;
   --surface: #fffdf9;
@@ -109,7 +111,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.015em; margin: 0; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; margin: 0; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
 h1 { font-weight: 700; }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-3); }
