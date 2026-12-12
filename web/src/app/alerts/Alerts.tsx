@@ -34,7 +34,17 @@ export const SeenMark = ({ isNew }: { isNew: boolean }) => isNew
   : <span className="seen" title="Seen"><Eye className="icon" aria-hidden /><span className="sr">Seen</span></span>;
 
 /** Header bell: unread count, latest alerts, click to open (marks it seen), mark all seen. */
+const WEEK = 7 * 86_400_000;
+/** The backup reminder's text, or null when a full backup was downloaded in the last 7 days (or there is nothing yet). */
+export function useBackupDue(): string | null {
+  const state = useLive(async () => ({ last: (await db.meta.get('lastBackupAt'))?.value ?? null, n: await db.trades.count() + await db.weeks.count() }), []);
+  if (!state || state.n === 0 || (state.last && Date.now() - Date.parse(state.last) < WEEK)) return null;
+  const days = state.last ? Math.floor((Date.now() - Date.parse(state.last)) / 86_400_000) : null;
+  return days == null ? 'You have not downloaded a backup yet.' : `Your last backup was ${days} days ago.`;
+}
+
 export function AlertBell() {
+  const backup = useBackupDue();
   const notes = useNotes();
   const unread = notes.filter((n) => !n.read_at);
   const [open, setOpen] = useState(false);
@@ -64,6 +74,7 @@ export function AlertBell() {
             <strong>Alerts</strong>
             <button className="btn btn-sm" aria-disabled={!unread.length} onClick={() => { if (unread.length) void markSeen(unread); }}><CheckCheck className="icon" aria-hidden />Mark all seen</button>
           </header>
+          {backup && <p className="bell-backup" role="note">{backup} <a href="/settings#data-h">Download a full backup</a></p>}
           {notes.length === 0 ? <p className="muted bell-empty">No alerts yet. MT5 entries and closes, new Inbox trades and logged trades show up here.</p> : (
             <ul>
               {notes.map((n) => (

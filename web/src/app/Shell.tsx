@@ -1,10 +1,8 @@
 import { BookOpenText, LayoutDashboard, Moon, PanelTopOpen, Settings, Sun, Table2, Trophy } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { db } from '../lib/db';
-import { useLive } from '../lib/live';
+import { useEffect, useState, type ReactNode } from 'react';
 import { setTheme, useTheme } from '../lib/theme';
 import { SyncPill } from '../overlay/SyncPill';
-import { AlertBell } from './alerts/Alerts';
+import { AlertBell, useBackupDue } from './alerts/Alerts';
 import { UndoBar } from './controls';
 import './shell.css';
 
@@ -100,15 +98,21 @@ export function Placeholder({ icon: Icon, title, text }: { icon: typeof Settings
   );
 }
 
-const WEEK = 7 * 86_400_000;
-/** Weekly nudge to download a full backup (only once there is something to back up). */
+// The backup reminder shows when you open the site (once per visit, 8 s), then lives in the alerts bell's dropdown.
 function BackupReminder() {
-  const state = useLive(async () => ({ last: (await db.meta.get('lastBackupAt'))?.value ?? null, n: await db.trades.count() + await db.weeks.count() }), []);
-  if (!state || state.n === 0 || (state.last && Date.now() - Date.parse(state.last) < WEEK)) return null;
-  const days = state.last ? Math.floor((Date.now() - Date.parse(state.last)) / 86_400_000) : null;
+  const text = useBackupDue();
+  const [first] = useState(() => !sessionStorage.getItem('tg-backup-nudge'));
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!text || !first) return;
+    sessionStorage.setItem('tg-backup-nudge', '1');
+    const t = setTimeout(() => setGone(true), 8000);
+    return () => clearTimeout(t);
+  }, [text, first]);
+  if (!text || !first || gone) return null;
   return (
     <p className="backup-nudge" role="note">
-      {days == null ? 'You have not downloaded a backup yet.' : `Your last backup was ${days} days ago.`} <a href="/settings#data-h">Download a full backup</a>
+      {text} <a href="/settings#data-h">Download a full backup</a> <span className="backup-hint">It stays in the alerts bell.</span>
     </p>
   );
 }

@@ -15,6 +15,10 @@ registerSW({
   onNeedReload() { if (!location.pathname.startsWith('/overlay')) location.reload(); },
   // Open tabs check for new versions too. An update reloads the page: only after 30+ min away, never in the overlay.
   onRegisteredSW(_url, reg) {
+    // Every time the app opens, ask for a new version right away (the browser's own check can lag for hours, so a
+    // fresh deploy looked like "nothing changed"). Just opened = nothing typed yet, so the reload is safe; the overlay
+    // installs the update but never reloads itself (onNeedReload above).
+    void reg?.update().catch(() => {});
     if (!reg || location.pathname.startsWith('/overlay')) return;
     let hiddenAt = 0;
     document.addEventListener('visibilitychange', () => {

@@ -17,12 +17,7 @@ function read(): Theme {
 let current: Theme = read();
 const chosen = () => { try { return localStorage.getItem(KEY) != null; } catch { return false; } };
 const docs = new Set<Document>([document]);
-// The browser / Android status bar takes the page background (theme-color), so it matches light and dark.
-const BAR = { light: '#f6f4ef', dark: '#0e1116' };
-const paint = () => docs.forEach((d) => {
-  d.documentElement.dataset.theme = current;
-  d.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[current]);
-});
+const paint = () => docs.forEach((d) => (d.documentElement.dataset.theme = current)); // no theme-color: the browser bar keeps its default
 paint();
 
 function apply(t: Theme) {

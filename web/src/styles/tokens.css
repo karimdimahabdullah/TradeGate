@@ -1,7 +1,7 @@
 /* TradeGate design tokens — light by default, dark via [data-theme='dark'].
    Design and type follow the reference (useclubstack.com): Funnel Display / Funnel Sans / DM Mono.
-   Colours "Ink & amber" (2026-12-12): warm paper and ink, one amber accent, green/red for results, rust for warnings.
-   Ink text on amber fills (white on amber is too faint). */
+   Light mode keeps the original blue colours; dark mode uses "Ink & amber" (2026-12-12): ink surfaces, one amber
+   accent, green/red for results, rust for warnings, ink text on amber fills (white on amber is too faint). */
 @import '@fontsource/funnel-display/latin-500.css';
 @import '@fontsource/funnel-display/latin-600.css';
 @import '@fontsource/funnel-sans/latin-400.css';
@@ -15,37 +15,37 @@
   --font-sans: 'Funnel Sans', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'DM Mono', ui-monospace, Consolas, monospace;
 
-  --bg: #f6f4ef;
-  --surface: #fffdf9;
-  --surface-2: #efece4;
-  --border: #e3ded3;
-  --border-strong: #cfc8b9;
-  --text: #14161c;
-  --text-2: #4a4d55;
-  --text-3: #63666e; /* 5.5:1 on white, ≥5:1 on the tinted surfaces (surface-2, accent-soft) */
-  --accent: #c8891a;
-  --accent-hover: #b57a12;
-  --accent-soft: #fbf1dc;
-  --accent-text: #8a5a08;
-  --on-accent: #14161c;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #5b6a80; /* 5.5:1 on white, ≥5:1 on the tinted surfaces (surface-2, accent-soft) */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-text: #1d4ed8;
+  --on-accent: #ffffff;
   /* Fills that carry white text: ≥4.5:1 in both themes (the plain accent/gain/loss/warn are too light for white text in dark mode) */
-  --accent-fill: #c8891a; --accent-fill-hover: #b57a12;
+  --accent-fill: #2563eb; --accent-fill-hover: #1d4ed8;
   --gain-fill: #047857; --gain-fill-hover: #065f46;
   --loss-fill: #dc2626; --loss-fill-hover: #b91c1c;
-  --warn-fill: #c2410c; --warn-fill-hover: #9a3412;
+  --warn-fill: #b45309; --warn-fill-hover: #92400e;
   --gain: #059669; /* fills, large numbers */
   --gain-text: #047857; /* small text, 5.5:1 */
-  --gain-soft: #e8f6ef;
-  --gain-muted: #a7e3c6;
+  --gain-soft: #ecfdf5;
+  --gain-muted: #a7f3d0;
   --loss: #dc2626;
   --loss-text: #b91c1c;
-  --loss-soft: #fdeeec;
-  --warn: #c2410c;
-  --warn-text: #9a3412;
-  --warn-soft: #fdf0e7;
-  --ring: #8a5a08;
-  --shadow-sm: 0 1px 2px rgb(20 22 28 / 0.06);
-  --shadow-md: 0 4px 16px rgb(20 22 28 / 0.10);
+  --loss-soft: #fef2f2;
+  --warn: #d97706;
+  --warn-text: #b45309;
+  --warn-soft: #fffbeb;
+  --ring: #2563eb;
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-md: 0 4px 16px rgb(15 23 42 / 0.08);
 
   --radius-sm: 6px;
   --radius: 8px;
@@ -113,7 +113,7 @@ svg.icon { width: 16px; height: 16px; flex: none; }
 .btn-danger { background: var(--loss-fill); border-color: var(--loss-fill); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: var(--loss-fill-hover); }
 .btn-sm { min-height: 30px; padding: 0 var(--space-3); font-size: 13px; }
-.btn-icon { min-height: 32px; width: 32px; padding: 0; }
+.btn-icon { min-height: 36px; width: 36px; padding: 0; } /* same height as .btn and the segmented controls beside it */
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--surface-2); color: var(--text-2); }
 .badge.ok { background: var(--gain-soft); color: var(--gain-text); }
 .badge.bad { background: var(--loss-soft); color: var(--loss-text); }

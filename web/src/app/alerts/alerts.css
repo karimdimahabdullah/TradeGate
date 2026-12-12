@@ -22,3 +22,5 @@
 .log tbody tr.is-new { background: var(--accent-soft); }
 .log tbody tr.is-new td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .mt5-main .badge.new, .mt5-main .seen { margin-right: 2px; }
+.bell-backup { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--warn-soft); color: var(--warn-text); font-size: 13px; }
+.bell-backup a { color: inherit; font-weight: 600; }

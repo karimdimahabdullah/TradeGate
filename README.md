@@ -76,10 +76,12 @@ website. Build, signing and key backup: [`android/README.md`](android/README.md)
 On desktop the menu is a slim icon rail so pages get the full width; hovering it (or tabbing into it) opens it over the page with labels. Phones and narrow windows keep the top bar.
 
 Design, layout and type follow the original reference design (Funnel Display headings, Funnel Sans text, DM Mono
-numbers). Only the colours changed (2026-12-12, "Ink & amber"): warm paper and ink surfaces, one amber accent, green/red
-for results, rust for warnings; ink text on amber buttons. All colour tokens live in `web/src/styles/tokens.css`. The
-browser / Android status bar follows light and dark (`theme-color`). Icons: amber gate on an ink tile (`web/public`,
-desktop 1.2.0); the installed Android app keeps its launcher icon until the next APK release. The journal PDF uses Aptos.
+numbers). Light mode keeps the original blue colours; dark mode uses "Ink & amber" (ink surfaces, one amber accent,
+green/red for results, rust for warnings, ink text on amber buttons). The logo stays blue and white everywhere (app,
+favicon, icons, desktop app). The browser bar keeps its default colour (no theme-color). Colour tokens live in
+`web/src/styles/tokens.css`. The journal PDF uses Aptos. The backup reminder shows for 8 s when the site opens (once
+per visit) and stays in the alerts bell's dropdown until a backup is downloaded. The app checks for a new version
+every time it opens.
 
 ## Use it in the browser (Chrome / Edge / Brave)
 

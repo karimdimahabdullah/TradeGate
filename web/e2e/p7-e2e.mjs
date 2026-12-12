@@ -41,6 +41,19 @@ try {
   const p = await page();
   await p.goto(`${B}/trades`, { waitUntil: 'networkidle0' });
   ok((await text(p)).includes('You have not downloaded a backup yet'), 'backup reminder shows before the first backup');
+  // It shows when the site opens, tucks away by itself, and stays findable in the alerts bell's dropdown.
+  await wait(8500);
+  ok(!(await p.$('.backup-nudge')), 'the reminder goes away by itself after a few seconds');
+  await p.click('.bell > .btn');
+  await p.waitForSelector('.bell-pop');
+  ok(await p.evaluate(() => document.querySelector('.bell-backup')?.textContent.includes('Download a full backup')), 'it is still in the alerts bell dropdown');
+  await p.keyboard.press('Escape');
+  await p.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
+  await wait(1500);
+  ok(!(await p.$('.backup-nudge')), 'not shown again on the next page in the same visit');
+  ok(await p.evaluate(() => { const b = document.querySelector('.bell > .btn').getBoundingClientRect(); const s = document.querySelector('.page-actions .seg, .page-actions .btn:not(.btn-icon)')?.getBoundingClientRect(); return Math.round(b.height) === 36 && (!s || Math.round(s.height) === 36); }),
+    'the bell is the same height as the buttons beside it (36 px)');
+  await p.goto(`${B}/trades`, { waitUntil: 'networkidle0' });
 
   // ---- Backtest quick entry ----
   await p.click('[role="radio"]::-p-text(BACKTEST)');
