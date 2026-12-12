@@ -87,6 +87,10 @@ try {
   await p.click('.thumb-img');
   ok(!!(await p.$('.lightbox')), 'clicking a thumbnail opens it full size');
   await p.keyboard.press('Escape');
+  // Each screenshot gets its own description, under the picture.
+  ok(await p.evaluate(() => [...document.querySelectorAll('.thumb')].every((t) => t.querySelector('.thumb-cap textarea'))), 'every screenshot has its own description box');
+  await p.type('.shots .thumb .thumb-cap textarea', 'Weekly **support** held; looking for longs.');
+  await p.click('.week-h'); // blur → formatted view
   await p.waitForFunction(() => document.querySelector('.week-h [role="status"]').textContent === 'Saved', { timeout: 5000 });
   await wait(1500);
   await p.screenshot({ path: `${OUT}/journal-sunday.png`, fullPage: true });
@@ -95,19 +99,26 @@ try {
   await p.waitForSelector('.week-h');
   await p.click('[role="tab"]::-p-text(Sunday)');
   ok(await p.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), 'text autosaved (still there after reload, shown formatted)');
+  ok(await p.evaluate(() => document.querySelector('.shots .thumb .thumb-cap .rich-out strong')?.textContent === 'support'),
+    "a screenshot's description is saved and shown formatted under it after reload");
+  await p.click('.shots .thumb .thumb-img');
+  await p.waitForSelector('.lightbox');
+  ok(await p.evaluate(() => document.querySelector('.lightbox-cap')?.textContent.includes('Weekly support held')), 'the full-size view shows the description');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('.lightbox'));
 
   await p.click('[role="tab"]::-p-text(Saturday)');
   await p.waitForFunction(() => document.querySelectorAll('.treview').length === 1, { timeout: 8000 });
   ok(/Tuesday,? 8 December|Tuesday, December 8/.test(await text()), 'the week’s LIVE trade is listed under its day for review');
   const scenVal = await p.evaluate(() => [...document.querySelector('.scen-sel select').options].find((o) => o.text === 'XAUUSD 4hr buy scenario 1')?.value);
   await p.select('.scen-sel select', scenVal);
-  await p.type('.treview .jtext textarea', 'Normal trade, trailed on structure.');
+  await p.type('.treview > .jtext textarea', 'Normal trade, trailed on structure.');
   await wait(1500);
   await p.screenshot({ path: `${OUT}/journal-saturday.png`, fullPage: true });
 
   // Offline: write + paste a pre-entry screenshot, reload offline, reconnect
   await p.setOfflineMode(true);
-  await p.type('.treview .jtext textarea', ' Written offline.');
+  await p.type('.treview > .jtext textarea', ' Written offline.');
   const preIdx = await p.evaluate(() => [...document.querySelectorAll('.shots')].findIndex((s) => s.querySelector('.shots-h').textContent === 'Pre-entry screenshot'));
   await paste(preIdx, '#dc2626');
   await p.waitForFunction(() => document.querySelectorAll('.treview .thumb img').length === 1, { timeout: 15000 });
@@ -116,7 +127,7 @@ try {
   await p.waitForSelector('.week-h', { timeout: 15000 });
   await p.click('[role="tab"]::-p-text(Saturday)');
   await p.waitForSelector('.treview');
-  ok(await p.evaluate(() => document.querySelector('.treview .jtext').textContent.includes('Written offline.') && document.querySelectorAll('.treview .thumb').length === 1),
+  ok(await p.evaluate(() => [...document.querySelectorAll('.treview > .jtext')].some((j) => j.textContent.includes('Written offline.')) && document.querySelectorAll('.treview .thumb').length === 1),
     'offline text and screenshot survive an offline reload');
   await p.setOfflineMode(false);
   await p.evaluate(() => dispatchEvent(new Event('online')));
@@ -125,6 +136,7 @@ try {
   const sw = server.weeks.find((w) => w.number === 1);
   const allImgs = sw ? [...sw.doc.analysis.pairs.flatMap((x) => [...x.weekly.images, ...x.daily.images]), ...sw.doc.review.pairs.flatMap((x) => x.h4.images), ...sw.doc.review.trades.flatMap((t) => [...t.preImages, ...t.postImages])] : [];
   ok(sw && sw.doc.review.trades[0].text.includes('Written offline.') && sw.doc.review.trades[0].scenarioId, 'after reconnecting the server has the offline text and the scenario link');
+  ok(Object.values(sw?.doc.captions ?? {}).some((t) => t.includes('Weekly **support** held')), 'the screenshot description is stored on the server (other devices, backup, PDF)');
   const imgOk = await Promise.all(allImgs.map(async (id) => (await fetch(`${B}/api/images/${id}`)).status));
   ok(allImgs.length === 2 && imgOk.every((s) => s === 200), `both screenshots uploaded to the server (${imgOk.join(', ')})`);
 
@@ -134,15 +146,24 @@ try {
   await p2.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
   await p2.waitForSelector('.week-card-open', { timeout: 20000 });
   await p2.click('.week-card-open');
-  await p2.waitForSelector('.week-h', { timeout: 20000 });
+  await p2.waitForSelector('.week-read', { timeout: 20000 });
+  await p2.click('::-p-text(Edit)');
+  await p2.waitForSelector('.week-h [role="status"]', { timeout: 20000 });
   await p2.click('[role="tab"]::-p-text(Sunday)');
   await p2.waitForSelector('.thumb img');
   const w2 = await p2.evaluate(() => new Promise((res) => { const i = document.querySelector('.thumb img'); i.onerror = () => res(0); i.complete ? res(i.naturalWidth) : (i.onload = () => res(i.naturalWidth)); }));
   ok(w2 === 1600 && await p2.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), `second device shows the text and loads the screenshot from the server (${w2}px)`);
   await ctx.close();
 
-  // Save & close → saved week as a card (week, dates, month, one of its screenshots); click reopens it; New journal = next week.
+  // Save & close → the finished week as one readable page; All weeks → the cards (week, dates, month, a screenshot).
   await p.click('::-p-text(Save & close)');
+  await p.waitForSelector('.week-read .read-doc');
+  const page1 = await p.evaluate(() => document.querySelector('.read-doc').innerText);
+  ok(page1.includes('Sunday · Analysis & scenarios') && page1.includes('I trade only two pairs') && !(await p.$('.week-read textarea')),
+    'Save & close shows the week as a finished page (no form fields)');
+  ok(await p.evaluate(() => document.querySelector('.read-shot figcaption')?.textContent.includes('Weekly support held') && !!document.querySelector('.read-shot img')),
+    'the finished page shows each screenshot with its description');
+  await p.click('::-p-text(All weeks)');
   await p.waitForSelector('.week-card');
   const card = await p.evaluate(() => document.querySelector('.week-card').innerText);
   ok(/Week 1/.test(card) && card.includes('7–13 Dec 2026') && card.includes('December 2026'), `Save & close → card with week, dates and month (${card.replace(/\n/g, ' | ')})`);
@@ -150,12 +171,17 @@ try {
     'card thumbnail is one of the week\'s screenshots');
   ok(new URL(p.url()).search === '', 'closing returns to /journal');
   await p.click('.week-card-open');
-  await p.waitForSelector('.week-h');
+  await p.waitForSelector('.week-read .read-doc');
+  ok(new URL(p.url()).searchParams.has('week') && !new URL(p.url()).searchParams.has('edit'), 'clicking a card opens the finished page');
+  await p.click('::-p-text(Edit)');
+  await p.waitForSelector('.week-h [role="status"]');
   await p.click('[role="tab"]::-p-text(Sunday)');
-  ok(await p.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), 'clicking the card reopens the week with its text, ready to edit');
+  ok(await p.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), 'Edit opens the form with the text, ready to change');
+  await p.goBack();
+  await p.waitForSelector('.week-read .read-doc');
   await p.goBack();
   await p.waitForSelector('.week-card');
-  ok(true, 'Back from an open week returns to the cards');
+  ok(true, 'Back steps form → finished page → cards');
   await p.click('::-p-text(New journal)');
   await p.waitForSelector('.new-journal input[type=date]');
   ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-14', 'New journal: date defaults to the week after the last journal (14 Dec)');
@@ -168,6 +194,8 @@ try {
   await p.waitForSelector('.week-h');
   ok((await text()).includes('14–20 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '2'), 'a picked Wednesday → that week (Week 2 · 14–20 Dec 2026)');
   await p.click('::-p-text(Save & close)');
+  await p.waitForSelector('.week-read');
+  await p.click('::-p-text(All weeks)');
   await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 2);
   await p.waitForFunction(() => document.body.innerText.includes('Synced'), { timeout: 20000 });
   const weeksNow = (await (await fetch(`${B}/api/journal?since=`)).json()).weeks.filter((w) => !w.deleted_at);
@@ -181,6 +209,8 @@ try {
   await p.waitForSelector('.week-h');
   ok(await p.evaluate(() => document.querySelector('.week-num input').value) === '1', 'an earlier week starts at Week 1, not after the latest (Week 3)');
   await p.click('::-p-text(Save & close)');
+  await p.waitForSelector('.week-read');
+  await p.click('::-p-text(All weeks)');
   await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 3);
 
   await p.setViewport({ width: 390, height: 844 });

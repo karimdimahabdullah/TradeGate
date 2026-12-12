@@ -128,3 +128,15 @@ describe('imageIdsOf', () => {
     expect(imageIdsOf(w.doc).sort()).toEqual([IMG, 'a2', 'a3', 'a4'].sort());
   });
 });
+
+describe('screenshot descriptions (captions)', () => {
+  test('kept through validation; weeks without them stay valid', () => {
+    const w = week({ doc: { ...week().doc, captions: { [IMG]: '**HTF** support held' } } });
+    expect(parseWeek(JSON.parse(JSON.stringify(w)), ID).doc.captions).toEqual({ [IMG]: '**HTF** support held' });
+    expect(parseWeek(JSON.parse(JSON.stringify(week())), ID).doc.captions).toBeUndefined();
+  });
+  test('refuses keys that are not image ids and over-long text', () => {
+    expect(() => parseWeek({ ...week(), doc: { ...week().doc, captions: { 'not-an-id': 'x' } } }, ID)).toThrow(/image ids/);
+    expect(() => parseWeek({ ...week(), doc: { ...week().doc, captions: { [IMG]: 'x'.repeat(10_001) } } }, ID)).toThrow(/doc\.captions/);
+  });
+});

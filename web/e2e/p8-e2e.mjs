@@ -126,7 +126,7 @@ try {
   await p.setViewport({ width: 1366, height: 900 });
   await p.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
   if ((await text()).includes('No journal weeks yet')) { await btn('New journal'); await wait(300); await btn('Create journal'); }
-  else await p.click('.week-card-open');
+  else { await p.click('.week-card-open'); await until(() => document.querySelector('.week-read')); await btn('Edit'); }
   await until(() => document.querySelector('.week-h'));
   await p.click('[role="tab"]::-p-text(Sunday)');
   await until(() => document.querySelectorAll('.shots').length > 0);
@@ -169,6 +169,8 @@ try {
   const bytes = file && readFileSync(`${dl}/${file}`);
   ok(bytes && bytes.subarray(0, 8).toString() === '%PDF-1.4' && bytes.length > 20000, `Download PDF → ${file} (${bytes?.length} bytes)`);
   await btn('Save & close');
+  await until(() => document.querySelector('.week-read'));
+  await btn('All weeks');
   await until(() => document.querySelector('.week-card-pdf'));
   await p.click('.week-card-pdf');
   for (let i = 0; i < 60 && done < 2; i++) await wait(250);

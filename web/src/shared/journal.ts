@@ -18,6 +18,9 @@ export interface WeekDoc {
     trades: TradeReview[];
     conclusion: string;
   };
+  // Your description of each screenshot (image id → text), shown under it in the journal and the PDF. Optional so
+  // weeks saved before 2026-12-12 stay valid.
+  captions?: Record<string, string>;
 }
 
 export interface Week {
@@ -204,7 +207,19 @@ function parseDoc(v: unknown): WeekDoc {
       }),
       conclusion: text(r.conclusion, 'doc.review.conclusion'),
     },
+    ...(d.captions == null ? {} : { captions: captions(d.captions) }),
   };
+}
+
+const MAX_CAPTIONS = 400; // more than every image slot of a week can hold
+function captions(v: unknown): Record<string, string> {
+  const o = obj(v, 'doc.captions');
+  const entries = Object.entries(o);
+  if (entries.length > MAX_CAPTIONS) throw new Error(`doc.captions: at most ${MAX_CAPTIONS}`);
+  return Object.fromEntries(entries.map(([k, t]) => {
+    if (!UUID.test(k)) throw new Error('doc.captions: keys must be image ids (UUIDs)');
+    return [k, text(t, `doc.captions.${k}`, 10_000)];
+  }));
 }
 
 /** Validates an untrusted week from PUT /api/journal/:id and returns a clean copy (unknown fields dropped). */

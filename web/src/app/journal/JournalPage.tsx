@@ -1,5 +1,5 @@
-import { ArrowDownRight, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Plus, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
+import { ArrowDownRight, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { addScreenshot, useImageUrl } from '../../lib/images';
@@ -18,22 +18,30 @@ import './journal.css';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches; // phone: no Ctrl+V or drag-and-drop
 const selectedFromUrl = () => new URLSearchParams(location.search).get('week');
+const editingFromUrl = () => new URLSearchParams(location.search).has('edit');
 
 export function JournalPage() {
   const weeks = useLive(() => db.weeks.filter((w) => !w.deleted_at).toArray().then((a) => a.sort((x, y) => y.week_start.localeCompare(x.week_start))), []);
   const trades = useLive(() => db.trades.toArray(), []) ?? [];
   const pairs = usePairs();
   const [selId, setSelId] = useState<string | null>(selectedFromUrl);
+  const [editing, setEditing] = useState(editingFromUrl); // an opened week shows as a finished page; Edit opens the form
   const [picking, setPicking] = useState(false);
   const week = weeks?.find((w) => w.id === selId);
 
   // Opening a week adds a history entry, so the phone's Back button returns to the cards.
   useEffect(() => {
-    const onPop = () => setSelId(selectedFromUrl());
+    const onPop = () => { setSelId(selectedFromUrl()); setEditing(editingFromUrl()); };
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, []);
-  const open = (id: string) => { history.pushState({ week: id }, '', `/journal?week=${id}`); setSelId(id); };
+  const open = (id: string, edit = false) => {
+    history.pushState({ week: id }, '', `/journal?week=${id}${edit ? '&edit=1' : ''}`);
+    setSelId(id);
+    setEditing(edit);
+  };
+  // Save & close in the form returns to the week's finished page (not a new history entry).
+  const doneEditing = (id: string) => { history.replaceState(history.state, '', `/journal?week=${id}`); setEditing(false); };
   const close = () => {
     if (history.state?.week) history.back();
     else { history.replaceState(null, '', '/journal'); setSelId(null); }
@@ -46,12 +54,17 @@ export function JournalPage() {
     const fresh = newWeek({ id: crypto.randomUUID(), weekStart: start, pairs, now: new Date().toISOString(), prev: before ?? weeks?.[0] });
     const w = await saveWeek(before ? fresh : { ...fresh, number: 1 });
     setPicking(false);
-    open(w.id);
+    open(w.id, true); // a new week starts in the form
   };
 
-  if (week) return (
+  if (week && editing) return (
     <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review and conclusion">
-      <WeekEditor key={week.id} stored={week} trades={trades} weeks={weeks!} onClose={close} />
+      <WeekEditor key={week.id} stored={week} trades={trades} weeks={weeks!} onClose={() => doneEditing(week.id)} />
+    </Shell>
+  );
+  if (week) return (
+    <Shell title="Weekly journal" subtitle="Your finished week, as one page.">
+      <WeekReader week={week} trades={trades} onEdit={() => open(week.id, true)} onClose={close} />
     </Shell>
   );
   return (
@@ -123,7 +136,93 @@ function WeekCard({ week, trades, onOpen }: { week: Week; trades: Trade[]; onOpe
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
+/** A saved week as one readable page (same order as the PDF); empty parts are left out. Edit opens the form. */
+function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Trade[]; onEdit: () => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const { analysis: a, review: r } = week.doc;
+  const caps = week.doc.captions ?? {};
+  const has = (sec: Section) => !!(sec.text.trim() || sec.images.length);
+  const pairsA = a.pairs.filter((p) => has(p.weekly) || has(p.daily) || p.scenarios.some(has));
+  const pairsR = r.pairs.filter((p) => has(p.h4));
+  const scenarios = a.pairs.flatMap((p) => p.scenarios);
+  const empty = !a.intro.trim() && !pairsA.length && !a.reflection.trim() && !pairsR.length && !r.trades.length && !r.conclusion.trim();
+  const pdf = async () => { setBusy(true); try { await downloadWeekPdf(week, trades); } finally { setBusy(false); } };
+  const Shots = ({ ids }: { ids: string[] }) => <>{ids.map((id) => <ReadShot key={id} id={id} caption={caps[id] ?? ''} />)}</>;
+  const Part = ({ title, sec }: { title: string; sec: Section }) => (has(sec) ? (
+    <section className="read-part"><h4>{title}</h4><Shots ids={sec.images} />{sec.text.trim() && <Formatted text={sec.text} />}</section>
+  ) : null);
+  return (
+    <Captions.Provider value={{ get: (id) => caps[id] ?? '', set: () => {} }}>
+    <article className="week-read">
+      <header className="week-h card">
+        <div className="week-title">
+          <strong className="week-num">Week {week.number}</strong>
+          <span className="muted">{weekLabel(week).split(' · ')[1]}</span>
+        </div>
+        <button className="btn btn-sm btn-primary" onClick={onEdit}><Pencil className="icon" aria-hidden />Edit</button>
+        <button className="btn btn-sm" disabled={busy} onClick={() => void pdf()}><FileDown className="icon" aria-hidden />{busy ? 'Building PDF…' : 'Download PDF'}</button>
+        <button className="btn btn-sm" onClick={onClose}>All weeks</button>
+      </header>
+      {empty ? (
+        <p className="card read-empty">Nothing written for this week yet. Press <strong>Edit</strong> to start your analysis.</p>
+      ) : (
+        <div className="card read-doc">
+          {(a.intro.trim() || pairsA.length > 0 || a.reflection.trim()) && <h2>Sunday · Analysis &amp; scenarios</h2>}
+          {a.intro.trim() && <section className="read-part"><h3>Principles &amp; context</h3><Formatted text={a.intro} /></section>}
+          {pairsA.map((p) => (
+            <section key={p.pair} className="read-pair">
+              <h3>{p.pair}</h3>
+              <Part title="Weekly chart" sec={p.weekly} />
+              <Part title="Daily chart" sec={p.daily} />
+              {p.scenarios.map((sc) => <Part key={sc.id} title={`${sc.name} (${sc.direction})`} sec={sc} />)}
+            </section>
+          ))}
+          {a.reflection.trim() && <section className="read-part"><h3>Reflection</h3><Formatted text={a.reflection} /></section>}
+          {(pairsR.length > 0 || r.trades.length > 0 || r.conclusion.trim()) && <h2>Saturday · Review &amp; conclusion</h2>}
+          {pairsR.map((p) => <Part key={p.pair} title={`${p.pair} 4hr review`} sec={p.h4} />)}
+          {r.trades.length > 0 && <h3>Trades this week</h3>}
+          {r.trades.map((tr) => {
+            const t = trades.find((x) => x.id === tr.tradeId);
+            const scen = scenarios.find((x) => x.id === tr.scenarioId);
+            return (
+              <section key={tr.tradeId} className="read-part read-trade">
+                <h4>
+                  {t ? <>{t.pair} {t.direction === 'long' ? 'buy' : 'sell'} <span className="muted num">{t.entry_price} → {t.exit_price ?? 'open'}</span>{' '}
+                    <span className={`num ${(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{t.result_r == null ? t.state.toLowerCase() : fmtR(t.result_r)}</span>{' '}
+                    {isViolation(t) ? <span className="badge bad">Broke {t.broken_rules.join(', ')}</span> : <span className="badge ok">Rules followed</span>}</> : 'Trade no longer in the log'}
+                </h4>
+                {scen && <p className="muted"><em>Scenario: {scen.name}</em></p>}
+                <Shots ids={tr.preImages} />
+                {tr.text.trim() && <Formatted text={tr.text} />}
+                <Shots ids={tr.postImages} />
+              </section>
+            );
+          })}
+          {r.conclusion.trim() && <section className="read-part"><h3>Conclusion</h3><Formatted text={r.conclusion} /></section>}
+        </div>
+      )}
+    </article>
+    </Captions.Provider>
+  );
+}
+
+function ReadShot({ id, caption }: { id: string; caption: string }) {
+  const url = useImageUrl(id);
+  const [open, setOpen] = useState(false);
+  return (
+    <figure className="read-shot">
+      <button className="thumb-img" onClick={() => setOpen(true)} aria-label="Open screenshot full size"><img src={url} alt="" loading="lazy" /></button>
+      {caption.trim() && <figcaption><Formatted text={caption} /></figcaption>}
+      {open && <Lightbox id={id} title="Screenshot" onClose={() => setOpen(false)} />}
+    </figure>
+  );
+}
+
 type Tab = 'analysis' | 'review';
+
+// Each screenshot's description, wherever the screenshot sits in the week (weekly/daily chart, scenario, 4hr review,
+// pre-entry / post-trade). Provided by WeekEditor so every Thumb reads and writes the week's `captions` map.
+const Captions = createContext<{ get: (id: string) => string; set: (id: string, text: string) => void }>({ get: () => '', set: () => {} });
 
 function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: Trade[]; weeks: Week[]; onClose: () => void }) {
   const [draft, setDraft] = useState(stored);
@@ -212,6 +311,10 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
   const scenarios = a.pairs.flatMap((p) => p.scenarios.map((s) => ({ ...s, pair: p.pair })));
 
   return (
+    <Captions.Provider value={{
+      get: (id) => draft.doc.captions?.[id] ?? '',
+      set: (id, text) => update((d) => ({ ...d, captions: { ...d.captions, [id]: text } })),
+    }}>
     <article className="week">
       <header className="week-h card">
         <div className="week-title">
@@ -297,6 +400,7 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
         </div>
       )}
     </article>
+    </Captions.Provider>
   );
 }
 
@@ -323,7 +427,7 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
 }
 
 /** Journal text: formatted view (bold, italic, lists) until clicked; then the editor with a B / I / list toolbar. */
-function AutoText({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (v: string) => void; rows?: number }) {
+function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write here…' }: { label: string; value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
   const [editing, setEditing] = useState(!value);
   const ref = useRef<HTMLTextAreaElement>(null);
   const focusNext = useRef(false);
@@ -362,7 +466,7 @@ function AutoText({ label, value, onChange, rows = 3 }: { label: string; value: 
         {tool('•', 'Bullet list', toggleBullets)}
         <span className="rich-hint">**bold** · *italic* · - list</span>
       </div>
-      <textarea ref={ref} rows={rows} value={value} placeholder="Write here…" onChange={(e) => onChange(e.target.value)}
+      <textarea ref={ref} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
         onBlur={() => value && setEditing(false)}
         onKeyDown={(e) => {
           if (!(e.ctrlKey || e.metaKey)) return;
@@ -525,6 +629,7 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
 /** picked: undefined = normal (click opens, X removes); boolean = selecting (click toggles). */
 function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean; onOpen: () => void; onRemove: () => void }) {
   const url = useImageUrl(id);
+  const caption = useContext(Captions);
   const selecting = picked !== undefined;
   // Two taps to remove (first tap arms, resets after 3 s): a stray tap on the phone must not delete a screenshot.
   const [arm, setArm] = useState(false);
@@ -540,12 +645,17 @@ function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean;
         : <button className={`thumb-x${arm ? ' armed' : ''}`} onClick={() => (arm ? onRemove() : setArm(true))}
             aria-label={arm ? 'Tap again to remove this screenshot' : 'Remove screenshot'} title={arm ? 'Tap again to remove' : 'Remove'}>
             {arm ? <Trash2 className="icon" /> : <X className="icon" />}</button>}
+      <figcaption className="thumb-cap">
+        <AutoText label="Description of this screenshot" value={caption.get(id)} onChange={(v) => caption.set(id, v)} rows={2}
+          placeholder="Describe your analysis or trade idea on this chart…" />
+      </figcaption>
     </figure>
   );
 }
 
 function Lightbox({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   const url = useImageUrl(id);
+  const text = useContext(Captions).get(id);
   useBackCloses(true, onClose);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -555,6 +665,7 @@ function Lightbox({ id, title, onClose }: { id: string; title: string; onClose: 
   return (
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <img src={url} alt={title} />
+      {text.trim() && <div className="lightbox-cap card" onClick={(e) => e.stopPropagation()}><Formatted text={text} /></div>}
       <button className="btn btn-icon lightbox-x" aria-label="Close" onClick={onClose}><X className="icon" /></button>
     </div>
   );

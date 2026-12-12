@@ -103,7 +103,8 @@ function richText(p: Pages, text: string, size = 22) {
   }
 }
 
-async function images(p: Pages, ids: string[]) {
+// Each screenshot is followed by its own description (doc.captions), so the PDF reads picture → what you saw in it.
+async function images(p: Pages, ids: string[], caps: Record<string, string> = {}) {
   for (const id of ids) {
     if (p.full) return;
     const img = await loadImage(id);
@@ -117,14 +118,15 @@ async function images(p: Pages, ids: string[]) {
     p.ctx.strokeRect(M, p.y, dw, h);
     p.y += h + 16;
     img.close();
+    if (caps[id]?.trim()) { richText(p, caps[id], 20); p.y += 12; }
   }
 }
 
-async function section(p: Pages, title: string, s: Section) {
+async function section(p: Pages, title: string, s: Section, caps: Record<string, string>) {
   if (!s.text.trim() && !s.images.length) return;
   p.room(s.images.length ? 500 : 120); // keep a heading with the start of what it introduces
   heading(p, title, 26, 16);
-  await images(p, s.images);
+  await images(p, s.images, caps);
   richText(p, s.text);
 }
 
@@ -150,6 +152,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   const label = weekLabel(week);
   const p = new Pages(maxPages, `TradeGate · ${label}`);
   const { analysis: a, review: r } = week.doc;
+  const caps = week.doc.captions ?? {};
 
   p.ctx.fillStyle = BLACK;
   p.ctx.fillRect(M, p.y, 64, 8);
@@ -168,22 +171,22 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
     () => { if (a.intro.trim()) { heading(p, 'Principles & context', 28); richText(p, a.intro); } },
     ...a.pairs.filter((pr) => [pr.weekly, pr.daily, ...pr.scenarios].some((x) => x.text.trim() || x.images.length)).flatMap((pr) => [
       () => { p.room(600); heading(p, pr.pair, 32); },
-      () => section(p, `${pr.pair} weekly chart`, pr.weekly),
-      () => section(p, `${pr.pair} daily chart`, pr.daily),
-      ...pr.scenarios.map((s) => () => section(p, `${s.name} (${s.direction})`, { text: s.text, images: s.images })),
+      () => section(p, `${pr.pair} weekly chart`, pr.weekly, caps),
+      () => section(p, `${pr.pair} daily chart`, pr.daily, caps),
+      ...pr.scenarios.map((s) => () => section(p, `${s.name} (${s.direction})`, { text: s.text, images: s.images }, caps)),
     ]),
     () => { if (a.reflection.trim()) { heading(p, 'Reflection', 28); richText(p, a.reflection); } },
     () => heading(p, 'Saturday · Review & conclusion', 36, 48, true),
-    ...r.pairs.map((pr) => () => section(p, `${pr.pair} 4hr review`, pr.h4)),
+    ...r.pairs.map((pr) => () => section(p, `${pr.pair} 4hr review`, pr.h4, caps)),
     () => { if (r.trades.length) heading(p, 'Trades this week', 28); },
     ...r.trades.map((tr) => async () => {
       p.y += 12;
       tradeLine(p, trades.find((t) => t.id === tr.tradeId));
       const scen = a.pairs.flatMap((x) => x.scenarios).find((s) => s.id === tr.scenarioId);
       if (scen) spansLine(p, [{ text: `Scenario: ${scen.name}`, bold: false, italic: true }], 20, M, MUTED);
-      await images(p, tr.preImages);
+      await images(p, tr.preImages, caps);
       richText(p, tr.text);
-      await images(p, tr.postImages);
+      await images(p, tr.postImages, caps);
     }),
     () => { if (r.conclusion.trim()) { heading(p, 'Conclusion', 28); richText(p, r.conclusion); } },
   ];

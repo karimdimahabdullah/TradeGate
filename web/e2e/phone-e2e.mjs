@@ -22,6 +22,9 @@ try {
   await until(() => document.querySelectorAll('.week-card img').length >= 1);
   ok(await overflowX() <= 0, `journal cards: no sideways scroll (${await overflowX()} px)`);
   await p.click('.week-card-open');
+  await until(() => document.querySelectorAll('.week-read .read-shot img').length >= 1);
+  ok(await overflowX() <= 0 && !(await p.$('.week-read textarea')), `journal: a saved week opens as a finished page that fits the phone (${await overflowX()} px)`);
+  await p.tap('.week-read .btn-primary'); // Edit
   await until(() => document.querySelectorAll('.thumb-x').length >= 1);
   await wait(1000);
   ok(await overflowX() <= 0, `journal: no sideways scroll (${await overflowX()} px)`);
