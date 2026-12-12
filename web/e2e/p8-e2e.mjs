@@ -170,7 +170,7 @@ try {
   ok(bytes && bytes.subarray(0, 8).toString() === '%PDF-1.4' && bytes.length > 20000, `Download PDF → ${file} (${bytes?.length} bytes)`);
   await btn('Save & close');
   await until(() => document.querySelector('.week-read'));
-  await btn('All weeks');
+  await p.click('[aria-label="All weeks"]');
   await until(() => document.querySelector('.week-card-pdf'));
   await p.click('.week-card-pdf');
   for (let i = 0; i < 60 && done < 2; i++) await wait(250);

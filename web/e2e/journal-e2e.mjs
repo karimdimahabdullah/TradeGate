@@ -49,6 +49,19 @@ const paste = (n, color) => p.evaluate(async (n, color) => {
 try {
   await p.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
   await p.waitForFunction(() => document.body.innerText.includes('No journal weeks yet'));
+  // Desktop menu: a slim icon rail that opens over the page on hover, so pages get the width.
+  const rail = () => p.evaluate(() => ({ w: Math.round(document.querySelector('.side').getBoundingClientRect().width),
+    label: getComputedStyle(document.querySelector('.side .nav-item span')).position, pageLeft: Math.round(document.querySelector('.page').getBoundingClientRect().left),
+    named: [...document.querySelectorAll('.side nav .nav-item')].every((a) => a.textContent.trim().length > 0) }));
+  const r0 = await rail();
+  ok(r0.w === 64 && r0.label === 'absolute' && r0.pageLeft === 64 && r0.named, `menu closed: 64 px icon rail, page starts at ${r0.pageLeft}px, links keep their names`);
+  await p.hover('.side');
+  await wait(400);
+  const r1 = await rail();
+  ok(r1.w === 240 && r1.label !== 'absolute' && r1.pageLeft === 64, `hovering opens the menu over the page (${r1.w} px, page not pushed)`);
+  await p.mouse.move(900, 500);
+  await wait(400);
+  ok((await rail()).w === 64, 'moving away closes it again');
   await p.click('::-p-text(New journal)');
   await p.waitForSelector('.new-journal input[type=date]');
   ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-07', 'first New journal: date picker defaults to this week');
@@ -163,7 +176,7 @@ try {
     'Save & close shows the week as a finished page (no form fields)');
   ok(await p.evaluate(() => document.querySelector('.read-shot figcaption')?.textContent.includes('Weekly support held') && !!document.querySelector('.read-shot img')),
     'the finished page shows each screenshot with its description');
-  await p.click('::-p-text(All weeks)');
+  await p.click('[aria-label="All weeks"]');
   await p.waitForSelector('.week-card');
   const card = await p.evaluate(() => document.querySelector('.week-card').innerText);
   ok(/Week 1/.test(card) && card.includes('7–13 Dec 2026') && card.includes('December 2026'), `Save & close → card with week, dates and month (${card.replace(/\n/g, ' | ')})`);
@@ -173,6 +186,7 @@ try {
   await p.click('.week-card-open');
   await p.waitForSelector('.week-read .read-doc');
   ok(new URL(p.url()).searchParams.has('week') && !new URL(p.url()).searchParams.has('edit'), 'clicking a card opens the finished page');
+  ok(await p.evaluate(() => document.querySelector('.week-read .week-h > button:first-child')?.getAttribute('aria-label') === 'All weeks'), 'a back arrow leads from the week to the cards');
   await p.click('::-p-text(Edit)');
   await p.waitForSelector('.week-h [role="status"]');
   await p.click('[role="tab"]::-p-text(Sunday)');
@@ -195,7 +209,7 @@ try {
   ok((await text()).includes('14–20 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '2'), 'a picked Wednesday → that week (Week 2 · 14–20 Dec 2026)');
   await p.click('::-p-text(Save & close)');
   await p.waitForSelector('.week-read');
-  await p.click('::-p-text(All weeks)');
+  await p.click('[aria-label="All weeks"]');
   await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 2);
   await p.waitForFunction(() => document.body.innerText.includes('Synced'), { timeout: 20000 });
   const weeksNow = (await (await fetch(`${B}/api/journal?since=`)).json()).weeks.filter((w) => !w.deleted_at);
@@ -210,7 +224,7 @@ try {
   ok(await p.evaluate(() => document.querySelector('.week-num input').value) === '1', 'an earlier week starts at Week 1, not after the latest (Week 3)');
   await p.click('::-p-text(Save & close)');
   await p.waitForSelector('.week-read');
-  await p.click('::-p-text(All weeks)');
+  await p.click('[aria-label="All weeks"]');
   await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 3);
 
   await p.setViewport({ width: 390, height: 844 });

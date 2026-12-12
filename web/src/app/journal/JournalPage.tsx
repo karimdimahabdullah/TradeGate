@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
@@ -155,13 +155,13 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
     <Captions.Provider value={{ get: (id) => caps[id] ?? '', set: () => {} }}>
     <article className="week-read">
       <header className="week-h card">
+        <button className="btn btn-icon" onClick={onClose} aria-label="All weeks" title="Back to all weeks"><ArrowLeft className="icon" aria-hidden /></button>
         <div className="week-title">
           <strong className="week-num">Week {week.number}</strong>
           <span className="muted">{weekLabel(week).split(' · ')[1]}</span>
         </div>
         <button className="btn btn-sm btn-primary" onClick={onEdit}><Pencil className="icon" aria-hidden />Edit</button>
         <button className="btn btn-sm" disabled={busy} onClick={() => void pdf()}><FileDown className="icon" aria-hidden />{busy ? 'Building PDF…' : 'Download PDF'}</button>
-        <button className="btn btn-sm" onClick={onClose}>All weeks</button>
       </header>
       {empty ? (
         <p className="card read-empty">Nothing written for this week yet. Press <strong>Edit</strong> to start your analysis.</p>
@@ -317,6 +317,7 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
     }}>
     <article className="week">
       <header className="week-h card">
+        <button className="btn btn-icon" onClick={() => void saveAndClose()} aria-label="Back to the finished page" title="Save and go back"><ArrowLeft className="icon" aria-hidden /></button>
         <div className="week-title">
           <label className="week-num">Week <input type="number" min={1} value={draft.number} aria-label="Week number"
             onChange={(e) => update((d) => d, { number: Math.max(1, Number(e.target.value) || 1) })} /></label>
