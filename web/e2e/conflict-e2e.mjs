@@ -13,6 +13,9 @@ const serverTrades = async () => (await (await fetch(`${B}/api/trades?since=`)).
 
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
 const p = await browser.newPage();
+// No live quotes in tests (the feed needs the internet; no quote = no market-price check).
+await p.setRequestInterception(true);
+p.on('request', (r) => (r.url().includes('/api/prices') ? r.respond({ status: 200, contentType: 'application/json', body: '{"quotes":{},"errors":{}}' }) : r.continue()));
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 const until = (fn, ...a) => p.waitForFunction(fn, { timeout: 25000 }, ...a);
