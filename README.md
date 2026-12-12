@@ -73,19 +73,11 @@ website. Build, signing and key backup: [`android/README.md`](android/README.md)
 
 ## Look and feel
 
-Identity "Ink & amber" (2026-12-12, chosen so TradeGate no longer resembles its original reference design): warm paper
-and deep ink surfaces, one amber accent (the gate in the logo), green/red only for results, rust for warnings; fonts
-Funnel Display (headings), Funnel Sans (text) and DM Mono (numbers); the journal PDF uses Aptos. All tokens (colour, type scale, motion) live in
-`web/src/styles/tokens.css`; text contrast is at least 4.6:1 on every surface in both themes.
-
-- **Phone:** a bottom tab bar (Dashboard, Trades, Checklist, Journal, Prop; Settings in the top bar). The active tab
-  carries the gate's amber lintel; the bar respects Android's gesture area; inputs are 16 px; the status bar follows
-  light/dark (`theme-color`).
-- **Motion:** short and purposeful, all inside `prefers-reduced-motion: no-preference`: press feedback on buttons,
-  drawer and backdrop on one timing, a transform-only progress bar, and one signature moment: the tick draws itself
-  when a trade is logged. Hover effects only on devices with a mouse.
-- **Icons:** amber gate on an ink tile (`web/public/favicon.svg`, `icon.png`, `icon-192.png`, `maskable-512.png`). The
-  installed Android app keeps its launcher icon until the next APK release.
+Design, layout and type follow the original reference design (Funnel Display headings, Funnel Sans text, DM Mono
+numbers). Only the colours changed (2026-12-12, "Ink & amber"): warm paper and ink surfaces, one amber accent, green/red
+for results, rust for warnings; ink text on amber buttons. All colour tokens live in `web/src/styles/tokens.css`. The
+browser / Android status bar follows light and dark (`theme-color`). Icons: amber gate on an ink tile (`web/public`,
+desktop 1.2.0); the installed Android app keeps its launcher icon until the next APK release. The journal PDF uses Aptos.
 
 ## Use it in the browser (Chrome / Edge / Brave)
 
