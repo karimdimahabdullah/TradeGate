@@ -54,6 +54,16 @@ try {
   await until(a, () => document.documentElement.dataset.theme === 'light').then(() => ok(true, 'light picked on B → A light again'), () => ok(false, 'light picked on B → A light again'));
   const bad = await fetch(`${B}/api/settings/theme`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: 'purple' }) });
   ok(bad.status === 400, 'server refuses an unknown theme (400)');
+  // 2026-12-13 phone bug: an old offline pick (dark) was sent on open and overwrote the newer light chosen on another device.
+  await a.evaluate(() => { localStorage.setItem('tradegate.theme', 'dark'); localStorage.setItem('tradegate.theme.pending', '2000-01-01T00:00:00.000Z'); });
+  await a.reload({ waitUntil: 'networkidle0' });
+  await wait(1500);
+  ok(await setting('theme') === 'light', 'stale offline pick does not overwrite the newer choice from another device');
+  ok(await a.evaluate(() => document.documentElement.dataset.theme) === 'light' && await a.evaluate(() => localStorage.getItem('tradegate.theme.pending')) == null, 'that device takes the newer light and drops its stale pick');
+  await a.evaluate(() => { localStorage.setItem('tradegate.theme', 'dark'); localStorage.setItem('tradegate.theme.pending', new Date(Date.now() + 60000).toISOString()); });
+  await a.reload({ waitUntil: 'networkidle0' });
+  await wait(1500);
+  ok(await setting('theme') === 'dark', 'an offline pick newer than the server is still sent');
 
   // ---------- overlay: start on A, continue on B ----------
   await a.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });

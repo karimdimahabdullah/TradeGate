@@ -31,8 +31,8 @@ function apply(t: Theme) {
   listeners.forEach((l) => l());
 }
 
-// Shared across devices via /api/settings/theme. A choice made offline stays "pending" and is sent next time instead of
-// being overwritten by the server's older value.
+// Shared across devices via /api/settings/theme. A choice made offline stays "pending" (holding when it was made) and is
+// sent next time, unless another device chose after it: then the newer server value wins.
 const PENDING = 'tradegate.theme.pending';
 const api = (init?: RequestInit) => fetch('/api/settings/theme', { redirect: 'manual', ...init });
 const isJson = (r: Response) => r.ok && (r.headers.get('content-type') ?? '').includes('json');
@@ -47,19 +47,25 @@ let picks = 0; // bumped by every setTheme: a pull that started before a pick mu
 export function setTheme(t: Theme) {
   picks++;
   apply(t);
-  try { localStorage.setItem(PENDING, '1'); } catch { /* ignore */ }
+  try { localStorage.setItem(PENDING, new Date().toISOString()); } catch { /* ignore */ }
   void upload(t);
 }
 
 /** Picks up a theme chosen on another device (or sends this device's offline choice). */
 export async function pullTheme() {
   try {
-    if (localStorage.getItem(PENDING)) return void (await upload(current));
+    const pending = localStorage.getItem(PENDING);
     const before = picks;
     const r = await api();
     if (!isJson(r)) return;
-    const v = (await r.json()).value;
+    const { value: v, updated_at: at } = (await r.json()) as { value: unknown; updated_at?: string | null };
     if (picks !== before) return; // picked while the request was out: the pick wins
+    if (pending) {
+      // shortcut: compares this device's clock with the server's; fine unless the phone clock is off by more than the
+      // gap between two picks. The old '1' marker sorts before any date, so the server wins over it.
+      if (!at || pending > at) return void (await upload(current));
+      localStorage.removeItem(PENDING); // another device chose after this offline pick: take theirs below
+    }
     // Nothing on the server yet: a choice saved on this device seeds it. A device still on the default must not, or it
     // would overwrite the dark mode you picked on another device when it happens to load first.
     if (v == null) return void (chosen() && (await upload(current)));

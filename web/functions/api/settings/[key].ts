@@ -17,8 +17,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, params }) => {
   const key = String(params.key);
   const def = KEYS[key];
   if (!def) return Response.json({ error: 'unknown setting' }, { status: 404 });
-  const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>();
-  return Response.json({ value: row ? JSON.parse(row.value) : def.fallback });
+  const row = await env.DB.prepare('SELECT value, updated_at FROM settings WHERE key = ?').bind(key).first<{ value: string; updated_at: string }>();
+  // updated_at lets a device tell whether its offline choice is older than another device's (theme).
+  return Response.json({ value: row ? JSON.parse(row.value) : def.fallback, updated_at: row?.updated_at ?? null });
 };
 
 export const onRequestPut: PagesFunction<Env> = async ({ request, env, params }) => {

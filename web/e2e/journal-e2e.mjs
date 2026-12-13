@@ -31,7 +31,14 @@ await fetch(`${B}/api/trades/${tradeId}`, { method: 'PUT', headers: { 'content-t
 }) });
 
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: process.env.HEADFUL ? false : true, slowMo: process.env.HEADFUL ? 30 : 0 });
+// The week expectations below (Week 1 = 7–13 Dec 2026) assume today is Sat 12 Dec 2026: pin the page clock there, still
+// ticking, so the suite passes on any date (it failed on Sun 13 Dec, when "New journal" rightly offers the next week).
+const pinClock = (pg) => pg.evaluateOnNewDocument((t0) => {
+  const shift = t0 - Date.now(), R = Date;
+  globalThis.Date = class extends R { constructor(...a) { super(...(a.length ? a : [R.now() + shift])); } static now() { return R.now() + shift; } };
+}, Date.UTC(2026, 11, 12, 12));
 const p = await browser.newPage();
+await pinClock(p);
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 await p.setViewport({ width: 1366, height: 900 });
@@ -155,6 +162,7 @@ try {
 
   const ctx = await browser.createBrowserContext();
   const p2 = await ctx.newPage();
+  await pinClock(p2);
   await p2.setViewport({ width: 1366, height: 900 });
   await p2.goto(`${B}/journal`, { waitUntil: 'networkidle0' });
   await p2.waitForSelector('.week-card-open', { timeout: 20000 });
