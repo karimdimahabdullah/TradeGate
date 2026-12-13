@@ -6,8 +6,19 @@ import type { Env } from '../lib/env';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 
+// CSRF: the browser sends the Access cookie with requests started by any site, so a write must come from this site's
+// own pages. Sec-Fetch-Site (modern browsers), else Origin, says who started it; the MT5 EA sends neither.
+const crossSite = (r: Request) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(r.method)) return false;
+  const site = r.headers.get('Sec-Fetch-Site');
+  if (site) return site !== 'same-origin' && site !== 'none';
+  const origin = r.headers.get('Origin');
+  return origin !== null && origin !== new URL(r.url).origin;
+};
+
 // Defence in depth: Access already gates the site at the edge; every API call re-verifies the JWT.
 export const onRequest: PagesFunction<Env> = async ({ request, env, next }) => {
+  if (crossSite(request)) return Response.json({ error: 'cross-site request refused' }, { status: 403 });
   // Local dev bypass. The hostname check means setting DEV_NO_AUTH in production does nothing.
   if (env.DEV_NO_AUTH === '1' && LOCAL_HOSTS.has(new URL(request.url).hostname)) return next();
   const jwt = request.headers.get('Cf-Access-Jwt-Assertion');

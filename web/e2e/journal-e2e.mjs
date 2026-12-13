@@ -230,6 +230,27 @@ try {
   await p.click('::-p-text(Create journal)');
   await p.waitForSelector('.week-h');
   ok(await p.evaluate(() => document.querySelector('.week-num input').value) === '1', 'an earlier week starts at Week 1, not after the latest (Week 3)');
+  // Drag and drop (2026-12-13): a file dragged over a screenshot block highlights it, dropping adds it; a link from a web page explains itself.
+  const drag = (type, kind) => p.evaluate(async (type, kind) => {
+    const dt = new DataTransfer();
+    if (kind === 'file') {
+      const c = document.createElement('canvas'); c.width = 800; c.height = 450; c.getContext('2d').fillRect(0, 0, 800, 450);
+      dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'dropped.png', { type: 'image/png' }));
+    } else dt.setData('text/uri-list', 'https://example.com/chart.png');
+    document.querySelector('.shots .drop').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, type, kind);
+  await drag('dragover', 'file');
+  await wait(100);
+  ok(await p.evaluate(() => document.querySelector('.shots').classList.contains('is-over')), 'dragging a file over a screenshot block highlights it');
+  await drag('drop', 'file');
+  await p.waitForFunction(() => document.querySelector('.shots .thumb img'), { timeout: 15000 }).then(() => ok(true, 'dropping an image file adds it to that block'), () => ok(false, 'dropping an image file adds it to that block'));
+  ok(await p.evaluate(() => !document.querySelector('.shots.is-over')), 'the highlight goes away after the drop');
+  await p.evaluate(async () => {
+    const dt = new DataTransfer(); dt.setData('text/uri-list', 'https://example.com/chart.png');
+    document.querySelectorAll('.shots')[1].querySelector('.drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await wait(200);
+  ok(await p.evaluate(() => document.querySelectorAll('.shots')[1].innerText.includes('Images dragged from a web page cannot be added') && location.pathname === '/journal'), 'an image dragged from a web page shows how to add it instead, and stays on the journal');
   await p.click('::-p-text(Save & close)');
   await p.waitForSelector('.week-read');
   await p.click('[aria-label="All weeks"]');

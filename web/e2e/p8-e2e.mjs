@@ -11,6 +11,11 @@ const p = await browser.newPage();
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 await p.setViewport({ width: 380, height: 900 });
+// A fixed XAUUSD quote instead of the live feed, so a slow or broken network cannot fail the suite (correction 45).
+await p.setRequestInterception(true);
+p.on('request', (r) => (r.url().includes('/api/prices')
+  ? r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ quotes: { XAUUSD: { price: 2650.5, at: new Date().toISOString() } }, errors: {} }) })
+  : r.continue()));
 const text = () => p.evaluate(() => document.body.innerText);
 const until = (fn, ...a) => p.waitForFunction(fn, { timeout: 15000 }, ...a);
 const serverTrade = async (id) => (await (await fetch(`${B}/api/trades?since=`)).json()).trades.find((t) => t.id === id);

@@ -17,6 +17,8 @@ import { Placeholder, Shell } from '../Shell';
 import './journal.css';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches; // phone: no Ctrl+V or drag-and-drop
+// A file dropped just beside a screenshot box must not make the browser open it and leave the journal.
+for (const t of ['dragover', 'drop']) window.addEventListener(t, (e) => { if ((e as globalThis.DragEvent).dataTransfer?.types.includes('Files')) e.preventDefault(); });
 const selectedFromUrl = () => new URLSearchParams(location.search).get('week');
 const editingFromUrl = () => new URLSearchParams(location.search).has('edit');
 
@@ -573,7 +575,25 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
     const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
     if (files.length) { e.preventDefault(); void add(files); }
   };
-  const onDrop = (e: DragEvent) => { e.preventDefault(); void add([...e.dataTransfer.files]); };
+  const [over, setOver] = useState(false); // a file is being dragged over this block
+  // Files, or a link (an image dragged off a web page). Plain text moved inside the notes box keeps its normal drag.
+  const isDrop = (e: DragEvent) => ['Files', 'text/uri-list'].some((t) => e.dataTransfer.types.includes(t));
+  const onDragOver = (e: DragEvent) => {
+    if (!isDrop(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!over) setOver(true);
+  };
+  const onDragLeave = (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); };
+  const onDrop = (e: DragEvent) => {
+    setOver(false);
+    if (!isDrop(e)) return;
+    e.preventDefault();
+    const files = [...e.dataTransfer.files];
+    // An image dragged straight off a web page arrives as a link, not a file: say how to get a file instead.
+    if (!files.some((f) => f.type.startsWith('image/'))) return setError('Drop an image file (PNG, JPEG or WebP), e.g. from your Screenshots folder. Images dragged from a web page cannot be added; save them first.');
+    void add(files);
+  };
 
   const removeIds = (ids: string[]) => onChange({ ...latest.current, images: latest.current.images.filter((x) => !ids.includes(x)) });
   const stopSelecting = () => { setPicked(null); setArmDel(false); };
@@ -586,7 +606,7 @@ function Shots({ title, section, weekId, onChange, noText = false }: { title: st
   const n = section.images.length;
 
   return (
-    <div className="shots" onPaste={onPaste} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <div className={`shots${over ? ' is-over' : ''}`} onPaste={onPaste} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <div className="shots-top">
         <h3 className="shots-h">{title}{n > 1 && <span className="muted"> · {n} images</span>}</h3>
         {n > 1 && (picked ? (
