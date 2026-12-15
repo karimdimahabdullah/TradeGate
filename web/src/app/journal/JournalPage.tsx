@@ -10,7 +10,7 @@ import { saveWeek } from '../../lib/sync';
 import { downloadWeekPdf } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
-  imageIdsOf, newWeek, nextWeekStart, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
+  fmtShotDate, imageIdsOf, newWeek, nextWeekStart, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
 import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
@@ -154,7 +154,7 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
     <section className="read-part"><h4>{title}</h4><Shots ids={sec.images} />{sec.text.trim() && <Formatted text={sec.text} />}</section>
   ) : null);
   return (
-    <Captions.Provider value={{ get: (id) => caps[id] ?? '', set: () => {} }}>
+    <Captions.Provider value={{ get: (id, f = 'captions') => week.doc[f]?.[id] ?? '', set: () => {} }}>
     <article className="week-read">
       <header className="week-h card">
         <button className="btn btn-icon" onClick={onClose} aria-label="All weeks" title="Back to all weeks"><ArrowLeft className="icon" aria-hidden /></button>
@@ -213,6 +213,7 @@ function ReadShot({ id, caption }: { id: string; caption: string }) {
   const [open, setOpen] = useState(false);
   return (
     <figure className="read-shot">
+      <ShotHead id={id} />
       <button className="thumb-img" onClick={() => setOpen(true)} aria-label="Open screenshot full size"><img src={url} alt="" loading="lazy" /></button>
       {caption.trim() && <figcaption><Formatted text={caption} /></figcaption>}
       {open && <Lightbox id={id} title="Screenshot" onClose={() => setOpen(false)} />}
@@ -224,7 +225,18 @@ type Tab = 'analysis' | 'review';
 
 // Each screenshot's description, wherever the screenshot sits in the week (weekly/daily chart, scenario, 4hr review,
 // pre-entry / post-trade). Provided by WeekEditor so every Thumb reads and writes the week's `captions` map.
-const Captions = createContext<{ get: (id: string) => string; set: (id: string, text: string) => void }>({ get: () => '', set: () => {} });
+// Also each screenshot's title and the date you took it (same map shape, keyed by field).
+type ShotField = 'captions' | 'titles' | 'shotDates';
+const Captions = createContext<{ get: (id: string, f?: ShotField) => string; set: (id: string, text: string, f?: ShotField) => void }>({ get: () => '', set: () => {} });
+
+/** Title and date line shown above a screenshot (reader and full-size view); nothing when both are empty. */
+function ShotHead({ id }: { id: string }) {
+  const c = useContext(Captions);
+  const title = c.get(id, 'titles').trim();
+  const date = fmtShotDate(c.get(id, 'shotDates'));
+  if (!title && !date) return null;
+  return <div className="shot-head">{title && <strong className="shot-title">{title}</strong>}{date && <span className="shot-date muted">{date}</span>}</div>;
+}
 
 function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: Trade[]; weeks: Week[]; onClose: () => void }) {
   const [draft, setDraft] = useState(stored);
@@ -314,8 +326,8 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
 
   return (
     <Captions.Provider value={{
-      get: (id) => draft.doc.captions?.[id] ?? '',
-      set: (id, text) => update((d) => ({ ...d, captions: { ...d.captions, [id]: text } })),
+      get: (id, f = 'captions') => draft.doc[f]?.[id] ?? '',
+      set: (id, text, f = 'captions') => update((d) => ({ ...d, [f]: { ...d[f], [id]: text } })),
     }}>
     <article className="week">
       <header className="week-h card">
@@ -667,6 +679,12 @@ function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean;
             aria-label={arm ? 'Tap again to remove this screenshot' : 'Remove screenshot'} title={arm ? 'Tap again to remove' : 'Remove'}>
             {arm ? <Trash2 className="icon" /> : <X className="icon" />}</button>}
       <figcaption className="thumb-cap">
+        <div className="thumb-meta">
+          <input className="thumb-title" value={caption.get(id, 'titles')} maxLength={120} placeholder="Title (optional)" aria-label="Screenshot title"
+            onChange={(e) => caption.set(id, e.target.value, 'titles')} />
+          <input className="thumb-date" type="datetime-local" value={caption.get(id, 'shotDates')} aria-label="When you took this screenshot" title="When you took this screenshot"
+            onChange={(e) => caption.set(id, e.target.value, 'shotDates')} />
+        </div>
         <AutoText label="Description of this screenshot" value={caption.get(id)} onChange={(v) => caption.set(id, v)} rows={2}
           placeholder="Describe your analysis or trade idea on this chart…" />
       </figcaption>
@@ -685,6 +703,7 @@ function Lightbox({ id, title, onClose }: { id: string; title: string; onClose: 
   }, [onClose]);
   return (
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <ShotHead id={id} />
       <img src={url} alt={title} />
       {text.trim() && <div className="lightbox-cap card" onClick={(e) => e.stopPropagation()}><Formatted text={text} /></div>}
       <button className="btn btn-icon lightbox-x" aria-label="Close" onClick={onClose}><X className="icon" /></button>

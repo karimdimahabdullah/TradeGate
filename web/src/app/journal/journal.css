@@ -104,24 +104,41 @@
 /* Each screenshot's own description (under the picture; also in the full-size view and the PDF). */
 .thumb-cap { padding: var(--space-2) var(--space-3) var(--space-3); background: var(--surface); border-top: 1px solid var(--border); }
 .thumb-cap .jtext textarea { min-height: 64px; font-size: 14px; }
-.lightbox { grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
-.lightbox img { min-height: 0; }
+.lightbox { gap: 12px; }
+.lightbox img { min-height: 0; object-fit: contain; }
 .lightbox-cap { width: min(900px, 100%); max-height: 30vh; overflow-y: auto; padding: var(--space-3) var(--space-4); cursor: auto; }
+/* Title + when it was taken: inputs under the picture in the editor; a heading above it in the reader and full-size view. */
+.thumb-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+.thumb-meta input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.thumb-title { flex: 1 1 160px; min-width: 0; font-weight: 600 !important; }
+.thumb-date { flex: 0 1 auto; }
+.shot-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.shot-title { font: 600 17px/1.35 var(--font-sans); }
+.shot-date { font-size: 14px; }
+.lightbox { display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgb(2 6 23 / 0.94); }
+.lightbox .shot-head { color: #fff; width: min(900px, 100%); }
+.lightbox .shot-date { color: rgb(255 255 255 / 0.75); }
 
 /* A saved week as one readable page (the "finished" view; Edit opens the form). */
 .week-read { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .read-doc { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
-.read-doc h2 { font-size: 22px; padding-bottom: var(--space-2); border-bottom: 2px solid var(--text); margin-top: var(--space-3); }
+.read-doc h2 { font-size: 28px; padding-bottom: var(--space-2); border-bottom: 2px solid var(--text); margin-top: var(--space-3); }
 .read-doc h2:first-child { margin-top: 0; }
-.read-doc h3 { font-size: 18px; }
-.read-doc h4 { font: 600 15px/1.4 var(--font-display); margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.read-doc h3 { font-size: 22px; }
+.read-doc h4 { font: 600 18px/1.4 var(--font-display); margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .read-pair { display: flex; flex-direction: column; gap: var(--space-4); }
 .read-part { display: flex; flex-direction: column; gap: var(--space-3); }
 .read-part > p { margin: 0; }
-.read-doc .rich-out { font-size: 15px; line-height: 1.65; }
+.read-doc .rich-out { font-size: 17px; line-height: 1.7; }
 .read-shot { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .read-shot .thumb-img { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
 .read-shot img { display: block; width: 100%; height: auto; }
-.read-shot figcaption { padding: var(--space-2) var(--space-3); border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 var(--radius) var(--radius) 0; }
+.read-shot figcaption { padding: 0; }
 .read-empty { padding: var(--space-5); margin: 0; }
-@media (max-width: 600px) { .read-doc { padding: var(--space-4); } }
+@media (max-width: 600px) {
+  .read-doc { padding: var(--space-4); }
+  .read-doc h2 { font-size: 23px; }
+  .read-doc h3 { font-size: 19px; }
+  .read-doc h4 { font-size: 16px; }
+  .read-doc .rich-out { font-size: 16px; }
+}

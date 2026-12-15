@@ -1,7 +1,7 @@
 // Renders a journal week as A4 pages on canvas (the same pages feed the PDF and the small preview).
 // Each page is drawn top to bottom; `p.y` is the current pen height and room() starts a new page when
 // the next item won't fit. Pages are turned into JPEGs and packed into a PDF by pdf.ts.
-import { weekLabel, type Section, type Week } from '../shared/journal';
+import { fmtShotDate, weekLabel, type Section, type Week, type WeekDoc } from '../shared/journal';
 import { db } from './db';
 import { fmtR } from './format';
 import { jpegPdf } from './pdf';
@@ -103,8 +103,8 @@ function richText(p: Pages, text: string, size = 22) {
   }
 }
 
-// Each screenshot is followed by its own description (doc.captions), so the PDF reads picture → what you saw in it.
-async function images(p: Pages, ids: string[], caps: Record<string, string> = {}) {
+// Each screenshot: its title and date above it, its description (doc.captions) under it, so the PDF reads like the page.
+async function images(p: Pages, ids: string[], doc: WeekDoc) {
   for (const id of ids) {
     if (p.full) return;
     const img = await loadImage(id);
@@ -112,17 +112,22 @@ async function images(p: Pages, ids: string[], caps: Record<string, string> = {}
     const w = W - 2 * M;
     const h = Math.min((w * img.height) / img.width, H - 2 * M - 40);
     const dw = (h * img.width) / img.height;
-    p.room(h + 16);
+    const title = doc.titles?.[id]?.trim(), date = fmtShotDate(doc.shotDates?.[id] ?? '');
+    p.room(h + 16 + (title ? 34 : 0) + (date ? 28 : 0)); // the title stays on the same page as its picture
+    if (title) spansLine(p, [{ text: title, bold: true, italic: false }], 23, M);
+    if (date) spansLine(p, [{ text: date, bold: false, italic: false }], 18, M, MUTED);
+    if (title || date) p.y += 6;
     p.ctx.drawImage(img, M, p.y, dw, h);
     p.ctx.strokeStyle = RULE;
     p.ctx.strokeRect(M, p.y, dw, h);
     p.y += h + 16;
     img.close();
-    if (caps[id]?.trim()) { richText(p, caps[id], 20); p.y += 12; }
+    const cap = doc.captions?.[id];
+    if (cap?.trim()) { richText(p, cap, 20); p.y += 12; }
   }
 }
 
-async function section(p: Pages, title: string, s: Section, caps: Record<string, string>) {
+async function section(p: Pages, title: string, s: Section, caps: WeekDoc) {
   if (!s.text.trim() && !s.images.length) return;
   p.room(s.images.length ? 500 : 120); // keep a heading with the start of what it introduces
   heading(p, title, 26, 16);
@@ -152,7 +157,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   const label = weekLabel(week);
   const p = new Pages(maxPages, `TradeGate · ${label}`);
   const { analysis: a, review: r } = week.doc;
-  const caps = week.doc.captions ?? {};
+  const caps = week.doc;
 
   p.ctx.fillStyle = BLACK;
   p.ctx.fillRect(M, p.y, 64, 8);

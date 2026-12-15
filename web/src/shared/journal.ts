@@ -21,6 +21,18 @@ export interface WeekDoc {
   // Your description of each screenshot (image id → text), shown under it in the journal and the PDF. Optional so
   // weeks saved before 2026-12-12 stay valid.
   captions?: Record<string, string>;
+  // Optional per-screenshot title (shown above it) and when you took it (YYYY-MM-DD or YYYY-MM-DDTHH:MM, your local time).
+  titles?: Record<string, string>;
+  shotDates?: Record<string, string>;
+}
+
+const SHOT_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+/** "2026-12-08T14:30" → "Tue 8 Dec 2026, 14:30" (no time zone shift: it is the wall-clock time you picked). */
+export function fmtShotDate(s: string): string {
+  if (!SHOT_DATE.test(s)) return '';
+  const [d, t] = s.split('T');
+  const day = utc(d);
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}${t ? `, ${t}` : ''}`;
 }
 
 export interface Week {
@@ -207,18 +219,23 @@ function parseDoc(v: unknown): WeekDoc {
       }),
       conclusion: text(r.conclusion, 'doc.review.conclusion'),
     },
-    ...(d.captions == null ? {} : { captions: captions(d.captions) }),
+    ...(d.captions == null ? {} : { captions: idMap(d.captions, 'captions', 10_000) }),
+    ...(d.titles == null ? {} : { titles: idMap(d.titles, 'titles', 120) }),
+    ...(d.shotDates == null ? {} : { shotDates: idMap(d.shotDates, 'shotDates', 16, SHOT_DATE) }),
   };
 }
 
 const MAX_CAPTIONS = 400; // more than every image slot of a week can hold
-function captions(v: unknown): Record<string, string> {
-  const o = obj(v, 'doc.captions');
+// image id → text map (captions, titles, shotDates); `format` checks non-empty values.
+function idMap(v: unknown, name: string, max: number, format?: RegExp): Record<string, string> {
+  const o = obj(v, `doc.${name}`);
   const entries = Object.entries(o);
-  if (entries.length > MAX_CAPTIONS) throw new Error(`doc.captions: at most ${MAX_CAPTIONS}`);
+  if (entries.length > MAX_CAPTIONS) throw new Error(`doc.${name}: at most ${MAX_CAPTIONS}`);
   return Object.fromEntries(entries.map(([k, t]) => {
-    if (!UUID.test(k)) throw new Error('doc.captions: keys must be image ids (UUIDs)');
-    return [k, text(t, `doc.captions.${k}`, 10_000)];
+    if (!UUID.test(k)) throw new Error(`doc.${name}: keys must be image ids (UUIDs)`);
+    const s = text(t, `doc.${name}.${k}`, max);
+    if (format && s && !format.test(s)) throw new Error(`doc.${name}.${k}: bad format`);
+    return [k, s];
   }));
 }
 

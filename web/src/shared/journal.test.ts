@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from '../lib/trade';
 import {
-  defaultWeekStart, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
+  defaultWeekStart, fmtShotDate, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
 } from './journal';
 
 describe('new journal week', () => {
@@ -138,5 +138,22 @@ describe('screenshot descriptions (captions)', () => {
   test('refuses keys that are not image ids and over-long text', () => {
     expect(() => parseWeek({ ...week(), doc: { ...week().doc, captions: { 'not-an-id': 'x' } } }, ID)).toThrow(/image ids/);
     expect(() => parseWeek({ ...week(), doc: { ...week().doc, captions: { [IMG]: 'x'.repeat(10_001) } } }, ID)).toThrow(/doc\.captions/);
+  });
+});
+
+describe('screenshot titles and dates', () => {
+  test('kept through validation; bad dates and long titles refused', () => {
+    const doc = { ...week().doc, titles: { [IMG]: 'XAUUSD 1hr entry' }, shotDates: { [IMG]: '2026-12-08T14:30' } };
+    const out = parseWeek(JSON.parse(JSON.stringify(week({ doc }))), ID).doc;
+    expect(out.titles).toEqual({ [IMG]: 'XAUUSD 1hr entry' });
+    expect(out.shotDates).toEqual({ [IMG]: '2026-12-08T14:30' });
+    expect(parseWeek({ ...week(), doc: { ...week().doc, shotDates: { [IMG]: '' } } }, ID).doc.shotDates).toEqual({ [IMG]: '' });
+    expect(() => parseWeek({ ...week(), doc: { ...week().doc, shotDates: { [IMG]: 'yesterday' } } }, ID)).toThrow(/shotDates/);
+    expect(() => parseWeek({ ...week(), doc: { ...week().doc, titles: { [IMG]: 'x'.repeat(121) } } }, ID)).toThrow(/titles/);
+  });
+  test('date shown as picked, without a time zone shift', () => {
+    expect(fmtShotDate('2026-12-08T14:30')).toBe('Tue 8 Dec 2026, 14:30');
+    expect(fmtShotDate('2026-12-08')).toBe('Tue 8 Dec 2026');
+    expect(fmtShotDate('')).toBe('');
   });
 });
