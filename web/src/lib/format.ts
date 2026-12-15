@@ -1,13 +1,16 @@
 // Small helpers for form fields and number display, used across the app.
 
+/** Typed number → number. Commas are dropped ("4,123.45" as charting platforms copy it → 4123.45); '' → 0, junk → NaN. */
+export const toNumber = (s: string) => Number(s.trim().replace(/,/g, ''));
+
 /** Parses an optional numeric form field. */
 export const num = (s: string, field: string, required = false): number | null => {
   if (!s.trim()) {
     if (required) throw new Error(`${field} is required`);
     return null;
   }
-  const n = Number(s);
-  if (!Number.isFinite(n)) throw new Error(`${field} must be a number`);
+  const n = toNumber(s);
+  if (!Number.isFinite(n)) throw new Error(`${field} must be a number (commas between thousands are fine)`);
   return n;
 };
 

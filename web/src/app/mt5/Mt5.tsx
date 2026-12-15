@@ -2,7 +2,7 @@ import { isJson } from '../../lib/settings';
 import { Download, Inbox, Link2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../../lib/db';
-import { fmtR, money as usd } from '../../lib/format';
+import { fmtR, money as usd, toNumber } from '../../lib/format';
 import { useLive } from '../../lib/live';
 import { saveMt5, saveTrade } from '../../lib/sync';
 import { applyEntry, challengeFor, EA_CURRENT, eaOutdated, newestLogin, noChecklistTrade, type Mt5Doc } from '../../shared/mt5';
@@ -111,7 +111,7 @@ function InboxRow({ d, candidates, rs, onLog, isNew, onSeen }: { d: Mt5Doc; cand
   const [armDismiss, setArmDismiss] = useState(false); // dismiss needs a second tap (it can't be undone)
   const [err, setErr] = useState('');
   // R is measured from the initial stop; older EAs only send the last (trailed) one, so it can be typed here.
-  const typedSl = Number(sl) > 0 ? Number(sl) : null;
+  const typedSl = toNumber(sl) > 0 ? toNumber(sl) : null;
   const initialSl = typedSl ?? d.sl;
   const r = initialSl != null && initialSl !== d.open_price && d.close_price != null ? (d.close_price - d.open_price) / (d.open_price - initialSl) : null;
   const attach = async () => {

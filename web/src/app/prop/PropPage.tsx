@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowLeft, BookmarkPlus, Pencil, Play, Plus, Trash2, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { db } from '../../lib/db';
-import { band, fmtR, money } from '../../lib/format';
+import { band, fmtR, money, toNumber } from '../../lib/format';
 import { useLive } from '../../lib/live';
 import { challengeTrades, equityCurve, evaluate, lotPnl, simulate, tradeDollars, type Evaluation, type Status } from '../../lib/prop';
 import { saveProfiles, useProfiles } from '../../lib/settings';
@@ -297,7 +297,7 @@ function Transactions({ c, e }: { c: Challenge; e: Evaluation }) {
   const [inc, setInc] = useState({ deposits: true, withdrawals: true });
   const [err, setErr] = useState('');
   const add = async () => {
-    const amount = Number(f.amount);
+    const amount = toNumber(f.amount);
     if (!(amount > 0)) return setErr('Enter an amount above 0.');
     setErr('');
     await saveChallenge({ ...c, txns: [...c.txns, { id: crypto.randomUUID(), kind: f.kind, amount, date: f.date || today(), note: f.note.trim() }] });
@@ -352,7 +352,7 @@ function Transactions({ c, e }: { c: Challenge; e: Evaluation }) {
 
 // ───────────── rules form (shared by the challenge editor and the simulator) ─────────────
 const FIRMS = [...new Set(PRESETS.map((p) => p.firm))];
-const num = (s: string) => (s.trim() === '' ? null : Number(s));
+const num = (s: string) => (s.trim() === '' ? null : toNumber(s));
 const DD_HINT: Record<DrawdownType, string> = {
   static: 'Floor fixed at start − max', trailing_eod: 'Floor rises with end-of-day highs', trailing_intraday: 'Floor rises with every new high', trailing_lock: 'Trails, then locks at the lock level',
 };
@@ -363,7 +363,7 @@ function RulesFields({ r, set }: { r: ChallengeRules; set: (r: ChallengeRules) =
   const moneyField = (label: string, key: 'start_balance' | 'max_dd' | 'daily_loss' | 'profit_target' | 'lock_level', optional: boolean, hint?: string) => (
     <label className="field">
       <span>{label}{optional && <small className="muted"> (empty = none)</small>}</span>
-      <input inputMode="decimal" value={s(r[key])} onChange={(e) => set({ ...r, [key]: optional ? num(e.target.value) : Number(e.target.value) || 0 })} />
+      <input inputMode="decimal" value={s(r[key])} onChange={(e) => set({ ...r, [key]: optional ? num(e.target.value) : toNumber(e.target.value) || 0 })} />
       <small className="muted">{hint ?? pctOf(r[key])}</small>
     </label>
   );

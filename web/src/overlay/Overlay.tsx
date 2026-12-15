@@ -17,7 +17,7 @@ import {
   EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr,
   ruleText, toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
 } from '../lib/trade';
-import { band, fmtR, money, num, toLocalInput } from '../lib/format';
+import { band, fmtR, money, num, toLocalInput, toNumber } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks } from '../lib/metrics';
 import { Field, SampleBoxes, Seg, UndoBar } from '../app/controls';
@@ -437,7 +437,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       {quote ? <>Market {livePair} <strong className="num">{fmtPrice(quote.price)}</strong> · {ago(quote.fetched)} · for reference (stop orders can be anywhere)</> : `No market price for ${livePair} yet`}
     </p>
   );
-  const ratio = det.entry && det.sl && det.tp ? rr(Number(det.entry), Number(det.sl), Number(det.tp)) : null;
+  const ratio = det.entry && det.sl && det.tp ? rr(toNumber(det.entry), toNumber(det.sl), toNumber(det.tp)) : null;
   const missing = trade && rs ? missingEntry(trade, rs) : [];
 
   return (
@@ -538,7 +538,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <div className="grid2">
               <Field label="Entry" value={det.entry} onChange={(entry) => setDet({ ...det, entry })} inputRef={entryInput} />
               <Field label="Stop loss" value={det.sl} onChange={(sl) => setDet({ ...det, sl })} />
-              <Field label="Take profit" value={det.tp} onChange={(tp) => setDet({ ...det, tp })} />
+              <Field label="Take profit (optional)" value={det.tp} onChange={(tp) => setDet({ ...det, tp })} />
               <Field label="Risk %" value={det.risk} onChange={(risk) => setDet({ ...det, risk })} />
               {account && <Field label="Lots" value={det.lots} onChange={(lots) => setDet({ ...det, lots })} />}
             </div>
@@ -574,7 +574,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
               <Field label={account ? 'P&L (auto if empty)' : 'P&L (optional)'} value={ex.pnl} onChange={(pnl) => setEx({ ...ex, pnl })} />
             </div>
             {account && accountEval && trade?.entry_price != null && trade.sl != null && ex.price !== '' && !ex.pnl && (() => {
-              const exit = Number(ex.price);
+              const exit = toNumber(ex.price);
               const est = Number.isFinite(exit) ? autoPnl({ ...trade, exit_price: exit, result_r: (exit - trade.entry_price) / (trade.entry_price - trade.sl) }, accountEval.balance) : null;
               return est != null && <p className="hint">Auto P&L <strong className={`num ${est >= 0 ? 'ok' : 'bad'}`}>{money(est, true)}</strong> ({trade.lots != null ? `${trade.lots} lots × price move` : `R × ${trade.risk_pct}% of ${money(accountEval.balance)}`})</p>;
             })()}

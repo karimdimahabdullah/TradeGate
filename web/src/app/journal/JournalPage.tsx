@@ -37,8 +37,9 @@ export function JournalPage() {
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, []);
-  const open = (id: string, edit = false) => {
-    history.pushState({ week: id }, '', `/journal?week=${id}${edit ? '&edit=1' : ''}`);
+  // Edit on the finished page swaps the same entry (replace), so after Save & close one Back reaches the cards.
+  const open = (id: string, edit = false, replace = false) => {
+    history[replace ? 'replaceState' : 'pushState']({ week: id }, '', `/journal?week=${id}${edit ? '&edit=1' : ''}`);
     setSelId(id);
     setEditing(edit);
   };
@@ -66,7 +67,7 @@ export function JournalPage() {
   );
   if (week) return (
     <Shell title="Weekly journal" subtitle="Your finished week, as one page.">
-      <WeekReader week={week} trades={trades} onEdit={() => open(week.id, true)} onClose={close} />
+      <WeekReader week={week} trades={trades} onEdit={() => open(week.id, true, true)} onClose={close} />
     </Shell>
   );
   return (

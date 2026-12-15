@@ -112,7 +112,7 @@
 .thumb-meta input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
 .thumb-title { flex: 1 1 160px; min-width: 0; font-weight: 600 !important; }
 .thumb-date { flex: 0 1 auto; }
-.shot-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.shot-head { display: flex; flex-direction: column; gap: 2px; } /* title, then the date directly under it */
 .shot-title { font: 600 17px/1.35 var(--font-sans); }
 .shot-date { font-size: 14px; }
 .lightbox { display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgb(2 6 23 / 0.94); }

@@ -83,7 +83,7 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
         <label className="field"><span>Closed</span><input type="datetime-local" value={f.closed} onChange={(e) => set('closed')(e.target.value)} /></label>
         <Field label="Entry" value={f.entry} onChange={set('entry')} />
         <Field label="Stop loss" value={f.sl} onChange={set('sl')} />
-        <Field label="Take profit" value={f.tp} onChange={set('tp')} />
+        <Field label="Take profit (optional)" value={f.tp} onChange={set('tp')} />
         <Field label="Exit price" value={f.exit} onChange={set('exit')} />
         <Field label="Risk %" value={f.risk} onChange={set('risk')} />
       </div>

@@ -92,7 +92,7 @@ try {
   await a.reload({ waitUntil: 'networkidle0' });
   await until(a, () => document.querySelector('.rules'));
   await sec(a, 'Trade details');
-  await until(a, () => [...document.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent === 'Take profit')?.querySelector('input').value === '1270')
+  await until(a, () => [...document.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent.startsWith('Take profit'))?.querySelector('input').value === '1270')
     .catch(() => {});
   ok(await val(a, 'Take profit') === '1270' && await val(a, 'Entry') === '1234.5', 'and back: B\'s take profit shows on A, A\'s entry kept');
   await btn(b, 'Open trade');
