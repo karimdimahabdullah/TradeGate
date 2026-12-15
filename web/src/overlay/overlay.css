@@ -82,3 +82,16 @@
 .ov-prop.passed { border-left-color: var(--gain); }
 .ov-prop.failed { border-left-color: var(--loss); }
 .ov-prop:hover { border-color: var(--accent); }
+
+/* Full rule wording on hover / keyboard focus: a card under the rule (above it for the last two, so it stays in view). */
+.rules > li { position: relative; }
+.rule-tip { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 30; display: block;
+  padding: 10px 12px 11px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow-md); color: var(--text); font-size: 13px; line-height: 1.55;
+  opacity: 0; visibility: hidden; transform: translateY(-4px); pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 140ms; }
+.rule-tip-h { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.rules > li:nth-last-child(-n + 2):not(:first-child) .rule-tip { top: auto; bottom: calc(100% + 8px); transform: translateY(4px); }
+.rule:hover + .rule-tip, .rule:focus-visible + .rule-tip, .xrule .rule-l:hover + .rule-tip, .xrule:has(.tri button:focus-visible) .rule-tip {
+  opacity: 1; visibility: visible; transform: none; transition-delay: 250ms, 250ms, 0s; } /* short hover intent: no flicker when sweeping the list */
+@media (prefers-reduced-motion: reduce) { .rule-tip { transition: none; transform: none !important; } }

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "rules": [
     { "id": "E1", "category": "entry", "required": true, "enabled": true, "order": 1, "version": 1,
       "label": "HTF levels marked (Dow, S/R, psych, channels, trendlines)",
@@ -42,6 +42,9 @@
       "text": "Hold executed trades from Monday to Thursday on the 15min or 1hr chart until the trend breaks or the stop-loss rationale gets invalidated. If the trade is executed on Friday, set a TP at a recent daily high or close the trade manually if the TP is not triggered before market close." },
     { "id": "X5", "category": "exit", "required": true, "enabled": true, "order": 5, "version": 1,
       "label": "No weekend hold — closed before Friday close",
-      "text": "No weekend holds — all open trades must be closed before the market closes on Friday." }
+      "text": "No weekend holds — all open trades must be closed before the market closes on Friday." },
+    { "id": "X6", "category": "exit", "required": false, "enabled": true, "order": 6, "version": 2,
+      "label": "Stopped out at the initial stop before trailing (stop respected)",
+      "text": "If price hits the initial stop loss before the trade can be trailed, accept the loss: the stop is not moved or removed." }
   ]
 }

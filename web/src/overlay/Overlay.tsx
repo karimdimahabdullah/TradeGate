@@ -364,8 +364,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
         const m = ex.marks[r.id] ?? 'na';
         return (
           <li key={r.id} className="xrule">
-            <span className="rule-l" title={r.text}><kbd>{i + 1}</kbd> {r.label}</span>
-            <div className="tri" role="radiogroup" aria-label={r.label}>
+            <span className="rule-l"><kbd>{i + 1}</kbd> {r.label}</span>
+            <RuleTip id={r.id} text={r.text} />
+            <div className="tri" role="radiogroup" aria-label={r.label} aria-describedby={`tip-${r.id}`}>
               {(['followed', 'broken', 'na'] as const).map((v) => (
                 <button key={v} role="radio" aria-checked={m === v} className={`t-${v}`} onClick={() => setEx((x) => ({ ...x, marks: { ...x.marks, [r.id]: v } }))}>
                   {v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
@@ -520,11 +521,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
               const on = !!trade?.entry_ticked.includes(r.id);
               return (
                 <li key={r.id}>
-                  <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} title={ruleText(r, dir).text}>
+                  <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} aria-describedby={`tip-${r.id}`}>
                     <span className="box" aria-hidden>{on && <Check className="icon" strokeWidth={3} />}</span>
                     <span className="rule-l">{ruleText(r, dir).label}</span>
                     <kbd>{i + 1}</kbd>
                   </button>
+                  <RuleTip id={r.id} text={ruleText(r, dir).text} />
                 </li>
               );
             })}
@@ -625,4 +627,9 @@ function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {
       <span className="muted">{mode} · Block {n} · {items.length}/20{viol ? ` · ${viol} violation${viol > 1 ? 's' : ''}` : ''}</span>
     </div>
   );
+}
+
+/** The rule's full original wording, shown as a card on hover / keyboard focus (CSS in overlay.css). */
+function RuleTip({ id, text }: { id: string; text: string }) {
+  return <span className="rule-tip" role="tooltip" id={`tip-${id}`}><span className="rule-tip-h">{id} · full rule</span>{text}</span>;
 }

@@ -67,9 +67,14 @@ export function nextWeekStart(weeks: Pick<Week, 'week_start'>[], now: Date): str
   return latest ? ymd(new Date(utc(latest).getTime() + 7 * DAY)) : defaultWeekStart(now);
 }
 
+// Your trading week runs Sunday (market open; Sunday analysis) to Saturday (review). It is stored under its Monday
+// (week_start), so weeks saved before 2026-12-15 keep their key; only the range shown and the trades counted move.
+/** The Sunday a journal week starts on (YYYY-MM-DD). */
+export const weekSunday = (weekStart: string): string => ymd(new Date(utc(weekStart).getTime() - DAY));
+
 export function weekLabel(w: Pick<Week, 'number' | 'week_start'>): string {
-  const a = utc(w.week_start);
-  const b = new Date(a.getTime() + 6 * DAY);
+  const a = utc(weekSunday(w.week_start));
+  const b = new Date(a.getTime() + 6 * DAY); // Saturday
   const [da, ma, ya] = [a.getUTCDate(), MONTHS[a.getUTCMonth()], a.getUTCFullYear()];
   const [db, mb, yb] = [b.getUTCDate(), MONTHS[b.getUTCMonth()], b.getUTCFullYear()];
   const range = ya !== yb ? `${da} ${ma} ${ya} – ${db} ${mb} ${yb}` : ma !== mb ? `${da} ${ma} – ${db} ${mb} ${yb}` : `${da}–${db} ${mb} ${yb}`;
@@ -106,10 +111,11 @@ export function scenarioName(pair: string, direction: 'buy' | 'sell', existing: 
   return `${pair} 4hr ${direction} scenario ${max + 1}`;
 }
 
-/** LIVE trades opened Mon 00:00 → next Mon 00:00 (UTC = Accra), not deleted, past the checklist stage. */
+/** LIVE trades opened Sun 00:00 → next Sun 00:00 (UTC = Accra), not deleted, past the checklist stage: a trade taken
+ * at Sunday's market open belongs to the coming week. */
 export function tradesInWeek(trades: Trade[], weekStart: string): Trade[] {
-  const from = utc(weekStart).toISOString();
-  const to = new Date(utc(weekStart).getTime() + 7 * DAY).toISOString();
+  const from = utc(weekSunday(weekStart)).toISOString();
+  const to = new Date(utc(weekSunday(weekStart)).getTime() + 7 * DAY).toISOString();
   return trades
     .filter((t) => t.mode === 'LIVE' && !t.deleted_at && t.opened_at && t.opened_at >= from && t.opened_at < to
       && (t.state === 'OPEN' || t.state === 'CLOSED' || t.state === 'LOGGED'))

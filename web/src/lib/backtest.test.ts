@@ -13,7 +13,7 @@ const NOW = '2026-12-06T12:00:00.000Z';
 describe('quickTrade (backtest fast entry → LOGGED BACKTEST trade through the same rules as the overlay)', () => {
   test('all rules followed → no violation, R from prices, historical times kept', () => {
     const t = quickTrade(base, rs, 'id1', NOW);
-    expect(t).toMatchObject({ mode: 'BACKTEST', state: 'LOGGED', result_r: 2, override: false, broken_rules: [], opened_at: base.opened_at, closed_at: base.closed_at, logged_at: NOW, rules_version: 1 });
+    expect(t).toMatchObject({ mode: 'BACKTEST', state: 'LOGGED', result_r: 2, override: false, broken_rules: [], opened_at: base.opened_at, closed_at: base.closed_at, logged_at: NOW, rules_version: rs.version });
     expect(t.entry_ticked).toHaveLength(9);
   });
   test('broken entry and exit rules are recorded as a violation', () => {

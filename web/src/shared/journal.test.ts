@@ -33,8 +33,10 @@ describe('week dates', () => {
     expect(defaultWeekStart(new Date('2026-11-28T08:00:00Z'))).toBe('2026-11-23'); // Saturday review
   });
   test('label uses the user’s own week number and the Mon–Sun range', () => {
-    expect(weekLabel(week({ number: 26 }))).toBe('Week 26 · 23–29 Nov 2026');
-    expect(weekLabel(week({ number: 27, week_start: '2026-11-30' }))).toBe('Week 27 · 30 Nov – 6 Dec 2026');
+    // Sunday (market open) → Saturday (review); stored under its Monday
+    expect(weekLabel(week({ number: 26 }))).toBe('Week 26 · 22–28 Nov 2026');
+    expect(weekLabel(week({ number: 27, week_start: '2026-11-30' }))).toBe('Week 27 · 29 Nov – 5 Dec 2026');
+    expect(weekLabel(week({ number: 1, week_start: '2027-01-04' }))).toBe('Week 1 · 3–9 Jan 2027');
   });
 });
 
@@ -74,15 +76,16 @@ describe('trades of the week → review entries', () => {
   });
   const list = [
     t('a', '2026-11-24T09:00:00.000Z'),
-    t('b', '2026-11-22T23:00:00.000Z'), // Sunday before: not this week
+    t('b', '2026-11-22T23:00:00.000Z'), // Sunday market open: starts this week
+    t('h', '2026-11-21T20:00:00.000Z'), // Saturday before: previous week
     t('c', '2026-11-26T08:00:00.000Z'),
     t('d', '2026-11-25T08:00:00.000Z', { mode: 'BACKTEST' }),
     t('e', '2026-11-27T08:00:00.000Z', { deleted_at: '2026-11-28T00:00:00.000Z' }),
-    t('f', '2026-11-30T00:00:00.000Z'), // next Monday
+    t('f', '2026-11-29T22:00:00.000Z'), // next Sunday's market open: next week
     t('g', '2026-11-25T10:00:00.000Z', { state: 'OPEN', logged_at: null }), // open trades are reviewed too
   ];
-  test('LIVE, not deleted, opened Mon 00:00 → next Mon 00:00, in time order', () => {
-    expect(tradesInWeek(list, '2026-11-23').map((x) => x.id)).toEqual(['a', 'g', 'c']);
+  test('LIVE, not deleted, opened Sun 00:00 → next Sun 00:00, in time order', () => {
+    expect(tradesInWeek(list, '2026-11-23').map((x) => x.id)).toEqual(['b', 'a', 'g', 'c']);
   });
   test('adds missing review entries, keeps existing text, never deletes', () => {
     const w = week();

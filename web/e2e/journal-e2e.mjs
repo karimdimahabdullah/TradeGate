@@ -33,7 +33,7 @@ r = await fetch(`${B}/api/trades/${tradeId}`, { method: 'PUT', headers: { 'conte
 ok(r.ok, `seed: the week's trade saved (${r.status})`);
 
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: process.env.HEADFUL ? false : true, slowMo: process.env.HEADFUL ? 30 : 0 });
-// The week expectations below (Week 1 = 7–13 Dec 2026) assume today is Sat 12 Dec 2026: pin the page clock there, still
+// The week expectations below (Week 1 = 6–12 Dec 2026) assume today is Sat 12 Dec 2026: pin the page clock there, still
 // ticking, so the suite passes on any date (it failed on Sun 13 Dec, when "New journal" rightly offers the next week).
 const pinClock = (pg) => pg.evaluateOnNewDocument((t0) => {
   const shift = t0 - Date.now(), R = Date;
@@ -73,10 +73,10 @@ try {
   ok((await rail()).w === 64, 'moving away closes it again');
   await p.click('::-p-text(New journal)');
   await p.waitForSelector('.new-journal input[type=date]');
-  ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-07', 'first New journal: date picker defaults to this week');
+  ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-06', 'first New journal: date picker defaults to this week, shown as its Sunday (6 Dec)');
   await p.click('::-p-text(Create journal)');
   await p.waitForSelector('.week-h');
-  ok((await text()).includes('7–13 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '1'), 'New week on a Sunday → the coming week (Week 1 · 7–13 Dec 2026)');
+  ok((await text()).includes('6–12 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '1'), 'New week on a Sunday → the coming week (Week 1 · 6–12 Dec 2026)');
   await p.click('[role="tab"]::-p-text(Sunday)');
   await p.type('.jtext textarea', 'I trade only two pairs. Context first, then pullbacks. <b onclick=x>tag</b>');
   // Formatting: select "two pairs" → Ctrl+B; select "pullbacks" → I button; then click away to see the formatted view
@@ -189,7 +189,7 @@ try {
   await p.click('[aria-label="All weeks"]');
   await p.waitForSelector('.week-card');
   const card = await p.evaluate(() => document.querySelector('.week-card').innerText);
-  ok(/Week 1/.test(card) && card.includes('7–13 Dec 2026') && card.includes('December 2026'), `Save & close → card with week, dates and month (${card.replace(/\n/g, ' | ')})`);
+  ok(/Week 1/.test(card) && card.includes('6–12 Dec 2026') && card.includes('December 2026'), `Save & close → card with week, dates and month (${card.replace(/\n/g, ' | ')})`);
   ok(await p.evaluate(() => new Promise((res) => { const i = document.querySelector('.week-card img'); if (!i) return res(false); i.complete ? res(i.naturalWidth > 0) : (i.onload = () => res(true), i.onerror = () => res(false)); })),
     'card thumbnail is one of the week\'s screenshots');
   ok(new URL(p.url()).search === '', 'closing returns to /journal');
@@ -208,7 +208,7 @@ try {
   ok(true, 'Back steps form → finished page → cards');
   await p.click('::-p-text(New journal)');
   await p.waitForSelector('.new-journal input[type=date]');
-  ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-14', 'New journal: date defaults to the week after the last journal (14 Dec)');
+  ok(await p.evaluate(() => document.querySelector('.new-journal input[type=date]').value) === '2026-12-13', 'New journal: date defaults to the week after the last journal (Sunday 13 Dec)');
   await p.evaluate(() => { const i = document.querySelector('.new-journal input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '2026-12-09'); i.dispatchEvent(new Event('input', { bubbles: true })); });
   await wait(200);
   ok(await p.evaluate(() => document.querySelector('.new-journal').innerText.includes('already have a journal') && document.querySelector('.new-journal button[type=submit]').disabled), 'picking a day of an existing week is refused');
@@ -216,7 +216,7 @@ try {
   await wait(200);
   await p.click('::-p-text(Create journal)');
   await p.waitForSelector('.week-h');
-  ok((await text()).includes('14–20 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '2'), 'a picked Wednesday → that week (Week 2 · 14–20 Dec 2026)');
+  ok((await text()).includes('13–19 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '2'), 'a picked Wednesday → that week (Week 2 · 13–19 Dec 2026)');
   await p.click('::-p-text(Save & close)');
   await p.waitForSelector('.week-read');
   await p.click('[aria-label="All weeks"]');

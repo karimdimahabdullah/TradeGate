@@ -40,7 +40,7 @@ class Pages {
     this.ctx.textBaseline = 'top';
     this.canvases.push(c);
     this.y = M;
-    this.ctx.font = `400 18px ${SANS}`;
+    this.ctx.font = `500 18px ${SANS}`;
     this.ctx.fillStyle = MUTED;
     this.ctx.fillText(`${this.footer} · page ${this.canvases.length}`, M, H - M / 2);
   }
@@ -52,7 +52,7 @@ class Pages {
 function heading(p: Pages, text: string, size: number, gapAbove = 28, rule = false) {
   p.y += gapAbove;
   p.room(size * 1.3 + 12);
-  p.ctx.font = `${rule ? 700 : 600} ${size}px ${DISPLAY}`;
+  p.ctx.font = `700 ${size}px ${DISPLAY}`;
   p.ctx.fillStyle = BLACK;
   p.ctx.fillText(text, M, p.y);
   p.y += size * 1.3 + 8;
@@ -63,7 +63,8 @@ function heading(p: Pages, text: string, size: number, gapAbove = 28, rule = fal
   }
 }
 
-const fontFor = (s: Span, size: number) => `${s.italic ? 'italic ' : ''}${s.bold ? 600 : 400} ${size}px ${SANS}`;
+// 500/700, not 400/600: without Aptos Regular installed, 400 falls back to Aptos Light (thin); see journal.css.
+const fontFor = (s: Span, size: number) => `${s.italic ? 'italic ' : ''}${s.bold ? 700 : 500} ${size}px ${SANS}`;
 
 /** Word-wraps styled spans into the content width, starting at x0. */
 function spansLine(p: Pages, spans: Span[], size: number, x0: number, color = INK) {
@@ -91,7 +92,7 @@ function richText(p: Pages, text: string, size = 22) {
     if (b.type === 'ul') {
       for (const it of b.items) {
         p.room(size * 1.45);
-        p.ctx.font = `400 ${size}px ${SANS}`;
+        p.ctx.font = `500 ${size}px ${SANS}`;
         p.ctx.fillStyle = INK;
         p.ctx.fillText('•', M + 6, p.y);
         spansLine(p, it, size, M + 32);
@@ -137,7 +138,7 @@ async function section(p: Pages, title: string, s: Section, caps: WeekDoc) {
 
 function tradeLine(p: Pages, t: Trade | undefined) {
   p.room(40);
-  p.ctx.font = `600 24px ${SANS}`;
+  p.ctx.font = `700 24px ${SANS}`;
   if (!t) { p.ctx.fillStyle = MUTED; p.ctx.fillText('Trade no longer in the log', M, p.y); p.y += 40; return; }
   const parts: [string, string][] = [
     [`${t.pair} ${t.direction === 'long' ? 'buy' : 'sell'}  `, INK],
@@ -153,7 +154,7 @@ function tradeLine(p: Pages, t: Trade | undefined) {
 /** Draws the week; stops after `maxPages` pages (1 for the preview). */
 export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinity): Promise<HTMLCanvasElement[]> {
   // Wait for the web fonts, or the first render would measure and draw text in the fallback font.
-  await Promise.all([`600 20px ${DISPLAY}`, `400 20px ${SANS}`, `600 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
+  await Promise.all([`700 20px ${DISPLAY}`, `500 20px ${SANS}`, `700 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
   const label = weekLabel(week);
   const p = new Pages(maxPages, `TradeGate · ${label}`);
   const { analysis: a, review: r } = week.doc;
@@ -162,11 +163,11 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   p.ctx.fillStyle = BLACK;
   p.ctx.fillRect(M, p.y, 64, 8);
   p.y += 28;
-  p.ctx.font = `600 52px ${DISPLAY}`;
+  p.ctx.font = `700 52px ${DISPLAY}`;
   p.ctx.fillStyle = BLACK;
   p.ctx.fillText(label.split(' · ')[0], M, p.y);
   p.y += 66;
-  p.ctx.font = `400 26px ${SANS}`;
+  p.ctx.font = `500 26px ${SANS}`;
   p.ctx.fillStyle = MUTED;
   p.ctx.fillText(label.split(' · ')[1], M, p.y);
   p.y += 40;

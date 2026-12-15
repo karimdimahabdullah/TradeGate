@@ -38,3 +38,10 @@ export function validateRuleSet(input: unknown): RuleSet {
   if (!rs.rules.some((r) => r.category === 'entry' && r.enabled)) throw new Error('rule set: needs at least one enabled entry rule');
   return rs;
 }
+
+/** Rule sets from version `from` up to rs.version, each holding the rules that existed by then. */
+export function rulesUpTo(rs: RuleSet, from: number): RuleSet[] {
+  const out: RuleSet[] = [];
+  for (let v = Math.max(1, from); v <= rs.version; v++) out.push({ ...rs, version: v, rules: rs.rules.filter((r) => r.version <= v) });
+  return out;
+}

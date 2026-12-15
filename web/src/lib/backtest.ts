@@ -1,6 +1,7 @@
 // Backtest fast entry + CSV import. Every trade goes through the same open → close → log functions as the
 // overlay, so rules (E7 RR, X5 weekend), R and violations are computed identically.
 import type { RuleSet } from '../shared/ruleset';
+import { toNumber } from './format';
 import {
   EXIT_REASONS, closeTrade, enabledRules, logTrade, newTrade, openTrade, toggleEntry, type Direction, type ExitMark, type Trade,
 } from './trade';
@@ -76,7 +77,7 @@ export function rowToInput(row: Record<string, string>, rs: RuleSet): { input: Q
   const num = (k: string, required: boolean) => {
     const v = (row[k] ?? '').trim();
     if (!v) { if (required) errors.push(`${k}: required`); return null; }
-    const n = Number(v);
+    const n = toNumber(v); // "4,123.45" as Excel and charting platforms write it
     if (!Number.isFinite(n)) { errors.push(`${k}: "${v}" is not a number`); return null; }
     return n;
   };

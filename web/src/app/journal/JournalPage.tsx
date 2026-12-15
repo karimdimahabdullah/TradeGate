@@ -10,7 +10,7 @@ import { saveWeek } from '../../lib/sync';
 import { downloadWeekPdf } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
-  fmtShotDate, imageIdsOf, newWeek, nextWeekStart, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
+  fmtShotDate, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
 import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
@@ -91,7 +91,7 @@ export function JournalPage() {
 
 /** Picks the new journal's week (any day of it; stored as that week's Monday). Defaults to the week after the latest journal. */
 function NewJournal({ suggested, taken, onCreate, onCancel }: { suggested: string; taken: string[]; onCreate: (start: string) => void; onCancel: () => void }) {
-  const [day, setDay] = useState(suggested);
+  const [day, setDay] = useState(weekSunday(suggested)); // shown as the week's Sunday
   const start = day && day.slice(0, 4) >= '2000' ? weekStartOf(day) : '';
   const dup = taken.includes(start);
   return (
@@ -285,16 +285,16 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
     onClose();
   };
   const saveAndClose = async () => { await flush(); onClose(); };
-  // Moving the week to another date: any day of it, stored as its Monday; refused if another journal has that week.
+  // Moving the week to another date: any day of it (shown as its Sunday), stored as its Monday; refused if another journal has that week.
   const [dateMsg, setDateMsg] = useState('');
   // The field keeps what is being typed; the move happens on blur / Enter, so half-typed years never save.
-  const [day, setDay] = useState(draft.week_start);
-  useEffect(() => setDay(draft.week_start), [draft.week_start]);
+  const [day, setDay] = useState(weekSunday(draft.week_start));
+  useEffect(() => setDay(weekSunday(draft.week_start)), [draft.week_start]);
   const moveTo = (value: string) => {
-    if (!value || value.slice(0, 4) < '2000') { setDay(draft.week_start); return; }
+    if (!value || value.slice(0, 4) < '2000') { setDay(weekSunday(draft.week_start)); return; }
     const start = weekStartOf(value);
-    if (start === draft.week_start) { setDay(start); return; }
-    if (weeks.some((w) => w.id !== draft.id && w.week_start === start)) { setDay(draft.week_start); return setDateMsg('Another journal already covers that week.'); }
+    if (start === draft.week_start) { setDay(weekSunday(start)); return; }
+    if (weeks.some((w) => w.id !== draft.id && w.week_start === start)) { setDay(weekSunday(draft.week_start)); return setDateMsg('Another journal already covers that week.'); }
     setDateMsg('');
     // Review slots of the old week's trades go unless you wrote something in them (or the trade is also in the new week).
     const keep = new Set(tradesInWeek(trades, start).map((t) => t.id));
