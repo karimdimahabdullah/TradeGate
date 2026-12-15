@@ -82,8 +82,9 @@ for step in [
   '2. Times are Accra time (UTC). Type them as 2026-12-14 23:30; Excel keeps that format.',
   '3. Leave tp empty for trailed trades. Leave broken_rules empty when you followed every rule.',
   '4. The grey result_r column fills itself so you can check each row. TradeGate works R out again on import.',
-  '5. To import: keep the Trades sheet open, File > Save As > "CSV UTF-8 (Comma delimited) (*.csv)". Excel saves only that sheet, which is what you want. Keep this .xlsx as your master copy.',
-  '6. In TradeGate: Trades page > Import CSV > choose the .csv. The preview shows each row as valid or lists what to fix; Import adds the valid ones as BACKTEST trades.',
+  '5. To import: in TradeGate, Trades page > Import CSV / Excel > choose this .xlsx file (it reads the Trades sheet). A CSV saved from the Trades sheet works too.',
+  '6. The preview shows each row as valid or lists what to fix (by its row number here); Import adds the valid ones as BACKTEST trades.',
+  '   Having an AI fill the log? Give it this file and point it to the "AI instructions" sheet.',
   '7. Do not change the heading names in row 1, and do not add rows above them.',
   '8. Importing the same rows twice adds them twice. After an import, start a new copy of this file or clear the rows you imported.',
 ]:
@@ -102,6 +103,91 @@ put(r, 'Rule IDs for broken_rules (TradeGate rule set v2)', bold=True, size=12);
 put(r, 'ID', 'Rule', 'Full wording', bold=True); r += 1
 for rule in sorted(rules, key=lambda x: (x['category'] != 'entry', x['order'])):
     put(r, rule['id'] + (' (required)' if rule['required'] else ''), rule['label'], rule['text']); r += 1
+
+# ---------- AI instructions: a spec an AI assistant follows when it logs trades into this file ----------
+ai = wb.create_sheet('AI instructions', 1)
+ai.column_dimensions['A'].width = 6; ai.column_dimensions['B'].width = 26; ai.column_dimensions['C'].width = 110
+def line(r, a='', b='', c='', bold=False, size=10, fill=None):
+    for col, v in ((1, a), (2, b), (3, c)):
+        cell = ai.cell(row=r, column=col, value=v); cell.font = Font(name=F, bold=bold, size=size)
+        cell.alignment = Alignment(wrap_text=True, vertical='top')
+        if fill: cell.fill = fill
+    return r + 1
+sec = PatternFill('solid', fgColor='DCE6F2')
+r = 1
+r = line(r, 'INSTRUCTIONS FOR AN AI ASSISTANT LOGGING TRADES INTO THIS WORKBOOK', bold=True, size=13); ai.merge_cells('A1:C1')
+r = line(r, '', '', 'Follow every rule below exactly. The file is imported by software (TradeGate); a row that breaks a rule is rejected.')
+r += 1
+r = line(r, 'A', 'TASK', bold=True, fill=sec)
+for i, t in enumerate([
+  'Read the trades the user gives you (text, screenshots, a table or a trading-platform history) and add ONE ROW PER TRADE to the sheet named "Trades".',
+  'Write only in the "Trades" sheet. Do not edit, rename, reorder, delete or add sheets, columns or the heading row (row 1).',
+  'Start at the first empty row (row 2 if the sheet is empty). Fill rows one after another with no blank rows in between. Never write above row 2.',
+  'Never type in column M (result_r). It is a formula that fills itself. Do not add formulas anywhere else.',
+  'Keep the trades in the order they were opened (earliest first).',
+  'Do not invent, estimate or round values. Copy numbers exactly as the user gives them (all decimals).',
+  'Save the result as an .xlsx file (Excel workbook). Keep the file name the user gives you.',
+], 1): r = line(r, f'A{i}', '', t)
+r += 1
+r = line(r, 'B', 'COLUMNS (exact format per column)', bold=True, fill=sec)
+r = line(r, '', 'Column', 'Rule', bold=True)
+spec = [
+  ('A  pair', 'REQUIRED. Instrument symbol in CAPITALS with no spaces or slashes: XAUUSD, BTCUSD, EURUSD, USDJPY (gold = XAUUSD). 3 to 12 letters/digits.'),
+  ('B  direction', 'REQUIRED. Exactly "long" (buy) or "short" (sell), lower case.'),
+  ('C  opened_at', 'REQUIRED. Entry date and time as a real Excel date-time, or text in the exact form YYYY-MM-DD HH:MM (24-hour), e.g. 2026-12-14 23:31. Time zone: Accra time = UTC (GMT+0). If the source shows another time zone (e.g. broker server time GMT+2), convert it to UTC first. No seconds needed.'),
+  ('D  entry', 'REQUIRED. Entry price as a plain number, dot as the decimal point, no thousands separators, no currency sign: 3656.51'),
+  ('E  sl', 'REQUIRED. The INITIAL stop loss price when the trade was opened (not a later trailed stop). Long: below entry. Short: above entry.'),
+  ('F  tp', 'OPTIONAL. Take profit price. Leave EMPTY when there was none (trailed trades usually have none). Never write 0.'),
+  ('G  risk_pct', 'OPTIONAL. Percent of the account risked, as a number: 1 means 1 %. Leave empty if unknown.'),
+  ('H  closed_at', 'REQUIRED. Exit date and time, same format and time zone as opened_at. Must be the same as or later than opened_at.'),
+  ('I  exit_price', 'REQUIRED. The price the trade actually closed at (where the stop or target was hit, or the manual close price).'),
+  ('J  exit_reason', 'REQUIRED. Exactly one of these five values, written as shown: SL hit | TP hit | trailed stop | manual structure break | Friday close. See section C.'),
+  ('K  broken_rules', 'OPTIONAL. IDs of the trading rules the user BROKE on this trade, separated by semicolons with no spaces: E7;X1. Leave EMPTY when every rule was followed or nothing is known. Use only IDs listed on the Guide sheet. See section D.'),
+  ('L  notes', 'OPTIONAL. Short plain-text note in the user\'s words (setup, lesson). No line breaks.'),
+  ('M  result_r', 'DO NOT WRITE. Calculated automatically.'),
+]
+for col, rule in spec: r = line(r, '', col, rule)
+r += 1
+r = line(r, 'C', 'CHOOSING exit_reason', bold=True, fill=sec)
+for reason, when in [
+  ('SL hit', 'Closed by the ORIGINAL stop loss (the stop was never moved). Usually a loss of about -1R.'),
+  ('trailed stop', 'Closed by a stop loss that had been moved (trailed) after entry, at breakeven, in profit or a smaller loss.'),
+  ('TP hit', 'Closed by the take profit order.'),
+  ('manual structure break', 'Closed by hand because the market structure / trend broke.'),
+  ('Friday close', 'Closed by hand before the market closed on Friday (no weekend holds).'),
+]: r = line(r, '', reason, when)
+r = line(r, '', 'Not sure?', 'Pick the closest one and write "exit reason uncertain" in notes.')
+r += 1
+r = line(r, 'D', 'CHOOSING broken_rules', bold=True, fill=sec)
+for t in [
+  'Only list a rule when the user says (or the trade clearly shows) that the rule was NOT followed. Do not guess.',
+  'Example: user says "took it without a 2:1 reward" → E7. "Held over the weekend" → X5 (TradeGate also adds X5 by itself when the dates cross Friday 22:00 UTC).',
+  'A trade stopped out at the initial stop before trailing is NOT a broken rule: leave broken_rules empty (rule X6 covers it).',
+  'Full list of rule IDs with their meaning: Guide sheet, section "Rule IDs".',
+]: r = line(r, '', '', t)
+r += 1
+r = line(r, 'E', 'MISSING OR UNCLEAR INFORMATION', bold=True, fill=sec)
+for t in [
+  'If a REQUIRED value (pair, direction, opened_at, entry, sl, closed_at, exit_price, exit_reason) is missing for a trade, do NOT add that trade. List it in your reply to the user with what is missing.',
+  'If an OPTIONAL value is missing, leave its cell empty.',
+  'If the user gives only a result (e.g. "+2R") but not the prices, do not calculate prices: ask the user, or skip the trade and say so.',
+  'If two trades look like duplicates (same pair, direction, open time and entry), add it once and mention it.',
+]: r = line(r, '', '', t)
+r += 1
+r = line(r, 'F', 'CHECK BEFORE YOU FINISH', bold=True, fill=sec)
+for t in [
+  'Every new row has all REQUIRED cells filled and in the formats above.',
+  'Long: sl < entry. Short: sl > entry. closed_at is not before opened_at.',
+  'exit_reason is spelled exactly as one of the five values; broken_rules only uses IDs from the Guide sheet.',
+  'No numbers stored as text with commas or currency signs; no extra sheets, columns, colours or formulas added; row 1 unchanged.',
+  'Tell the user how many trades you added and list any you skipped, with the reason.',
+]: r = line(r, '', '', '[ ] ' + t)
+r += 1
+r = line(r, 'G', 'EXAMPLE', bold=True, fill=sec)
+r = line(r, '', 'User says', '"Sold gold at 3656.51 on 14 Dec 2026 23:31 GMT, stop 3667.84, no TP, risked 1%. Stopped out at 3667.84 at 00:13 on the 15th. Followed all rules."')
+r = line(r, '', 'Row to add', 'pair XAUUSD | direction short | opened_at 2026-12-14 23:31 | entry 3656.51 | sl 3667.84 | tp (empty) | risk_pct 1 | closed_at 2026-12-15 00:13 | exit_price 3667.84 | exit_reason SL hit | broken_rules (empty) | notes (empty)')
+ai.sheet_properties.tabColor = '2563EB'
+
 wb.active = 0
 wb.save(out)
 print('saved', out)

@@ -123,11 +123,10 @@
 .week-read { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .read-doc { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 /* The whole page, headings included, in Aptos, Microsoft's Office body font (same stack as the PDF), when the device has it. */
-.read-doc { font-family: Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
-/* Weight 500: where Aptos Regular isn't installed (Office cloud fonts often ship Light + SemiBold only) 400 would fall back
-   to Aptos Light and read thin; 500 picks SemiBold there and Regular where it exists. Headings and bold one step up. */
-.read-doc { font-weight: 500; }
-.read-doc :is(h2, h3, h4, strong, .shot-title) { font-family: inherit; font-weight: 700; letter-spacing: 0; }
+/* Body in Aptos Display Regular: Office cloud fonts often ship Aptos only as Light/SemiBold/Bold (no Regular), so Aptos 400
+   reads thin and 500 too bold; the Display cut has a true Regular. Headings and bold stay Aptos Bold. */
+.read-doc { font-family: 'Aptos Display', Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-weight: 400; }
+.read-doc :is(h2, h3, h4, strong, .shot-title) { font-family: Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-weight: 700; letter-spacing: 0; }
 .read-doc h2 { font-size: 28px; padding-bottom: var(--space-2); border-bottom: 2px solid var(--text); margin-top: var(--space-3); }
 .read-doc h2:first-child { margin-top: 0; }
 .read-doc h3 { font-size: 22px; }

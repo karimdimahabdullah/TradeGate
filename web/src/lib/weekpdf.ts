@@ -13,6 +13,7 @@ const INK = '#0F172A', BLACK = '#000000', MUTED = '#64748B', GAIN = '#15803D', L
 // PDF font: Aptos (the user's choice: Microsoft's Office body font), used when the device has it installed. Microsoft's
 // licence doesn't allow bundling it, so devices without it fall back to their own system sans (never the site's font).
 const SANS = "Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", DISPLAY = SANS;
+const BODY = `'Aptos Display', ${SANS}`; // body text: Aptos Display has a true Regular (see fontFor)
 
 async function loadImage(id: string): Promise<ImageBitmap | null> {
   try {
@@ -40,7 +41,7 @@ class Pages {
     this.ctx.textBaseline = 'top';
     this.canvases.push(c);
     this.y = M;
-    this.ctx.font = `500 18px ${SANS}`;
+    this.ctx.font = `400 18px ${BODY}`;
     this.ctx.fillStyle = MUTED;
     this.ctx.fillText(`${this.footer} · page ${this.canvases.length}`, M, H - M / 2);
   }
@@ -63,8 +64,8 @@ function heading(p: Pages, text: string, size: number, gapAbove = 28, rule = fal
   }
 }
 
-// 500/700, not 400/600: without Aptos Regular installed, 400 falls back to Aptos Light (thin); see journal.css.
-const fontFor = (s: Span, size: number) => `${s.italic ? 'italic ' : ''}${s.bold ? 700 : 500} ${size}px ${SANS}`;
+// Body in Aptos Display Regular, bold in Aptos Bold: without Aptos Regular installed, Aptos 400 is Light (thin); see journal.css.
+const fontFor = (s: Span, size: number) => (s.bold ? `${s.italic ? 'italic ' : ''}700 ${size}px ${SANS}` : `${s.italic ? 'italic ' : ''}400 ${size}px ${BODY}`);
 
 /** Word-wraps styled spans into the content width, starting at x0. */
 function spansLine(p: Pages, spans: Span[], size: number, x0: number, color = INK) {
@@ -92,7 +93,7 @@ function richText(p: Pages, text: string, size = 22) {
     if (b.type === 'ul') {
       for (const it of b.items) {
         p.room(size * 1.45);
-        p.ctx.font = `500 ${size}px ${SANS}`;
+        p.ctx.font = `400 ${size}px ${BODY}`;
         p.ctx.fillStyle = INK;
         p.ctx.fillText('•', M + 6, p.y);
         spansLine(p, it, size, M + 32);
@@ -154,7 +155,7 @@ function tradeLine(p: Pages, t: Trade | undefined) {
 /** Draws the week; stops after `maxPages` pages (1 for the preview). */
 export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinity): Promise<HTMLCanvasElement[]> {
   // Wait for the web fonts, or the first render would measure and draw text in the fallback font.
-  await Promise.all([`700 20px ${DISPLAY}`, `500 20px ${SANS}`, `700 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
+  await Promise.all([`700 20px ${DISPLAY}`, `400 20px ${BODY}`, `700 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
   const label = weekLabel(week);
   const p = new Pages(maxPages, `TradeGate · ${label}`);
   const { analysis: a, review: r } = week.doc;
@@ -167,7 +168,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   p.ctx.fillStyle = BLACK;
   p.ctx.fillText(label.split(' · ')[0], M, p.y);
   p.y += 66;
-  p.ctx.font = `500 26px ${SANS}`;
+  p.ctx.font = `400 26px ${BODY}`;
   p.ctx.fillStyle = MUTED;
   p.ctx.fillText(label.split(' · ')[1], M, p.y);
   p.y += 40;

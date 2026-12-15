@@ -1,6 +1,7 @@
 import { Download, FileUp, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CSV_TEMPLATE, parseCsv, quickTrade, rowToInput, type QuickInput } from '../lib/backtest';
+import { readXlsx } from '../lib/xlsx';
 import { fmtR, num } from '../lib/format';
 import { usePairs } from '../lib/settings';
 import { saveTrade } from '../lib/sync';
@@ -13,10 +14,10 @@ export function BacktestActions({ rs }: { rs: RuleSet }) {
   const [open, setOpen] = useState<'add' | 'csv' | null>(null);
   return (
     <>
-      <button className="btn" onClick={() => setOpen('csv')}><FileUp className="icon" aria-hidden />Import CSV</button>
+      <button className="btn" onClick={() => setOpen('csv')}><FileUp className="icon" aria-hidden />Import CSV / Excel</button>
       <button className="btn btn-primary" onClick={() => setOpen('add')}><Plus className="icon" aria-hidden />Add backtest trade</button>
       {open === 'add' && <Drawer title="Add backtest trade" onClose={() => setOpen(null)}><QuickEntry rs={rs} /></Drawer>}
-      {open === 'csv' && <Drawer title="Import backtest trades (CSV)" onClose={() => setOpen(null)}><CsvImport rs={rs} /></Drawer>}
+      {open === 'csv' && <Drawer title="Import backtest trades (CSV or Excel)" onClose={() => setOpen(null)}><CsvImport rs={rs} /></Drawer>}
     </>
   );
 }
@@ -111,10 +112,16 @@ function CsvImport({ rs }: { rs: RuleSet }) {
   const [busy, setBusy] = useState(false);
   const [template] = useState(() => URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: 'text/csv' })));
 
+  const [error, setError] = useState('');
   const load = async (file: File) => {
-    setDone(null);
-    const parsed = parseCsv(await file.text());
-    setRows(parsed.map((raw, i) => ({ n: i + 2, raw, ...rowToInput(raw, rs) })));
+    setDone(null); setError(''); setRows(null);
+    try {
+      // .xlsx straight from Excel (or an AI that filled the log); result_r is the log's own formula column, not data.
+      const parsed = /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer(), ['result_r']) : parseCsv(await file.text());
+      setRows(parsed.map((raw, i) => ({ n: Number(raw._row) || i + 2, raw, ...rowToInput(raw, rs) })));
+    } catch (e) {
+      setError(`Could not read ${file.name}: ${(e as Error).message}. Save it as .xlsx or CSV UTF-8 and try again.`);
+    }
   };
   const valid = rows?.filter((r) => r.input) ?? [];
   const importValid = async () => {
@@ -133,7 +140,8 @@ function CsvImport({ rs }: { rs: RuleSet }) {
     <div className="stack">
       <p className="muted">One trade per row. Times are Accra time (YYYY-MM-DD HH:MM). <code>broken_rules</code> lists rule ids separated by ; (empty = all followed).</p>
       <a className="btn" href={template} download="tradegate-backtest-template.csv"><Download className="icon" aria-hidden />Download template</a>
-      <label className="field"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={(e) => e.target.files?.[0] && void load(e.target.files[0])} /></label>
+      <label className="field"><span>CSV or Excel (.xlsx) file</span><input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void load(f); }} /></label>
+      {error && <p className="form-msg bad" role="alert">{error}</p>}
       {done && <p className="form-msg ok" role="status">{done}</p>}
       {rows && (
         <>
