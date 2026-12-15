@@ -105,7 +105,7 @@ export function autoChallenge(o: { firm: string; login: string; deposit: number 
 }
 
 /** The EA version that sends the initial stop separately (`sl` + `sl_now`). Older EAs: R may use a trailed stop. */
-export const EA_CURRENT = '1.21';
+export const EA_CURRENT = '1.22'; // 1.22: per-week DST offset for history times, encrypted remembered token
 export const eaOutdated = (v: string | null | undefined) => !v || Number(v) < Number(EA_CURRENT);
 
 const ALIASES: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' };

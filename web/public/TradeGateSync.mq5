@@ -6,10 +6,10 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.21"
+#property version   "1.22"
 #property strict
 
-const string EA_VERSION = "1.21";   // keep equal to #property version (shown in the panel title)
+const string EA_VERSION = "1.22";   // keep equal to #property version (shown in the panel title)
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
 input string AccessClientId     = "";                        // Cloudflare Access service token: Client ID
 input string AccessClientSecret = "";                        // Cloudflare Access service token: Client Secret
@@ -27,27 +27,75 @@ double       g_dep = -1;       // first deposit (cached: scanning the whole hist
 long         g_depAt = 0;
 datetime     g_depScan = 0;
 string       g_id = "", g_secret = "";            // token in use (inputs, or remembered from the first run)
-const string CRED_FILE = "TradeGateSync.cred";   // MQL5\Files on this PC only
+const string CRED_FILE = "TradeGateSync.cred";   // 1.21 and older: the token in plain text (read once, then deleted)
+const string CRED_ENC  = "TradeGateSync.key";    // 1.22+: the token AES-256 encrypted, MQL5\Files on this PC only
 
-//--- inputs given: remember them; inputs empty: use the remembered ones
+//--- Remembered token, encrypted. MQL5\Files is shared by every EA and indicator in this terminal, so the token is never
+//--- written there in plain text. The key comes from this terminal's data folder: a copy of the file is useless on another
+//--- PC or terminal (there you type the token once, as on any new install). Obfuscation against file-grabbing, not a vault:
+//--- code that knows this exact scheme and runs in the same terminal could still decrypt it.
+bool CredKey(uchar &key[])
+  {
+   uchar seed[], none[];
+   StringToCharArray(TerminalInfoString(TERMINAL_DATA_PATH) + "|TradeGateSync|v1", seed, 0, WHOLE_ARRAY, CP_UTF8);
+   return CryptEncode(CRYPT_HASH_SHA256, seed, none, key) == 32;
+  }
+
+void SaveCredentials()
+  {
+   uchar key[], plain[], enc[];
+   if(!CredKey(key)) return;
+   StringToCharArray(g_id + "\n" + g_secret, plain, 0, WHOLE_ARRAY, CP_UTF8);
+   if(CryptEncode(CRYPT_AES256, plain, key, enc) <= 0) return;
+   int w = FileOpen(CRED_ENC, FILE_WRITE | FILE_BIN);
+   if(w != INVALID_HANDLE) { FileWriteArray(w, enc); FileClose(w); }
+  }
+
+bool ReadEncrypted()
+  {
+   uchar key[], enc[], plain[];
+   if(!CredKey(key)) return false;
+   int h = FileOpen(CRED_ENC, FILE_READ | FILE_BIN);
+   if(h == INVALID_HANDLE) return false;
+   FileReadArray(h, enc);
+   FileClose(h);
+   if(CryptDecode(CRYPT_AES256, enc, key, plain) <= 0) return false;
+   string s = CharArrayToString(plain, 0, WHOLE_ARRAY, CP_UTF8);   // AES pads with zeros: the string ends at the first one
+   int nl = StringFind(s, "\n");
+   if(nl <= 0) return false;
+   g_id = StringSubstr(s, 0, nl);
+   g_secret = StringSubstr(s, nl + 1);
+   return g_id != "" && g_secret != "";
+  }
+
+//--- inputs given: remember them (encrypted); inputs empty: use the remembered ones
 bool LoadCredentials()
   {
+   bool ok = false;
    if(AccessClientId != "" && AccessClientSecret != "")
      {
       g_id = AccessClientId;
       g_secret = AccessClientSecret;
-      int w = FileOpen(CRED_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
-      if(w != INVALID_HANDLE) { FileWrite(w, g_id); FileWrite(w, g_secret); FileClose(w); }
-      return true;
+      ok = true;
      }
-   int h = FileOpen(CRED_FILE, FILE_READ | FILE_TXT | FILE_ANSI);
-   if(h == INVALID_HANDLE) return false;
-   g_id = FileReadString(h);
-   g_secret = FileReadString(h);
-   FileClose(h);
-   StringTrimLeft(g_id); StringTrimRight(g_id);
-   StringTrimLeft(g_secret); StringTrimRight(g_secret);
-   return g_id != "" && g_secret != "";
+   else if(ReadEncrypted()) return true;
+   else
+     {
+      int h = FileOpen(CRED_FILE, FILE_READ | FILE_TXT | FILE_ANSI);   // token remembered by 1.21 or older
+      if(h != INVALID_HANDLE)
+        {
+         g_id = FileReadString(h);
+         g_secret = FileReadString(h);
+         FileClose(h);
+         StringTrimLeft(g_id); StringTrimRight(g_id);
+         StringTrimLeft(g_secret); StringTrimRight(g_secret);
+         ok = g_id != "" && g_secret != "";
+        }
+     }
+   if(!ok) return false;
+   SaveCredentials();
+   if(FileIsExist(CRED_FILE)) FileDelete(CRED_FILE);   // no plain-text copy left behind
+   return true;
   }
 
 //--- on-chart panel (styled like Position Sizer)
@@ -209,11 +257,72 @@ string Reason(string body)
    return StringSubstr(body, 0, 160);
   }
 
-//--- broker server time → UTC seconds (offset rounded to 15 min; brokers shift it with DST)
+//--- broker server time → UTC seconds. The offset is today's (rounded to 15 min), corrected for the week the time falls
+//--- in: brokers move their clock with daylight saving, so history from the other DST season would otherwise be an hour
+//--- off. The forex week always opens Sunday 17:00 New York; the first EURUSD bar of a week therefore shows that week's
+//--- offset. Only the difference to this week's is used, so a broker that opens a few minutes late changes nothing.
+//--- No chart history for a week (not downloaded yet): today's offset, as in 1.21.
+string   g_fx = "";              // the account's EURUSD (any suffix), found once
+bool     g_fxLooked = false;
+datetime g_wkKey[];  long g_wkOff[];   // measured week offsets (server week start → seconds)
+
+bool UsDst(datetime sundayUtc)   // US DST in force at 17:00 NY that Sunday: 2nd Sunday of March → 1st Sunday of November
+  {
+   MqlDateTime d; TimeToStruct(sundayUtc, d);
+   if(d.mon < 3 || d.mon > 11) return false;
+   if(d.mon > 3 && d.mon < 11) return true;
+   int nth = (d.day - 1) / 7 + 1;          // which Sunday of the month
+   return d.mon == 3 ? nth >= 2 : nth < 1; // November: the 1st Sunday is already standard time at 17:00
+  }
+
+string FxSymbol()
+  {
+   if(g_fxLooked) return g_fx;
+   g_fxLooked = true;
+   string pref[] = {"EURUSD", "GBPUSD", "USDJPY"};
+   for(int p = 0; p < ArraySize(pref) && g_fx == ""; p++)
+      for(int i = 0; i < SymbolsTotal(false); i++)
+        {
+         string n = SymbolName(i, false);
+         if(StringFind(n, pref[p]) == 0 && SymbolInfoInteger(n, SYMBOL_TRADE_CALC_MODE) == SYMBOL_CALC_MODE_FOREX) { g_fx = n; break; }
+        }
+   if(g_fx != "") SymbolSelect(g_fx, true);
+   return g_fx;
+  }
+
+datetime WeekStart(datetime t) { return t - (datetime)(((long)t + 3 * 86400) % (7 * 86400)); }   // Monday 00:00 (server); 1970-01-01 was a Thursday
+
+//--- server minus UTC (seconds) measured from the forex open of the week containing server time t; -1 = unknown
+long WeekOffset(datetime t)
+  {
+   datetime wk = WeekStart(t);
+   for(int i = 0; i < ArraySize(g_wkKey); i++) if(g_wkKey[i] == wk) return g_wkOff[i];
+   string fx = FxSymbol();
+   if(fx == "") return -1;
+   MqlRates r[];
+   int n = CopyRates(fx, PERIOD_H1, wk - 2 * 86400, wk + 2 * 86400, r);   // Saturday → Wednesday
+   if(n <= 0) return -1;                                                 // not downloaded yet: try again next time
+   datetime first = r[0].time;                                            // the week's first bar (market shut Saturday)
+   datetime sunday = wk - 86400;                                          // that Sunday's date
+   long off = (long)first - ((long)sunday + (UsDst(sunday) ? 21 : 22) * 3600);
+   off = (long)MathRound(off / 900.0) * 900;
+   if(MathAbs(off) > 15 * 3600) return -1;
+   int k = ArraySize(g_wkKey);
+   if(k >= 600) { ArrayRemove(g_wkKey, 0, 100); ArrayRemove(g_wkOff, 0, 100); k -= 100; }   // ~11 years of weeks
+   ArrayResize(g_wkKey, k + 1); ArrayResize(g_wkOff, k + 1);
+   g_wkKey[k] = wk; g_wkOff[k] = off;
+   return off;
+  }
+
 long ToUtc(datetime t)
   {
    long off = (long)(TimeTradeServer() - TimeGMT());
    off = (long)MathRound(off / 900.0) * 900;
+   // Corrected only for a real clock change: the two weeks are in different DST seasons and differ by exactly one hour
+   // (a late open in a holiday week, or a gap in the chart history, changes nothing).
+   datetime nowT = TimeTradeServer();
+   long then = WeekOffset(t), now = WeekOffset(nowT);
+   if(then != -1 && now != -1 && MathAbs(then - now) == 3600 && UsDst(WeekStart(t) - 86400) != UsDst(WeekStart(nowT) - 86400)) off += then - now;
    return (long)t - off;
   }
 

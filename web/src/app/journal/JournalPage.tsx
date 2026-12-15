@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
@@ -14,6 +14,7 @@ import {
 } from '../../shared/journal';
 import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
+import '../trades.css'; // .deleted list, shared with the trades page
 import './journal.css';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches; // phone: no Ctrl+V or drag-and-drop
@@ -25,6 +26,8 @@ const editingFromUrl = () => new URLSearchParams(location.search).has('edit');
 export function JournalPage() {
   const weeks = useLive(() => db.weeks.filter((w) => !w.deleted_at).toArray().then((a) => a.sort((x, y) => y.week_start.localeCompare(x.week_start))), []);
   const trades = useLive(() => db.trades.toArray(), []) ?? [];
+  // Deleted weeks stay restorable for 30 days (the server purges them after that), as Settings promises.
+  const deleted = useLive(() => db.weeks.filter((w) => !!w.deleted_at && Date.now() - Date.parse(w.deleted_at) < 30 * 86_400_000).toArray(), []) ?? [];
   const pairs = usePairs();
   const [selId, setSelId] = useState<string | null>(selectedFromUrl);
   const [editing, setEditing] = useState(editingFromUrl); // an opened week shows as a finished page; Edit opens the form
@@ -84,6 +87,22 @@ export function JournalPage() {
         <div className="week-cards">
           {weeks.map((w) => <WeekCard key={w.id} week={w} trades={trades} onOpen={() => open(w.id)} />)}
         </div>
+      )}
+      {deleted.length > 0 && (
+        <section className="card panel" style={{ marginTop: 16 }} aria-labelledby="wdel-h">
+          <h2 id="wdel-h">Recently deleted</h2>
+          <p className="muted">Restore within 30 days, then deleted weeks are removed for good.</p>
+          <ul className="deleted">
+            {deleted.map((w) => (
+              <li key={w.id}>
+                <span>{weekLabel(w)}</span>
+                <span className="muted">deleted {new Date(w.deleted_at!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                <button className="btn btn-sm" disabled={weeks?.some((x) => x.week_start === w.week_start)} title={weeks?.some((x) => x.week_start === w.week_start) ? 'Another journal now covers that week' : undefined}
+                  onClick={() => void saveWeek({ ...w, deleted_at: null })}><RotateCcw className="icon" aria-hidden />Restore</button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </Shell>
   );
@@ -229,6 +248,7 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
   const [tab, setTab] = useState<Tab>(() => (new Date().getUTCDay() === 0 ? 'analysis' : 'review'));
   const [status, setStatus] = useState<'saved' | 'saving'>('saved');
   const [armDelete, setArmDelete] = useState(false);
+  useEffect(() => { if (!armDelete) return; const t = setTimeout(() => setArmDelete(false), 3000); return () => clearTimeout(t); }, [armDelete]); // disarm like the other two-step deletes
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef(draft);
@@ -237,7 +257,10 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
     if (!dirty.current) return;
-    await saveWeek(latest.current);
+    const snap = latest.current;
+    await saveWeek(snap);
+    // Typing during the save changed latest: stay dirty so the re-armed timer (or unmount) saves that too.
+    if (latest.current !== snap) return;
     dirty.current = false;
     setStatus('saved');
   }, []);
@@ -459,7 +482,8 @@ function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write hereâ
     );
   }
   return (
-    <label className="field jtext">
+    // Back to the formatted view only when focus leaves the whole box, so Shift+Tab can reach the B / I / list buttons.
+    <label className="field jtext" onBlur={(e) => value && !e.currentTarget.contains(e.relatedTarget as Node | null) && setEditing(false)}>
       <span className="sr">{label}</span>
       <div className="rich-bar" role="toolbar" aria-label={`Format ${label}`}>
         {tool('B', 'Bold (Ctrl+B)', (v, s, e) => toggleMark(v, s, e, '**'), 'b')}
@@ -468,7 +492,6 @@ function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write hereâ
         <span className="rich-hint">**bold** Â· *italic* Â· - list</span>
       </div>
       <textarea ref={ref} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
-        onBlur={() => value && setEditing(false)}
         onKeyDown={(e) => {
           if (!(e.ctrlKey || e.metaKey)) return;
           const k = e.key.toLowerCase();
@@ -682,17 +705,26 @@ function Lightbox({ id, title, onClose }: { id: string; title: string; onClose: 
   const url = useImageUrl(id);
   const text = useContext(Captions).get(id);
   useBackCloses(true, onClose);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose; // latest callback; the effect runs once per open so focus is taken and given back once
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, [onClose]);
+    // Modal: focus moves in (the Close button), Tab stays inside, and focus returns to the thumbnail on close.
+    const before = document.activeElement as HTMLElement | null;
+    closeBtn.current?.focus();
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+      else if (e.key === 'Tab') { e.preventDefault(); closeBtn.current?.focus(); }
+    };
+    addEventListener('keydown', keys);
+    return () => { removeEventListener('keydown', keys); before?.focus?.(); };
+  }, []);
   return (
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <ShotHead id={id} />
       <img src={url} alt={title} />
       {text.trim() && <div className="lightbox-cap card" onClick={(e) => e.stopPropagation()}><Formatted text={text} /></div>}
-      <button className="btn btn-icon lightbox-x" aria-label="Close" onClick={onClose}><X className="icon" /></button>
+      <button ref={closeBtn} className="btn btn-icon lightbox-x" aria-label="Close" onClick={onClose}><X className="icon" /></button>
     </div>
   );
 }

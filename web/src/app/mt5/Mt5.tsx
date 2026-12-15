@@ -183,8 +183,10 @@ export function Mt5Panel() {
       </p>
       {old.length > 0 && (
         <p className="banner warn" role="status">
-          MT5 #{old.map((a) => a.login).join(', #')} runs an older TradeGateSync (needs {EA_CURRENT}): it can send your trailed stop instead of your
-          initial stop, so R can be wrong. Download the EA below, replace it in <code>MQL5\Experts</code>, then remove it from the chart and drag it on again.
+          MT5 #{old.map((a) => a.login).join(', #')} runs an older TradeGateSync (current: {EA_CURRENT}).{' '}
+          {old.some((a) => !a.ea || Number(a.ea) < 1.21) ? 'Before 1.21 it can send your trailed stop instead of your initial stop, so R can be wrong. ' : ''}
+          1.22 keeps trade times right across daylight-saving changes and stores the token encrypted. Download the EA below, replace it in
+          <code>MQL5\Experts</code>, then remove it from the chart and drag it on again.
         </p>
       )}
       <ol className="mt5-steps">

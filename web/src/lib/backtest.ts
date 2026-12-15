@@ -36,6 +36,10 @@ export function quickTrade(q: QuickInput, rs: RuleSet, id: string, now: string):
   return logTrade(t, now);
 }
 
+/** Identity of a backtest trade for import de-duplication: same pair, side, times and prices = the same trade. */
+export const backtestKey = (t: Pick<QuickInput, 'pair' | 'direction' | 'opened_at' | 'closed_at' | 'entry_price' | 'exit_price'>) =>
+  [t.pair, t.direction, t.opened_at, t.closed_at, t.entry_price, t.exit_price].join('|');
+
 // ───────────── CSV ─────────────
 export const CSV_COLUMNS = ['pair', 'direction', 'opened_at', 'entry', 'sl', 'tp', 'risk_pct', 'closed_at', 'exit_price', 'exit_reason', 'broken_rules', 'notes'] as const;
 export const CSV_TEMPLATE = `${CSV_COLUMNS.join(',')}\nXAUUSD,long,2026-03-02 09:00,2000,1990,2030,1,2026-03-02 15:00,2020,trailed stop,,Example row: replace with your trades (times in Accra time)\n`;

@@ -5,10 +5,11 @@ import type { Table } from 'dexie';
 import { parseTrade } from '../../functions/lib/trade-row';
 import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
-import { parseChallenge, type Challenge } from '../shared/prop';
-import { DELETED_KEEP_MS, parsePairs, SEEN_NOTE_KEEP_MS } from '../shared/settings';
+import { parseChallenge, parseProfiles, type Challenge, type Profile } from '../shared/prop';
+import { DEFAULT_PAIRS, DELETED_KEEP_MS, parsePairs, SEEN_NOTE_KEEP_MS } from '../shared/settings';
 import { db } from './db';
 import { loggedInOrder } from './metrics';
+import { savePairs, saveProfiles } from './settings';
 import { sync } from './sync';
 import type { Trade } from './trade';
 
@@ -19,6 +20,7 @@ export interface Backup {
   version: 1;
   created_at: string;
   pairs: string[];
+  profiles?: Profile[]; // your custom prop-firm profiles (added 2026-12-15)
   trades: Trade[];
   weeks: Week[];
   challenges?: Challenge[]; // added with prop tracking; older backups have none
@@ -49,10 +51,10 @@ export function tradesToCsv(trades: Trade[]): string {
   }
   const rows = loggedInOrder(trades).map((t) => [
     t.id, t.mode, block.get(t.id), cell(t.pair, true), t.direction, t.opened_at, t.closed_at, t.entry_price, t.sl, t.tp, t.exit_price, t.risk_pct,
-    t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', t.broken_rules.join(';'), t.rules_version,
+    t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', cell(t.broken_rules.join(';'), true), t.rules_version,
     cell(t.notes, true), cell(t.screenshot_url, true), t.logged_at,
-  // Columns 3, 14, 18, 19 (pair, exit_reason, notes, screenshot_url) were already escaped by cell(…, true) above.
-  ].map((v, i) => (typeof v === 'string' && [3, 14, 18, 19].includes(i) ? v : cell(v, false))).join(','));
+  // Columns 3, 14, 16, 18, 19 (pair, exit_reason, broken_rules, notes, screenshot_url) were already escaped by cell(…, true) above.
+  ].map((v, i) => (typeof v === 'string' && [3, 14, 16, 18, 19].includes(i) ? v : cell(v, false))).join(','));
   return [COLS.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
@@ -90,8 +92,9 @@ export function parseBackup(text: string) {
       throw new Error(`screenshot ${i + 1}: ${(e as Error).message}`);
     }
   });
-  const pairs = Array.isArray(raw.pairs) ? parsePairs(raw.pairs) : null;
-  return { trades, weeks, challenges, images, pairs, created_at: String(raw.created_at ?? '') };
+  const pairs = Array.isArray(raw.pairs) && raw.pairs.length ? parsePairs(raw.pairs) : null;
+  const profiles = Array.isArray(raw.profiles) ? parseProfiles(raw.profiles) : null;
+  return { trades, weeks, challenges, images, pairs, profiles, created_at: String(raw.created_at ?? '') };
 }
 
 // Browser I/O.
@@ -122,7 +125,7 @@ export async function exportJson() {
 
 /** Full backup file. Screenshots not on this device are fetched from the server; returns how many could not be included. */
 export async function downloadBackup(): Promise<{ trades: number; weeks: number; images: number; missing: number }> {
-  const [trades, weeks, challenges, pairsRow, conflicts] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs'), db.conflicts.toArray()]);
+  const [trades, weeks, challenges, pairsRow, profilesRow, conflicts] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs'), db.meta.get('settings:prop_profiles'), db.conflicts.toArray()]);
   const ids = [...new Set(weeks.flatMap((w) => imageIdsOf(w.doc)))];
   const images: Backup['images'] = [];
   let missing = 0;
@@ -133,9 +136,14 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
   }
   const backup: Backup = {
     format: BACKUP_FORMAT, version: 1, created_at: new Date().toISOString(),
-    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], trades, weeks, challenges, images, conflicts,
+    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], profiles: profilesRow ? JSON.parse(profilesRow.value) : [], trades, weeks, challenges, images, conflicts,
   };
-  download(`tradegate-backup-${stamp()}.json`, new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+  // Assembled from parts, screenshots last and one part each: years of screenshots never become one giant string
+  // (browsers cap a string at about 512 MB). The file is the same JSON as before.
+  const { images: _imgs, ...rest } = backup;
+  const head = JSON.stringify(rest);
+  const parts = [head.slice(0, -1), ',"images":[', ...images.map((im, i) => (i ? ',' : '') + JSON.stringify(im)), ']}'];
+  download(`tradegate-backup-${stamp()}.json`, new Blob(parts, { type: 'application/json' }));
   await db.meta.put({ key: 'lastBackupAt', value: backup.created_at });
   return { trades: trades.length, weeks: weeks.length, images: images.length, missing };
 }
@@ -170,6 +178,11 @@ export async function restoreBackup(file: File) {
       count.images++;
     }
   });
+  // Settings come back only where this device still has the defaults (a new device or database), so restoring an old
+  // backup never overwrites pairs or profiles you changed since.
+  const local = async (k: string) => (await db.meta.get(`settings:${k}`))?.value;
+  if (b.pairs) { const v = await local('pairs'); if (!v || v === JSON.stringify(DEFAULT_PAIRS)) await savePairs(b.pairs).catch(() => {}); }
+  if (b.profiles?.length) { const v = await local('prop_profiles'); if (!v || v === '[]') await saveProfiles(b.profiles).catch(() => {}); }
   void sync();
   return count;
 }

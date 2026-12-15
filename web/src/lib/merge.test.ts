@@ -24,6 +24,16 @@ describe('mergeTrade (offline edit meets a newer server copy)', () => {
     expect(lost).toEqual([]);
   });
 
+  it("recomputes R when your offline close meets MT5's fill and initial stop", () => {
+    const opened = { ...base, state: 'OPEN' as const, entry_price: 2000, sl: 1990, opened_at: '2026-12-08T10:05:00.000Z' };
+    const local = { ...opened, state: 'CLOSED' as const, exit_price: 2020, closed_at: '2026-12-08T12:00:00.000Z', exit_reason: 'trailed stop', result_r: 2 };
+    const server = { ...opened, entry_price: 2001.2, sl: 1985, updated_at: '2026-12-08T10:06:00.000Z' };
+    const { merged } = mergeTrade(opened, local, server);
+    expect(merged.entry_price).toBe(2001.2);
+    expect(merged.exit_price).toBe(2020);
+    expect(merged.result_r).toBeCloseTo((2020 - 2001.2) / (2001.2 - 1985), 10); // ≈ 1.16R, not the stale 2R
+  });
+
   it('server wins a field both sides changed, and reports it', () => {
     const local = { ...base, notes: 'mine' };
     const server = { ...base, notes: 'from the PC' };

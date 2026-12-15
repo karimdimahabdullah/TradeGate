@@ -87,7 +87,7 @@ try {
   await (await p.$('.drawer input[type=file]')).uploadFile(csvPath);
   await p.waitForSelector('.preview');
   const prev = await text(p);
-  ok(prev.includes('2 of 3 rows are valid') && prev.includes('direction: "up"'), 'CSV preview: 2 of 3 valid, bad row explains the problem');
+  ok(prev.includes('2 of 3 rows are ready to import') && prev.includes('direction: "up"'), 'CSV preview: 2 of 3 valid, bad row explains the problem');
   await p.screenshot({ path: `${OUT}/csv-preview.png` });
   await p.click('::-p-text(Import 2 valid rows)');
   await p.waitForFunction(() => document.body.innerText.includes('Imported 2 backtest trades'));

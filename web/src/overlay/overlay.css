@@ -45,7 +45,7 @@
   border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
 .rule:hover { border-color: var(--border-strong); background: var(--surface-2); }
 .rule[aria-checked='true'] { border-color: var(--gain); background: var(--gain-soft); }
-.box { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--border-strong); background: var(--surface); display: grid; place-items: center; color: #fff; }
+.box { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--text-3); /* ≥ 3:1 against the card, both themes (WCAG 1.4.11) */ background: var(--surface); display: grid; place-items: center; color: #fff; }
 .box .icon { width: 14px; height: 14px; }
 .rule[aria-checked='true'] .box { background: var(--gain-fill); border-color: var(--gain-fill); } /* white tick ≥ 3:1 in both themes */
 .rule-l { flex: 1; font-size: 13px; line-height: 1.35; }
@@ -92,6 +92,11 @@
   transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 140ms; }
 .rule-tip-h { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
 .rules > li:nth-last-child(-n + 2):not(:first-child) .rule-tip { top: auto; bottom: calc(100% + 8px); transform: translateY(4px); }
-.rule:hover + .rule-tip, .rule:focus-visible + .rule-tip, .xrule .rule-l:hover + .rule-tip, .xrule:has(.tri button:focus-visible) .rule-tip {
-  opacity: 1; visibility: visible; transform: none; transition-delay: 250ms, 250ms, 0s; } /* short hover intent: no flicker when sweeping the list */
+/* Shown on keyboard focus, and on hover only where the device really hovers (a phone tap would leave :hover stuck and the
+   card covering the next rule). Short hover intent: no flicker when sweeping the list. */
+.rule:focus-visible + .rule-tip, .xrule:has(.tri button:focus-visible) .rule-tip {
+  opacity: 1; visibility: visible; transform: none; transition-delay: 250ms, 250ms, 0s; }
+@media (hover: hover) {
+  .rule:hover + .rule-tip, .xrule .rule-l:hover + .rule-tip { opacity: 1; visibility: visible; transform: none; transition-delay: 250ms, 250ms, 0s; }
+}
 @media (prefers-reduced-motion: reduce) { .rule-tip { transition: none; transform: none !important; } }

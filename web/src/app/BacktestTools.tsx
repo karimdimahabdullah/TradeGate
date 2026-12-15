@@ -1,6 +1,7 @@
 import { Download, FileUp, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CSV_TEMPLATE, parseCsv, quickTrade, rowToInput, type QuickInput } from '../lib/backtest';
+import { CSV_TEMPLATE, backtestKey, parseCsv, quickTrade, rowToInput, type QuickInput } from '../lib/backtest';
+import { db } from '../lib/db';
 import { readXlsx } from '../lib/xlsx';
 import { fmtR, num } from '../lib/format';
 import { usePairs } from '../lib/settings';
@@ -42,7 +43,8 @@ function Drawer({ title, onClose, children }: { title: string; onClose: () => vo
   );
 }
 
-const iso = (local: string) => (local ? new Date(local).toISOString() : '');
+// The fields say Accra time (= UTC), like the CSV/Excel import: read the typed wall-clock time as UTC, whatever the device zone.
+const iso = (local: string) => (local ? new Date(`${local.slice(0, 16)}:00Z`).toISOString() : '');
 
 function QuickEntry({ rs }: { rs: RuleSet }) {
   const pairs = usePairs();
@@ -107,7 +109,7 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
 }
 
 function CsvImport({ rs }: { rs: RuleSet }) {
-  const [rows, setRows] = useState<{ n: number; raw: Record<string, string>; input: QuickInput | null; errors: string[] }[] | null>(null);
+  const [rows, setRows] = useState<{ n: number; raw: Record<string, string>; input: QuickInput | null; errors: string[]; dup?: boolean }[] | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [template] = useState(() => URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: 'text/csv' })));
@@ -118,12 +120,23 @@ function CsvImport({ rs }: { rs: RuleSet }) {
     try {
       // .xlsx straight from Excel (or an AI that filled the log); result_r is the log's own formula column, not data.
       const parsed = /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer(), ['result_r']) : parseCsv(await file.text());
-      setRows(parsed.map((raw, i) => ({ n: Number(raw._row) || i + 2, raw, ...rowToInput(raw, rs) })));
+      // Rows already in TradeGate (an earlier import of this file) are skipped, so "fix and import again" adds only the rest.
+      const have = new Set((await db.trades.filter((t) => t.mode === 'BACKTEST' && !t.deleted_at).toArray())
+        .map((t) => backtestKey({ ...t, entry_price: t.entry_price!, exit_price: t.exit_price!, opened_at: t.opened_at!, closed_at: t.closed_at! })));
+      setRows(parsed.map((raw, i) => {
+        const r = { n: Number(raw._row) || i + 2, raw, ...rowToInput(raw, rs) };
+        const k = r.input && backtestKey(r.input);
+        if (!k) return r;
+        const dup = have.has(k);
+        have.add(k); // the same trade twice in one file counts once
+        return { ...r, dup };
+      }));
     } catch (e) {
       setError(`Could not read ${file.name}: ${(e as Error).message}. Save it as .xlsx or CSV UTF-8 and try again.`);
     }
   };
-  const valid = rows?.filter((r) => r.input) ?? [];
+  const valid = rows?.filter((r) => r.input && !r.dup) ?? [];
+  const dups = rows?.filter((r) => r.dup).length ?? 0;
   const importValid = async () => {
     setBusy(true);
     const base = Date.now();
@@ -145,7 +158,7 @@ function CsvImport({ rs }: { rs: RuleSet }) {
       {done && <p className="form-msg ok" role="status">{done}</p>}
       {rows && (
         <>
-          <p><strong>{valid.length}</strong> of {rows.length} rows are valid{rows.length > valid.length ? '; fix the others in your file and import again' : ''}.</p>
+          <p><strong>{valid.length}</strong> of {rows.length} rows are ready to import{dups ? ` (${dups} already imported, skipped)` : ''}{rows.length - dups > valid.length ? '; fix the others in your file and import again' : ''}.</p>
           <div className="table-wrap">
             <table className="log preview">
               <thead><tr><th>Row</th><th>Pair</th><th>Opened</th><th>Result</th><th>Status</th></tr></thead>
@@ -154,12 +167,12 @@ function CsvImport({ rs }: { rs: RuleSet }) {
                   let result = '';
                   if (r.input) { try { result = fmtR(quickTrade(r.input, rs, 'p', new Date().toISOString()).result_r); } catch { /* shown in errors */ } }
                   return (
-                    <tr key={r.n} className={r.input ? '' : 'row-bad'}>
+                    <tr key={r.n} className={r.input || r.dup ? '' : 'row-bad'}>
                       <td className="num">{r.n}</td>
                       <td>{r.raw.pair}</td>
                       <td className="num">{r.raw.opened_at}</td>
                       <td className="num">{result}</td>
-                      <td>{r.input ? <span className="badge ok">Ready</span> : <span className="bad small">{r.errors.join(' · ')}</span>}</td>
+                      <td>{r.dup ? <span className="badge">Already imported</span> : r.input ? <span className="badge ok">Ready</span> : <span className="bad small">{r.errors.join(' · ')}</span>}</td>
                     </tr>
                   );
                 })}

@@ -8,7 +8,7 @@
 // For each field: changed only by you → yours; changed only on the server → server's; changed by both to
 // different values → server's, and the field is reported in `lost` (your whole copy then goes to db.conflicts,
 // which is included in the full backup). Nothing is silently dropped.
-import type { Trade } from './trade';
+import { rMultiple, type Trade } from './trade';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const SKIP = new Set<keyof Trade>(['id', 'created_at', 'updated_at', 'logged_at']); // logged_at follows state (below)
@@ -28,5 +28,11 @@ export function mergeTrade(base: Trade | undefined, local: Trade, server: Trade)
   }
   // "Logged at" only makes sense together with the state it was set with.
   merged.logged_at = merged.state === local.state && !same(local.state, server.state) ? local.logged_at : server.logged_at;
+  // R depends on entry, stop and exit, which may now come from different sides (e.g. MT5 set the fill and initial stop
+  // while you closed offline): recompute it so the stored R always matches the stored prices.
+  if (merged.exit_price != null && merged.entry_price != null && merged.sl != null) {
+    const r = rMultiple(merged.exit_price, merged.entry_price, merged.sl);
+    if (!same(r, merged.result_r)) merged.result_r = r;
+  }
   return { merged, lost };
 }

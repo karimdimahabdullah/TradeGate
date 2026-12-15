@@ -221,15 +221,24 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const setEx: typeof rawSetEx = (v) => { dirty.current = true; rawSetEx(v); };
   useDraftSync(win, trade, det, ex, dirty, rawSetDet, rawSetEx);
 
-  // Fresh forms whenever we switch to another trade.
+  // Switching trade: your unsent typing for the trade you leave is kept (this window only) and comes back when you return,
+  // unless that trade moved on meanwhile (e.g. opened on another device); otherwise the form starts from the stored trade.
+  const kept = useRef(new Map<string, { state: string; det: typeof det; ex: typeof ex }>());
+  const formOf = useRef<{ id: string; state: string } | null>(null);
   useEffect(() => {
     const s = (v: number | null) => (v == null ? '' : String(v));
-    dirty.current = false;
-    rawSetDet({ entry: s(trade?.entry_price ?? null), sl: s(trade?.sl ?? null), tp: s(trade?.tp ?? null), risk: s(trade?.risk_pct ?? null), lots: s(trade?.lots ?? null) });
-    rawSetEx(emptyExit());
+    if (formOf.current && dirty.current) kept.current.set(formOf.current.id, { state: formOf.current.state, det, ex }); // det/ex still hold the left trade's form here
+    formOf.current = trade ? { id: trade.id, state: trade.state } : null;
+    const back = trade ? kept.current.get(trade.id) : undefined;
+    if (trade) kept.current.delete(trade.id);
+    const restore = back && back.state === trade?.state ? back : undefined;
+    dirty.current = !!restore;
+    rawSetDet(restore?.det ?? { entry: s(trade?.entry_price ?? null), sl: s(trade?.sl ?? null), tp: s(trade?.tp ?? null), risk: s(trade?.risk_pct ?? null), lots: s(trade?.lots ?? null) });
+    rawSetEx(restore?.ex ?? emptyExit());
     setConfirmOverride(null);
     setError('');
   }, [trade?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (trade && formOf.current?.id === trade.id) formOf.current.state = trade.state; }, [trade?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   // MT5 import: the linked position fills the details (before entry) and the exit (after MT5 closed it).
   const mt5 = useMt5For(trade?.id);
   useEffect(() => {
@@ -388,6 +397,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (e.key === 'Escape') {
       e.preventDefault();
       if (typing) return void el.blur?.(); // Esc in a field only leaves the field: never arms/deletes the trade
+      // Esc on a rule (its full-wording card is showing) only dismisses the card: leave the rule, never arm the delete.
+      if (is('.rules button')) return void el.blur?.();
       if (confirmOverride) setConfirmOverride(null);
       else reset();
       return;

@@ -197,6 +197,7 @@ function Mt5Balance({ login, calculated }: { login: string | null | undefined; c
 function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation; trades: Trade[]; onBack: () => void; onEdit: () => void }) {
   const r = c.rules;
   const [arm, setArm] = useState(false);
+  useEffect(() => { if (!arm) return; const t = setTimeout(() => setArm(false), 3000); return () => clearTimeout(t); }, [arm]);
   const mine = challengeTrades(c, trades).sort((a, b) => b.closed_at!.localeCompare(a.closed_at!));
   const remove = async () => {
     if (!arm) return setArm(true);

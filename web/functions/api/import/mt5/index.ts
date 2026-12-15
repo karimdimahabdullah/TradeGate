@@ -12,6 +12,7 @@ import { COLUMNS, fromRow, toRow, type Row } from '../../../lib/trade-row';
 import type { Trade } from '../../../../src/lib/trade';
 
 const MAX_BODY = 1_000_000;
+const chunks = <T,>(a: T[], n: number): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 type PosRow = { id: string; doc: string; trade_id: string | null; inbox: InboxState; created_at: string; updated_at: string };
 export const docOf = (r: PosRow): Mt5Doc => ({ ...JSON.parse(r.doc), id: r.id, trade_id: r.trade_id, inbox: r.inbox, created_at: r.created_at, updated_at: r.updated_at, deleted_at: null });
 
@@ -66,11 +67,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
   const accountId = linked_challenge?.id ?? null;
 
-  // Candidates for matching: every live trade, minus those already tied to another MT5 position.
-  const { results: tradeRows } = await env.DB.prepare("SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL").all<Row>();
+  // Each position's stored row (primary-key reads), then only the trades that can matter for this batch: the ones these
+  // positions are already linked to, unfinished checklists and open trades, and trades opened within findMatch's 15-minute
+  // window of a position. Reading every trade per request would grow with years of history and, on a full resend (new PC,
+  // Resend all), could use up D1's daily read allowance.
+  const prevs = new Map<string, PosRow>();
+  for (const p of body.positions) {
+    const id = `${p.login}-${p.position_id}`;
+    const row = await env.DB.prepare('SELECT id, doc, trade_id, inbox, created_at, updated_at FROM mt5_positions WHERE id = ?').bind(id).first<PosRow>();
+    if (row) prevs.set(id, row);
+  }
+  const opens = body.positions.map((p) => Date.parse(p.opened_at)).filter(Number.isFinite);
+  const from = new Date(Math.min(...opens) - 16 * 60_000).toISOString(), to = new Date(Math.max(...opens) + 16 * 60_000).toISOString();
+  const { results: tradeRows } = await env.DB.prepare(`SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL AND state IN ('DRAFT', 'TRADEABLE', 'OPEN')
+    UNION SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL AND opened_at BETWEEN ? AND ?`).bind(from, to).all<Row>();
   const trades = new Map(tradeRows.map((r) => { const t = fromRow(r); return [t.id, t]; }));
-  const { results: linkedRows } = await env.DB.prepare('SELECT trade_id FROM mt5_positions WHERE trade_id IS NOT NULL').all<{ trade_id: string }>();
-  const linked = new Set(linkedRows.map((r) => r.trade_id));
+  const known = [...new Set([...prevs.values()].map((r) => r.trade_id).filter((x): x is string => !!x && !trades.has(x)))];
+  for (const ids of chunks(known, 90)) { // D1 allows 100 bound values per statement
+    const { results } = await env.DB.prepare(`SELECT * FROM trades WHERE id IN (${ids.map(() => '?').join(', ')}) AND deleted_at IS NULL`).bind(...ids).all<Row>();
+    for (const r of results) { const t = fromRow(r); trades.set(t.id, t); }
+  }
+  // …minus candidates already tied to another MT5 position.
+  const linked = new Set<string>();
+  for (const ids of chunks([...trades.keys()], 90)) {
+    const { results } = await env.DB.prepare(`SELECT trade_id FROM mt5_positions WHERE trade_id IN (${ids.map(() => '?').join(', ')})`).bind(...ids).all<{ trade_id: string }>();
+    for (const r of results) linked.add(r.trade_id);
+  }
   const now = new Date().toISOString();
   const stmts: D1PreparedStatement[] = [];
   const count = { received: body.positions.length, linked: 0, inbox: 0, open: 0 };
@@ -78,7 +100,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
   for (const p of body.positions) {
     const id = `${p.login}-${p.position_id}`;
-    const prev = await env.DB.prepare('SELECT id, doc, trade_id, inbox, created_at, updated_at FROM mt5_positions WHERE id = ?').bind(id).first<PosRow>();
+    const prev = prevs.get(id) ?? null;
     const pair = normalizeSymbol(p.symbol, pairs);
     // The first stop ever stored is the initial one: later sends can carry a trailed stop (EA 1.20 and older, or a
     // stop attached after a market fill), and R must be measured from the initial stop.

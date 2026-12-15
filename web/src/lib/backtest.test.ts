@@ -56,3 +56,13 @@ describe('rowToInput (validation preview)', () => {
     expect(r.errors.join(' | ')).toMatch(/direction.*entry.*exit_reason.*E99.*before/);
   });
 });
+
+describe('backtestKey (import de-duplication)', () => {
+  test('same pair, side, times and prices → same key; any difference → different', async () => {
+    const { backtestKey } = await import('./backtest');
+    const a = { pair: 'XAUUSD', direction: 'long' as const, opened_at: '2026-03-02T09:00:00.000Z', closed_at: '2026-03-02T15:00:00.000Z', entry_price: 2000, exit_price: 2020 };
+    expect(backtestKey(a)).toBe(backtestKey({ ...a }));
+    expect(backtestKey(a)).not.toBe(backtestKey({ ...a, exit_price: 2021 }));
+    expect(backtestKey(a)).not.toBe(backtestKey({ ...a, direction: 'short' }));
+  });
+});

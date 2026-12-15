@@ -1,4 +1,4 @@
-// Renders a journal week as A4 pages on canvas (the same pages feed the PDF and the small preview).
+// Renders a journal week as A4 pages on canvas for the PDF.
 // Each page is drawn top to bottom; `p.y` is the current pen height and room() starts a new page when
 // the next item won't fit. Pages are turned into JPEGs and packed into a PDF by pdf.ts.
 import { fmtShotDate, weekLabel, type Section, type Week, type WeekDoc } from '../shared/journal';
@@ -152,7 +152,7 @@ function tradeLine(p: Pages, t: Trade | undefined) {
   p.y += 40;
 }
 
-/** Draws the week; stops after `maxPages` pages (1 for the preview). */
+/** Draws the week; stops after `maxPages` pages. */
 export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinity): Promise<HTMLCanvasElement[]> {
   // Wait for the web fonts, or the first render would measure and draw text in the fallback font.
   await Promise.all([`700 20px ${DISPLAY}`, `400 20px ${BODY}`, `700 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
@@ -221,27 +221,4 @@ export async function downloadWeekPdf(week: Week, trades: Trade[]) {
   a.download = `TradeGate week ${week.number} (${week.week_start}).pdf`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-}
-
-const previews = new Map<string, Promise<string>>();
-let queue: Promise<unknown> = Promise.resolve(); // previews render one after another, never all weeks at once
-/** Small image of page 1, cached per saved version of the week. */
-export function weekPreview(week: Week, trades: Trade[]): Promise<string> {
-  const key = `${week.id}@${week.updated_at}`;
-  if (!previews.has(key)) {
-    for (const k of previews.keys()) if (k.startsWith(`${week.id}@`)) previews.delete(k); // drop older versions
-    const job = queue.then(() => renderWeek(week, trades, 1)).then(([c]) => {
-      const s = document.createElement('canvas');
-      s.width = 124; s.height = 175;
-      const x = s.getContext('2d')!;
-      x.imageSmoothingQuality = 'high';
-      x.drawImage(c, 0, 0, s.width, s.height);
-      const url = s.toDataURL('image/png');
-      c.width = c.height = 0; // free the full-size page now
-      return url;
-    });
-    queue = job.catch(() => {});
-    previews.set(key, job);
-  }
-  return previews.get(key)!;
 }
