@@ -23,12 +23,14 @@ ok(r.status === 400, 'API: malformed journal week rejected (400)');
 // Trade opened in the coming week (Tue 8 Dec 2026) so it shows up for review
 const tradeId = crypto.randomUUID();
 const iso = (d) => new Date(d).toISOString();
-await fetch(`${B}/api/trades/${tradeId}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+await fetch(`${B}/api/rules`); // a fresh database gets its rule set on first read; trades reference it
+r = await fetch(`${B}/api/trades/${tradeId}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
   id: tradeId, mode: 'LIVE', pair: 'XAUUSD', direction: 'long', state: 'LOGGED', rules_version: 1, entry_ticked: ['E1'], override: false, broken_rules: [],
   entry_price: 2000, sl: 1990, tp: 2030, risk_pct: 1, opened_at: iso(Date.UTC(2026, 11, 8, 9)), exit_price: 2020, closed_at: iso(Date.UTC(2026, 11, 8, 15)),
   exit_reason: 'trailed stop', exit_ticked: ['X1'], result_r: 2, pnl: null, notes: null, screenshot_url: null,
   created_at: iso(Date.UTC(2026, 11, 8, 9)), updated_at: iso(Date.UTC(2026, 11, 8, 16)), logged_at: iso(Date.UTC(2026, 11, 8, 16)), deleted_at: null,
 }) });
+ok(r.ok, `seed: the week's trade saved (${r.status})`);
 
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: process.env.HEADFUL ? false : true, slowMo: process.env.HEADFUL ? 30 : 0 });
 // The week expectations below (Week 1 = 7–13 Dec 2026) assume today is Sat 12 Dec 2026: pin the page clock there, still

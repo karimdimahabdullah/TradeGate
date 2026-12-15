@@ -37,14 +37,17 @@ export function JournalPage() {
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, []);
-  // Edit on the finished page swaps the same entry (replace), so after Save & close one Back reaches the cards.
-  const open = (id: string, edit = false, replace = false) => {
-    history[replace ? 'replaceState' : 'pushState']({ week: id }, '', `/journal?week=${id}${edit ? '&edit=1' : ''}`);
+  const open = (id: string, edit = false, fromReader = false) => {
+    history.pushState({ week: id, fromReader }, '', `/journal?week=${id}${edit ? '&edit=1' : ''}`);
     setSelId(id);
     setEditing(edit);
   };
-  // Save & close in the form returns to the week's finished page (not a new history entry).
-  const doneEditing = (id: string) => { history.replaceState(history.state, '', `/journal?week=${id}`); setEditing(false); };
+  // Save & close returns to the week's finished page: the form's own history entry is dropped when it was opened from that
+  // page (else the back arrow would land on the same week again); a new week's form becomes its finished page.
+  const doneEditing = (id: string) => {
+    if (history.state?.fromReader) history.back(); // popstate → finished page
+    else { history.replaceState({ week: id }, '', `/journal?week=${id}`); setEditing(false); }
+  };
   const close = () => {
     if (history.state?.week) history.back();
     else { history.replaceState(null, '', '/journal'); setSelId(null); }
@@ -139,7 +142,7 @@ function WeekCard({ week, trades, onOpen }: { week: Week; trades: Trade[]; onOpe
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-/** A saved week as one readable page (same order as the PDF); empty parts are left out. Edit opens the form. */
+/** A saved week as one readable page (same order as the PDF, without the trades list); empty parts are left out. Edit opens the form. */
 function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Trade[]; onEdit: () => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const { analysis: a, review: r } = week.doc;
@@ -147,8 +150,8 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
   const has = (sec: Section) => !!(sec.text.trim() || sec.images.length);
   const pairsA = a.pairs.filter((p) => has(p.weekly) || has(p.daily) || p.scenarios.some(has));
   const pairsR = r.pairs.filter((p) => has(p.h4));
-  const scenarios = a.pairs.flatMap((p) => p.scenarios);
-  const empty = !a.intro.trim() && !pairsA.length && !a.reflection.trim() && !pairsR.length && !r.trades.length && !r.conclusion.trim();
+  // The week's trades are left out of this page (user, 2026-12-15); their write-ups stay in the form and the PDF.
+  const empty = !a.intro.trim() && !pairsA.length && !a.reflection.trim() && !pairsR.length && !r.conclusion.trim();
   const pdf = async () => { setBusy(true); try { await downloadWeekPdf(week, trades); } finally { setBusy(false); } };
   const Shots = ({ ids }: { ids: string[] }) => <>{ids.map((id) => <ReadShot key={id} id={id} caption={caps[id] ?? ''} />)}</>;
   const Part = ({ title, sec }: { title: string; sec: Section }) => (has(sec) ? (
@@ -181,26 +184,8 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
             </section>
           ))}
           {a.reflection.trim() && <section className="read-part"><h3>Reflection</h3><Formatted text={a.reflection} /></section>}
-          {(pairsR.length > 0 || r.trades.length > 0 || r.conclusion.trim()) && <h2>Saturday · Review &amp; conclusion</h2>}
+          {(pairsR.length > 0 || r.conclusion.trim()) && <h2>Saturday · Review &amp; conclusion</h2>}
           {pairsR.map((p) => <Part key={p.pair} title={`${p.pair} 4hr review`} sec={p.h4} />)}
-          {r.trades.length > 0 && <h3>Trades this week</h3>}
-          {r.trades.map((tr) => {
-            const t = trades.find((x) => x.id === tr.tradeId);
-            const scen = scenarios.find((x) => x.id === tr.scenarioId);
-            return (
-              <section key={tr.tradeId} className="read-part read-trade">
-                <h4>
-                  {t ? <>{t.pair} {t.direction === 'long' ? 'buy' : 'sell'} <span className="muted num">{t.entry_price} → {t.exit_price ?? 'open'}</span>{' '}
-                    <span className={`num ${(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{t.result_r == null ? t.state.toLowerCase() : fmtR(t.result_r)}</span>{' '}
-                    {isViolation(t) ? <span className="badge bad">Broke {t.broken_rules.join(', ')}</span> : <span className="badge ok">Rules followed</span>}</> : 'Trade no longer in the log'}
-                </h4>
-                {scen && <p className="muted"><em>Scenario: {scen.name}</em></p>}
-                <Shots ids={tr.preImages} />
-                {tr.text.trim() && <Formatted text={tr.text} />}
-                <Shots ids={tr.postImages} />
-              </section>
-            );
-          })}
           {r.conclusion.trim() && <section className="read-part"><h3>Conclusion</h3><Formatted text={r.conclusion} /></section>}
         </div>
       )}
