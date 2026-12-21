@@ -6,7 +6,7 @@ import { parseTrade } from '../../functions/lib/trade-row';
 import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
 import { parseChallenge, parseProfiles, type Challenge, type Profile } from '../shared/prop';
-import { DEFAULT_PAIRS, DELETED_KEEP_MS, parsePairs, SEEN_NOTE_KEEP_MS } from '../shared/settings';
+import { CLEARED_BEFORE, DEFAULT_PAIRS, DELETED_KEEP_MS, parsePairs, RESTORE_DAYS, SEEN_NOTE_KEEP_MS } from '../shared/settings';
 import { db } from './db';
 import { loggedInOrder } from './metrics';
 import { savePairs, saveProfiles } from './settings';
@@ -191,13 +191,16 @@ export async function restoreBackup(file: File) {
 export const isOldSeenNote = (n: { read_at: string | null; created_at: string }, now: number) =>
   !!n.read_at && n.created_at < new Date(now - SEEN_NOTE_KEEP_MS).toISOString();
 /**
- * Soft-deleted trades, weeks and challenges are kept a year as tombstones, then removed from this device (the server purges its copy too).
+ * Deleted trades and weeks leave this device once their restore window (RESTORE_DAYS) ends; the server keeps the
+ * tombstone a year so other devices still learn of the delete. Deleted challenges stay a year here too.
  * Rows still waiting in an outbox are kept, so a delete that hasn't reached the server yet is not lost.
- * Seen alerts older than 90 days are removed too (unseen ones are always kept).
+ * Seen alerts older than 90 days are removed too (unseen ones are always kept), and so is anything cleared before CLEARED_BEFORE.
  */
 export async function purgeLocal(now = Date.now()) {
   const cutoff = new Date(now - DELETED_KEEP_MS).toISOString();
+  const restoreEnd = new Date(now - RESTORE_DAYS * 86_400_000).toISOString();
   const deletedLongAgo = (x: { deleted_at: string | null }) => !!x.deleted_at && x.deleted_at < cutoff;
+  const pastRestore = (x: { deleted_at: string | null }) => !!x.deleted_at && (x.deleted_at < restoreEnd || x.deleted_at < CLEARED_BEFORE);
   // Read-only scan first, so startup never waits on a write lock when nothing is old enough (the usual case).
   const purge = async <T extends { id: string }>(table: Table<T, string, any>, outbox: Table<{ id: string }, string, any>, old: (r: T) => boolean) => {
     const ids = (await table.filter(old).primaryKeys()) as string[];
@@ -207,8 +210,8 @@ export async function purgeLocal(now = Date.now()) {
       await table.bulkDelete(ids.filter((id) => !queued.has(id)));
     });
   };
-  await purge(db.trades, db.outbox, deletedLongAgo);
-  await purge(db.weeks, db.weekOutbox, deletedLongAgo);
+  await purge(db.trades, db.outbox, pastRestore);
+  await purge(db.weeks, db.weekOutbox, pastRestore);
   await purge(db.challenges, db.challengeOutbox, deletedLongAgo);
-  await purge(db.notes, db.noteOutbox, (n) => isOldSeenNote(n, now)); // a "seen" not yet sent to the server is kept
+  await purge(db.notes, db.noteOutbox, (n) => isOldSeenNote(n, now) || n.created_at < CLEARED_BEFORE); // a "seen" not yet sent to the server is kept
 }

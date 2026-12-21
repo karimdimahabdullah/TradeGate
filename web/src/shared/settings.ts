@@ -64,6 +64,8 @@ export function parseOverlayDraft(input: unknown): OverlayDraft | null {
 // Deleted trades/weeks/challenges stay as tombstones for a year (Undo is offered for RESTORE_DAYS), so a device that was
 // offline for weeks still learns of the delete instead of keeping or re-uploading the record.
 export const RESTORE_DAYS = 3; // deleted trades and journal weeks can be restored this long
+// The user emptied deleted trades/weeks and alerts on the server at this time; devices drop their older local copies.
+export const CLEARED_BEFORE = '2026-12-21T16:55:00.000Z';
 export const DELETED_KEEP_MS = 365 * 86_400_000;
 export const ORPHAN_IMAGE_KEEP_MS = 30 * 86_400_000; // unused screenshots are removed after 30 days
 export const SEEN_NOTE_KEEP_MS = 90 * 86_400_000; // seen alerts are kept 90 days (the bell shows the latest 30)
