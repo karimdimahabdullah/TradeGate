@@ -25,7 +25,7 @@ describe('parsePairs (editable pair list, validated on client and server)', () =
     expect(() => parsePairs(input)).toThrow(msg);
   });
 
-  test('defaults keep the original four pairs', () => {
-    expect(DEFAULT_PAIRS).toEqual(['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY']);
+  test('defaults are USDJPY and XAUUSD', () => {
+    expect(DEFAULT_PAIRS).toEqual(['USDJPY', 'XAUUSD']);
   });
 });

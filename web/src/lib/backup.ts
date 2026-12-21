@@ -191,7 +191,7 @@ export async function restoreBackup(file: File) {
 export const isOldSeenNote = (n: { read_at: string | null; created_at: string }, now: number) =>
   !!n.read_at && n.created_at < new Date(now - SEEN_NOTE_KEEP_MS).toISOString();
 /**
- * Soft-deleted trades, weeks and challenges older than 30 days are removed from this device (the server purges its copy too).
+ * Soft-deleted trades, weeks and challenges are kept a year as tombstones, then removed from this device (the server purges its copy too).
  * Rows still waiting in an outbox are kept, so a delete that hasn't reached the server yet is not lost.
  * Seen alerts older than 90 days are removed too (unseen ones are always kept).
  */

@@ -1,3 +1,4 @@
+import { RESTORE_DAYS } from '../shared/settings';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { downloadBackup, exportCsv, exportJson, restoreBackup } from '../lib/backup';
@@ -154,7 +155,7 @@ function DataPanel() {
         <button className="btn" disabled={busy} onClick={() => void run(async () => { await exportJson(); return 'Trades exported as JSON.'; })}>Export trades (JSON)</button>
       </div>
       {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
-      <p className="muted small">Deleted trades and journal weeks can be restored for 30 days, then they are removed for good.</p>
+      <p className="muted small">Deleted trades and journal weeks can be restored for {RESTORE_DAYS} days, then they are removed for good.</p>
       {shots && (
         <p className={`small ${shots.mb >= STORAGE_WARN_MB ? 'form-msg bad' : 'muted'}`} role={shots.mb >= STORAGE_WARN_MB ? 'alert' : undefined}>
           Journal screenshots: {shots.count} · {shots.mb.toFixed(1)} MB of the free 500 MB database.

@@ -9,6 +9,7 @@ import { Mt5Inbox } from './mt5/Mt5';
 import { SeenMark, useUnseen } from './alerts/Alerts';
 import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
+import { RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
 import { SampleBoxes, Seg, useBackCloses } from './controls';
 import { Placeholder, Shell } from './Shell';
@@ -29,7 +30,7 @@ export function TradesPage() {
   const pickMode = (m: Mode) => { setMode(m); setShown(PAGE); };
   const logged = loggedInOrder(all);
   const sample = blocks(all);
-  const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && Date.now() - Date.parse(t.deleted_at) < 30 * DAY);
+  const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && Date.now() - Date.parse(t.deleted_at) < RESTORE_DAYS * DAY);
   // Keep the drawer on the freshest copy (sync may update it while open).
   const live = editing && all.find((t) => t.id === editing.id);
   const unseen = useUnseen();
@@ -122,7 +123,7 @@ export function TradesPage() {
       {recentlyDeleted.length > 0 && (
         <section className="card panel" style={{ marginTop: 16 }} aria-labelledby="del-h">
           <h2 id="del-h">Recently deleted</h2>
-          <p className="muted">Restore within 30 days. Deleted trades are left out of the grid and stats.</p>
+          <p className="muted">Restore within {RESTORE_DAYS} days. Deleted trades are left out of the grid and stats.</p>
           <ul className="deleted">
             {recentlyDeleted.map((t) => (
               <li key={t.id}>
@@ -151,7 +152,7 @@ function Stats({ s }: { s: Summary }) {
   );
 }
 
-/** Logged trades are a record, not a draft: read-only (user decision 2026-12-06). Only Delete (restorable for 30 days). */
+/** Logged trades are a record, not a draft: read-only (user decision 2026-12-06). Only Delete (restorable for RESTORE_DAYS). */
 function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onClose: () => void }) {
   const exitRules = enabledRules(rs, 'exit');
   const entryRules = enabledRules(rs, 'entry');

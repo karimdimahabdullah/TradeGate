@@ -1,6 +1,6 @@
 // Shared (client + Pages Functions) validation for user settings stored in D1 `settings`.
 // The pair list drives the overlay's pair buttons and MT5 symbol mapping (normalizeSymbol in mt5.ts).
-export const DEFAULT_PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'];
+export const DEFAULT_PAIRS = ['USDJPY', 'XAUUSD'];
 const SYMBOL = /^[A-Z0-9.]{3,12}$/;
 
 /** Validates untrusted input into a clean, de-duplicated, upper-case symbol list. */
@@ -61,8 +61,9 @@ export function parseOverlayDraft(input: unknown): OverlayDraft | null {
 }
 
 // Retention, shared by the server's daily purge (functions/api/trades/index.ts) and each device's purge (lib/backup.ts).
-// Deleted trades/weeks/challenges stay as tombstones for a year (Undo is offered for 30 days), so a device that was
+// Deleted trades/weeks/challenges stay as tombstones for a year (Undo is offered for RESTORE_DAYS), so a device that was
 // offline for weeks still learns of the delete instead of keeping or re-uploading the record.
+export const RESTORE_DAYS = 3; // deleted trades and journal weeks can be restored this long
 export const DELETED_KEEP_MS = 365 * 86_400_000;
 export const ORPHAN_IMAGE_KEEP_MS = 30 * 86_400_000; // unused screenshots are removed after 30 days
 export const SEEN_NOTE_KEEP_MS = 90 * 86_400_000; // seen alerts are kept 90 days (the bell shows the latest 30)

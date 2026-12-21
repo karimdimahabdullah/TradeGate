@@ -250,7 +250,7 @@ const undoListeners = new Set<() => void>();
 const setUndoable = (t: Trade | null) => { undoable = t; undoListeners.forEach((l) => l()); };
 export const undoStore = { get: () => undoable, subscribe: (l: () => void) => (undoListeners.add(l), () => undoListeners.delete(l)) };
 
-/** Soft delete (restorable 30 days) with an Undo window before it syncs. */
+/** Soft delete (restorable RESTORE_DAYS) with an Undo window before it syncs. */
 export async function deleteTrade(t: Trade) {
   const saved = await saveTrade({ ...t, deleted_at: new Date().toISOString() });
   setUndoable(saved);
