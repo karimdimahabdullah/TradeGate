@@ -1,4 +1,4 @@
-import { RESTORE_DAYS } from '../../shared/settings';
+import { CLEARED_BEFORE, RESTORE_DAYS } from '../../shared/settings';
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, BookOpenText, Check, FileDown, ImagePlus, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import { db } from '../../lib/db';
@@ -28,7 +28,7 @@ export function JournalPage() {
   const weeks = useLive(() => db.weeks.filter((w) => !w.deleted_at).toArray().then((a) => a.sort((x, y) => y.week_start.localeCompare(x.week_start))), []);
   const trades = useLive(() => db.trades.toArray(), []) ?? [];
   // Deleted weeks stay restorable for RESTORE_DAYS (the server purges them after that), as Settings promises.
-  const deleted = useLive(() => db.weeks.filter((w) => !!w.deleted_at && Date.now() - Date.parse(w.deleted_at) < RESTORE_DAYS * 86_400_000).toArray(), []) ?? [];
+  const deleted = useLive(() => db.weeks.filter((w) => !!w.deleted_at && w.deleted_at >= CLEARED_BEFORE && Date.now() - Date.parse(w.deleted_at) < RESTORE_DAYS * 86_400_000).toArray(), []) ?? [];
   const pairs = usePairs();
   const [selId, setSelId] = useState<string | null>(selectedFromUrl);
   const [editing, setEditing] = useState(editingFromUrl); // an opened week shows as a finished page; Edit opens the form

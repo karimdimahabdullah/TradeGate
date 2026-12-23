@@ -9,7 +9,7 @@ import { Mt5Inbox } from './mt5/Mt5';
 import { SeenMark, useUnseen } from './alerts/Alerts';
 import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
-import { RESTORE_DAYS } from '../shared/settings';
+import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
 import { SampleBoxes, Seg, useBackCloses } from './controls';
 import { Placeholder, Shell } from './Shell';
@@ -30,7 +30,7 @@ export function TradesPage() {
   const pickMode = (m: Mode) => { setMode(m); setShown(PAGE); };
   const logged = loggedInOrder(all);
   const sample = blocks(all);
-  const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && Date.now() - Date.parse(t.deleted_at) < RESTORE_DAYS * DAY);
+  const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && t.deleted_at >= CLEARED_BEFORE && Date.now() - Date.parse(t.deleted_at) < RESTORE_DAYS * DAY);
   // Keep the drawer on the freshest copy (sync may update it while open).
   const live = editing && all.find((t) => t.id === editing.id);
   const unseen = useUnseen();
