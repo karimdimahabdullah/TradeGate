@@ -7,6 +7,7 @@ import { validateRuleSet } from '../../../../src/shared/ruleset';
 import { DEFAULT_PAIRS } from '../../../../src/shared/settings';
 import { importNotes, type Note } from '../../../../src/shared/notify';
 import type { Env } from '../../../lib/env';
+import { warnIdle } from '../../../lib/idle';
 import { noteStmts, wakeDevices } from '../../../lib/push';
 import { COLUMNS, fromRow, toRow, type Row } from '../../../lib/trade-row';
 import type { Trade } from '../../../../src/lib/trade';
@@ -51,6 +52,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   // 1,440 × (all trades) D1 rows a day and exhaust the free tier as the journal grows.
   if (body.positions.length === 0) {
     if (body.account.balance != null) await saveBalance().run();
+    waitUntil(warnIdle(env)); // reaches your phone even when you haven't opened TradeGate for weeks
     return Response.json({ ok: true, received: 0, linked: 0, inbox: 0, open: 0, account: challenge ? 'challenge' : 'personal', challenge: challenge?.name ?? null, firm, created: false });
   }
   let linked_challenge = challenge ?? null;

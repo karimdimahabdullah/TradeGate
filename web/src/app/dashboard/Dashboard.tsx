@@ -11,6 +11,7 @@ import type { Trade } from '../../lib/trade';
 import { Seg } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import { BarList, LineChart, Ring, WinGauge } from './charts';
+import { IdleTimers } from './IdleTimer';
 import './dashboard.css';
 
 const pct = (x: number | null, d = 0) => (x == null ? '–' : `${(x * 100).toFixed(d)}%`);
@@ -75,6 +76,7 @@ export function DashboardPage() {
   return (
     <Shell title="Dashboard" subtitle="Performance, profit calendar and evaluation"
       actions={<Seg label="Unit" options={['R', '$', '%'] as const} value={unit} onPick={setUnit} />}>
+      <IdleTimers />
       {filters}
       {f.mode === 'ALL' && (
         <p className="banner-combined" role="note"><TriangleAlert className="icon" aria-hidden /> Combined LIVE + BACKTEST figures. Switch Mode to see them separately.</p>

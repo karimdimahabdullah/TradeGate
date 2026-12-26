@@ -2,10 +2,11 @@
 // Note ids are built from the event + trade/position id (e.g. mt5_closed:<trade id>), so the same event is stored once
 // even if the EA sends the position again; the server uses INSERT OR IGNORE on that id.
 import { fmtR } from '../lib/format';
+import type { IdleClock } from '../lib/prop';
 import type { Trade } from '../lib/trade';
 import type { InboxState, Mt5Position } from './mt5';
 
-export type NoteKind = 'mt5_open' | 'mt5_closed' | 'inbox' | 'logged' | 'test';
+export type NoteKind = 'mt5_open' | 'mt5_closed' | 'inbox' | 'logged' | 'idle' | 'test';
 /** One alert. `read_at` null = not seen yet; a trade with an unread note shows as "New". id is deterministic, so resends never duplicate. */
 export interface Note {
   id: string; kind: NoteKind; title: string; body: string; url: string; trade_id: string | null; mt5_id: string | null;
@@ -42,4 +43,15 @@ export function importNotes(o: {
 export function loggedNote(prev: Pick<Trade, 'state'> | null | undefined, next: Trade, now: string, device: string | null): Note | null {
   if (next.state !== 'LOGGED' || prev?.state === 'LOGGED' || next.deleted_at) return null;
   return note({ id: `logged:${next.id}`, kind: 'logged', title: `${next.pair} ${dir(next.direction)} logged · ${fmtR(next.result_r)}`, body: next.pnl == null ? 'Added to your trade log.' : `Added to your trade log${usd(next.pnl)}.`, url: `/trades?t=${next.id}`, trade_id: next.id, mt5_id: null, device }, now);
+}
+
+/** An account has a week or less before the firm's inactivity limit. One alert per idle stretch: the id holds the last trade's time. */
+export function idleNote(c: IdleClock, now: string): Note | null {
+  if (c.state === 'ok') return null;
+  const by = new Date(c.deadline).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return note({
+    id: `idle:${c.challenge?.id ?? 'live'}:${c.since}`, kind: 'idle', url: '/dashboard', trade_id: null, mt5_id: null,
+    title: c.state === 'over' ? `${c.days} days without a trade` : `${c.left} day${c.left === 1 ? '' : 's'} left to place a trade`,
+    body: `${c.challenge?.name ?? 'Your account'}: ${c.state === 'over' ? 'the 30-day limit has passed. Check with the firm.' : `trade by ${by} or the firm may suspend it for inactivity.`}`,
+  }, now);
 }

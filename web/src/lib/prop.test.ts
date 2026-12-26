@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from './trade';
-import { autoPnl, equityCurve, evaluate, lotPnl, simulate, tradeDollars, untrackedFor } from './prop';
+import { autoPnl, equityCurve, evaluate, idleClocks, lotPnl, simulate, tradeDollars, untrackedFor } from './prop';
 import type { Mt5Doc } from '../shared/mt5';
+import { idleNote } from '../shared/notify';
 import { PRESETS, parseChallenge, parseProfiles, parseRules, presetRules, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
 import rulesFile from '../shared/rules.json';
 import { validateRuleSet } from '../shared/ruleset';
@@ -276,5 +277,36 @@ describe('untracked MT5 P&L (positions dismissed in the Inbox still moved the pr
     expect(e.status).toBe('FAILED'); // −$1,100 in one day breaks the $1,000 daily loss, even though it is not journaled
     expect(e.trades).toBe(1);
     expect(e.rTotal).toBe(1);
+  });
+});
+
+describe('idleClocks (30-day inactivity limit)', () => {
+  const last = '2026-12-02T10:00:00.000Z';
+  const after = (days: number) => new Date(Date.parse(last) + days * 86_400_000);
+  const one = (days: number, c = ch(), trades = [t(10, last)], docs: Mt5Doc[] = []) => idleClocks([c], trades, docs, after(days))[0];
+  test('warns from 7 days left, over at 30', () => {
+    expect(one(22.9)).toMatchObject({ days: 22, left: 8, state: 'ok', traded: true });
+    expect(one(23)).toMatchObject({ days: 23, left: 7, state: 'warn', deadline: '2027-01-01T10:00:00.000Z' });
+    expect(one(29.9)).toMatchObject({ left: 1, state: 'warn' });
+    expect(one(30)).toMatchObject({ left: 0, state: 'over' });
+    expect(one(45)).toMatchObject({ days: 45, left: 0, state: 'over' });
+  });
+  test('only this account\'s own real entries reset its clock', () => {
+    const later = after(5).toISOString();
+    const other = [t(10, last), t(1, later, { account_id: null }), t(1, later, { mode: 'BACKTEST' }), t(1, later, { deleted_at: later }), t(1, after(99).toISOString())];
+    expect(one(10, ch(), other).since).toBe(last);
+    const doc = { login: '77', opened_at: later, closed_at: null, inbox: 'open' } as Mt5Doc;
+    expect(one(10, ch(), other, [doc]).since).toBe(last); // MT5 account not linked to the challenge
+    expect(one(10, { ...ch(), mt5_login: '77' }, other, [doc]).since).toBe(later);
+  });
+  test('no trade yet: counts from the start date; no active challenge: all LIVE trades; nothing at all: no clock', () => {
+    expect(one(0, ch(), [])).toMatchObject({ since: '2026-12-01T00:00:00.000Z', traded: false, days: 1 });
+    expect(idleClocks([ch({ profit_target: 5 })], [t(10, last)], [], after(3))).toMatchObject([{ challenge: null, days: 3 }]); // passed
+    expect(idleClocks([], [], [])).toEqual([]);
+  });
+  test('alert: none while ok, then one id per idle stretch', () => {
+    expect(idleNote(one(10), 'now')).toBeNull();
+    expect(idleNote(one(23), 'now')).toMatchObject({ id: `idle:c1:${last}`, title: '7 days left to place a trade', body: 'Test 50K: trade by Fri 1 Jan or the firm may suspend it for inactivity.' });
+    expect(idleNote(one(31), 'now')).toMatchObject({ id: `idle:c1:${last}`, title: '31 days without a trade' });
   });
 });

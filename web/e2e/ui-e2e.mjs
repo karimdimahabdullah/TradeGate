@@ -31,7 +31,7 @@ await step('setup', async () => {
 });
 
 await step('trade 1 (keyboard, win)', async () => {
-  await click('BTCUSD');
+  await click('XAUUSD');
   await blur();
   await key('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('0/9'));

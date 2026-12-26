@@ -1,5 +1,6 @@
 import { DELETED_KEEP_MS, ORPHAN_IMAGE_KEEP_MS, SEEN_NOTE_KEEP_MS } from '../../../src/shared/settings';
 import type { Env } from '../../lib/env';
+import { warnIdle } from '../../lib/idle';
 import { orphanImages } from '../../lib/orphans';
 import { fromRow, type Row } from '../../lib/trade-row';
 
@@ -14,6 +15,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, waitUntil
   // Housekeeping piggybacks on routine sync calls (Pages Functions have no cron); no-ops when nothing is due.
   const cutoff = new Date(Date.now() - DELETED_KEEP_MS).toISOString();
   waitUntil(purgeDaily(env, cutoff));
+  waitUntil(warnIdle(env));
   return Response.json({ trades: results.map(fromRow), cursor: results.at(-1)?.synced_at ?? since });
 };
 

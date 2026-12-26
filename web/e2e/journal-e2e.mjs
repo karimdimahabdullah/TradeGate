@@ -249,10 +249,10 @@ try {
   ok(await p.evaluate(() => !document.querySelector('.shots.is-over')), 'the highlight goes away after the drop');
   await p.evaluate(async () => {
     const dt = new DataTransfer(); dt.setData('text/uri-list', 'https://example.com/chart.png');
-    document.querySelectorAll('.shots')[1].querySelector('.drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    document.querySelector('.shots').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   await wait(200);
-  ok(await p.evaluate(() => document.querySelectorAll('.shots')[1].innerText.includes('Images dragged from a web page cannot be added') && location.pathname === '/journal'), 'an image dragged from a web page shows how to add it instead, and stays on the journal');
+  ok(await p.evaluate(() => document.querySelector('.shots').innerText.includes('Images dragged from a web page cannot be added') && location.pathname === '/journal'), 'an image dragged from a web page shows how to add it instead, and stays on the journal');
   await p.click('::-p-text(Save & close)');
   await p.waitForSelector('.week-read');
   await p.click('[aria-label="All weeks"]');

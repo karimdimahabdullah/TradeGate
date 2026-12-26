@@ -193,3 +193,35 @@ export function equityCurve(c: Challenge, e: Evaluation, include: { deposits: bo
   }
   return { points, start, end, changePct: start > 0 ? ((end - start) / start) * 100 : null, maxDDPct };
 }
+
+const DAY = 86_400_000;
+/** Prop firms suspend an account after 30 days without a trade; TradeGate warns when 7 are left. */
+export const IDLE_LIMIT = 30;
+export const IDLE_WARN = 7;
+/** `since` = the last trade's entry, or the challenge's start when it has none (`traded` false). `left` stops at 0. */
+export interface IdleClock { challenge: Challenge | null; since: string; traded: boolean; days: number; left: number; deadline: string; state: 'ok' | 'warn' | 'over' }
+
+/**
+ * Inactivity clock per ACTIVE challenge: a trade on another account doesn't keep this one alive. With no active
+ * challenge, one clock over all LIVE trades. MT5 positions count whatever their Inbox state: the firm saw them.
+ */
+export function idleClocks(challenges: Challenge[], trades: Trade[], docs: Mt5Doc[], now = new Date()): IdleClock[] {
+  const at = now.toISOString();
+  const clock = (challenge: Challenge | null, entries: (string | null)[]): IdleClock | null => {
+    const last = entries.filter((x): x is string => x != null && x <= at).sort().at(-1); // a mistyped future date must not silence the warning
+    const start = challenge && `${challenge.start_date}T00:00:00.000Z`;
+    const traded = last != null && (!start || last >= start);
+    const since = traded ? last : start;
+    if (!since) return null;
+    const days = Math.max(0, Math.floor((now.getTime() - Date.parse(since)) / DAY));
+    const left = Math.max(0, IDLE_LIMIT - days);
+    return { challenge, since, traded, days, left, deadline: new Date(Date.parse(since) + IDLE_LIMIT * DAY).toISOString(), state: left === 0 ? 'over' : left <= IDLE_WARN ? 'warn' : 'ok' };
+  };
+  const live = trades.filter((t) => t.mode === 'LIVE' && !t.deleted_at);
+  const dismissed = docs.filter((d) => d.inbox === 'dismissed');
+  const active = challenges.filter((c) => !c.deleted_at && evaluate(c, live, now, dismissed).status === 'ACTIVE');
+  const clocks = active.length
+    ? active.map((c) => clock(c, [...live.filter((t) => t.account_id === c.id).map((t) => t.opened_at), ...docs.filter((d) => c.mt5_login && d.login === c.mt5_login).map((d) => d.opened_at)]))
+    : [clock(null, [...live, ...docs].map((x) => x.opened_at))];
+  return clocks.filter((c) => c != null).sort((a, b) => a.left - b.left);
+}
