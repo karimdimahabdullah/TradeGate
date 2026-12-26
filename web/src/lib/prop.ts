@@ -45,7 +45,7 @@ export function tradeDollars(t: Trade, startBalance: number): number | null {
 }
 
 /** P&L filled in automatically when a challenge trade closes: lots if given, else R × risk % × the balance before the trade. */
-export function autoPnl(t: Trade, currentBalance: number): number | null {
+export function autoPnl(t: Pick<Trade, 'pair' | 'direction' | 'entry_price' | 'exit_price' | 'lots' | 'result_r' | 'risk_pct'>, currentBalance: number): number | null {
   const exact = lotPnl(t);
   if (exact != null) return Math.round(exact * 100) / 100;
   if (t.result_r == null || t.risk_pct == null) return null;
@@ -53,9 +53,27 @@ export function autoPnl(t: Trade, currentBalance: number): number | null {
 }
 
 /** Dollars lost if the trade stops out at its stop (null while lots / risk % are missing). */
-export function riskDollars(t: Trade, balance: number): number | null {
+export function riskDollars(t: Parameters<typeof autoPnl>[0] & Pick<Trade, 'sl'>, balance: number): number | null {
   const v = autoPnl({ ...t, exit_price: t.sl, result_r: -1 }, balance);
   return v == null ? null : Math.max(0, -v);
+}
+
+/**
+ * What this account loses if everything open now stops out: its open trades at MT5's current (trailed) stop, plus positions
+ * open in MT5 without a checklist. `noStop` = open MT5 positions without any stop. `except` = the trade being prepared.
+ */
+export function openRisk(c: Challenge, trades: Trade[], docs: Mt5Doc[], balance: number, except: string): { risk: number; noStop: number } {
+  const mine = trades.filter((t) => t.state === 'OPEN' && !t.deleted_at && t.account_id === c.id && t.id !== except);
+  const live = docs.filter((d) => c.mt5_login && d.login === c.mt5_login && !d.closed_at && d.trade_id !== except);
+  let risk = 0, noStop = 0;
+  for (const t of mine) risk += riskDollars({ ...t, sl: live.find((d) => d.trade_id === t.id)?.sl_now ?? t.sl }, balance) ?? 0;
+  for (const d of live) {
+    if (mine.some((t) => t.id === d.trade_id)) continue;
+    const sl = d.sl_now ?? d.sl;
+    if (sl == null) noStop++;
+    else risk += riskDollars({ pair: d.pair, direction: d.direction, entry_price: d.open_price, exit_price: null, sl, lots: d.lots, result_r: null, risk_pct: null }, balance) ?? 0;
+  }
+  return { risk, noStop };
 }
 
 const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;

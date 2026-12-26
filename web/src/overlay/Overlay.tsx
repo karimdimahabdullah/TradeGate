@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
 import { isJson, usePairs } from '../lib/settings';
-import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
+import { clearConflict, deleteTrade, patchTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
-import { autoPnl, evaluate, riskDollars } from '../lib/prop';
+import { autoPnl, evaluate, openRisk, riskDollars } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { challengeFor, guessExitReason } from '../shared/mt5';
 import { fmtPrice } from '../shared/prices';
@@ -184,8 +184,11 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const mt5Q = useLive(() => db.mt5.toArray(), []); // positions outside the journal still count on prop accounts
   const challenges = challengesQ ?? [];
   // One evaluation per challenge per data change (each replays the account's whole history), not several per render.
+  // "Today" can end while the pop-out stays open: every firm's day ends on a full hour, so re-evaluate when the hour changes.
+  const [hour, setHour] = useState(() => Math.floor(Date.now() / 3_600_000));
+  useEffect(() => { const t = setInterval(() => setHour(Math.floor(Date.now() / 3_600_000)), 30_000); return () => clearInterval(t); }, []);
   const evals = useMemo(() => new Map((challengesQ ?? []).map((c) => [c.id, evaluate(c, allTradesQ ?? [], undefined, mt5Q ?? [])])),
-    [challengesQ, allTradesQ, mt5Q]);
+    [challengesQ, allTradesQ, mt5Q, hour]);
   const isActive = (id: string) => evals.get(id)?.status === 'ACTIVE';
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
@@ -296,10 +299,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     setSetup((s) => ({ ...s, ...p }));
     if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p }));
   };
-  const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(async () => {
-    const t = await db.trades.get(trade.id);
-    if (t) await saveTrade({ ...t, ...f(t) });
-  });
+  const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(() => patchTrade(trade.id, f));
+  // Open, Close and Log below also go through patchTrade: they build on the stored trade, so a tag tapped at the same moment is kept.
   const toggle = (id: string) => trade && rs && preOpen && run(() => saveTrade(toggleEntry(trade, id, rs)));
   const doOpen = (override: boolean) => run(async () => {
     if (!trade || !rs) return;
@@ -308,7 +309,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     // Challenge trades always get a dollar result: from lots (exact) or, failing that, R × risk %.
     if (account && d.lots == null && d.risk_pct == null) throw new Error('Enter Lots or Risk % for a challenge trade (used for its dollar result)');
     try {
-      await saveTrade(openTrade(trade, d, rs, now(), { override }));
+      await patchTrade(trade.id, (t) => openTrade(t, d, rs, now(), { override }));
       setConfirmOverride(null);
     } catch (e) {
       if (!/not tradeable/.test((e as Error).message)) throw e;
@@ -320,28 +321,30 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (!trade || !rs) return;
     if (!ex.reason) throw new Error('pick an exit reason');
     const exitPrice = num(ex.price, 'Exit price', true)!;
-    const closed = closeTrade(trade, {
+    const exit = {
       exit_price: exitPrice, closed_at: ex.orig && ex.time === toLocalInput(ex.orig) ? ex.orig : ex.time ? new Date(ex.time).toISOString() : now(),
       exit_reason: ex.reason, marks: ex.marks,
       pnl: num(ex.pnl, 'P&L'), notes: ex.notes.trim() || null, screenshot_url: ex.url.trim() || null,
-    }, rs);
-    // Challenge trade without a typed P&L: fill it in (lots × price move, else R × risk % × balance before this trade).
-    if (account && accountEval && closed.pnl == null) closed.pnl = autoPnl(closed, accountEval.balance);
-    await saveTrade(closed);
+    };
+    await patchTrade(trade.id, (t) => {
+      const closed = closeTrade(t, exit, rs);
+      // Challenge trade without a typed P&L: fill it in (lots × price move, else R × risk % × balance before this trade).
+      if (account && accountEval && closed.pnl == null) closed.pnl = autoPnl(closed, accountEval.balance);
+      return closed;
+    });
   });
   const doLog = () => run(async () => {
     if (!trade || !rs) return;
-    let t = trade;
-    if (needsMarks) {
+    await patchTrade(trade.id, (t) => {
+      if (!needsMarks) return logTrade(t, now());
       // Re-apply the MT5 close with your exit-rule marks (closeTrade validates them and re-adds X5 if due).
-      const reason = ex.reason || trade.exit_reason;
+      const reason = ex.reason || t.exit_reason;
       if (!reason) throw new Error('pick an exit reason');
-      t = closeTrade(reopen(trade, 'exit', rs), {
-        exit_price: trade.exit_price!, closed_at: trade.closed_at!, exit_reason: reason, marks: ex.marks,
-        pnl: trade.pnl, notes: trade.notes, screenshot_url: trade.screenshot_url,
-      }, rs);
-    }
-    await saveTrade(logTrade(t, now()));
+      return logTrade(closeTrade(reopen(t, 'exit', rs), {
+        exit_price: t.exit_price!, closed_at: t.closed_at!, exit_reason: reason, marks: ex.marks,
+        pnl: t.pnl, notes: t.notes, screenshot_url: t.screenshot_url,
+      }, rs), now());
+    });
     setSelId(null);
   });
   const stepBack = (to: 'entry' | 'exit') => run(async () => {
@@ -462,10 +465,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (!trade || !preOpen || !account || accountEval?.status !== 'ACTIVE') return null;
     const risk = riskDollars({ ...trade, entry_price: typed(det.entry), sl: typed(det.sl), lots: typed(det.lots), risk_pct: typed(det.risk) }, accountEval.balance);
     if (!risk) return null;
-    const open = active.filter((t) => t.state === 'OPEN' && t.account_id === account.id).reduce((a, t) => a + (riskDollars(t, accountEval.balance) ?? 0), 0);
+    const { risk: open, noStop } = openRisk(account, active, mt5Q ?? [], accountEval.balance, trade.id);
     const day = accountEval.dailyLeftToday ?? Infinity;
     const left = Math.max(0, Math.min(day, accountEval.buffer));
-    return { risk, open, left, over: risk + open >= left, limit: day <= accountEval.buffer ? "today's loss limit" : 'the max drawdown' };
+    return { risk, open, noStop, left, over: risk + open >= left, limit: day <= accountEval.buffer ? "today's loss limit" : 'the max drawdown' };
   })();
 
   return (
@@ -577,6 +580,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             {riskCheck && (riskCheck.over
               ? <p className="banner err" role="alert">Too much risk: a stop-out costs {money(riskCheck.risk)}{riskCheck.open > 0 && ` plus ${money(riskCheck.open)} on open trades`}, but only {money(riskCheck.left)} is left before {riskCheck.limit}. It would fail {account!.name}.</p>
               : <p className="hint">Risk <strong className="num">{money(riskCheck.risk)}</strong>{riskCheck.open > 0 && ` + ${money(riskCheck.open)} open`} · <span className="num">{money(riskCheck.left)}</span> left before {riskCheck.limit}</p>)}
+            {riskCheck && riskCheck.noStop > 0 && <p className="banner warn" role="note">{riskCheck.noStop} open MT5 trade{riskCheck.noStop > 1 ? 's have' : ' has'} no stop loss, so its risk is not counted here.</p>}
             {trade && <TagPicker value={trade} onChange={setTags} />}
             {confirmOverride ? (
               <div className="override" role="alertdialog" aria-label="Override confirmation">

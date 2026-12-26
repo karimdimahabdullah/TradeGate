@@ -221,9 +221,15 @@ export async function queueImage(id: string, blob: Blob, weekId: string) {
 }
 
 /** Local-first save: Dexie + outbox in one transaction, then a best-effort push. */
-export async function saveTrade(t: Trade): Promise<Trade> {
+export const saveTrade = (t: Trade): Promise<Trade> => store(t.id, () => t);
+/** Changes only some fields of the stored trade, in one step, so it can't undo a save made at the same moment. */
+export const patchTrade = (id: string, f: (t: Trade) => Partial<Trade>) =>
+  store(id, (cur) => { if (!cur) throw new Error('This trade is no longer on this device.'); return { ...cur, ...f(cur) }; });
+
+async function store(id: string, make: (cur: Trade | undefined) => Trade): Promise<Trade> {
   const saved = await db.transaction('rw', db.trades, db.outbox, async () => {
-    const prev = await db.trades.get(t.id);
+    const prev = await db.trades.get(id);
+    const t = make(prev);
     let now = new Date().toISOString();
     if (prev && now <= prev.updated_at) now = new Date(Date.parse(prev.updated_at) + 1).toISOString(); // keep LWW strictly increasing
     const next = { ...t, updated_at: now };

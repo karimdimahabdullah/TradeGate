@@ -355,6 +355,20 @@ bool Extremes(string symbol, datetime from, datetime to, double a, double b, dou
    return true;
   }
 
+//--- MT5 fetches old bars in the background, so the first request for them comes back empty. Those positions are sent without
+//--- prices right away and again a minute later, up to 5 rounds (after that the broker simply has no bars that far back).
+string   g_noPx[];
+int      g_pxRound = 0;
+datetime g_pxAt = 0;
+
+void RetryPrices()
+  {
+   if(ArraySize(g_noPx) == 0 || ArraySize(g_queue) > 0 || TimeLocal() - g_pxAt < 60) return;
+   g_pxAt = TimeLocal(); g_pxRound++;
+   for(int i = 0; i < ArraySize(g_noPx); i++) Enqueue((ulong)StringToInteger(g_noPx[i]));
+   ArrayFree(g_noPx);
+  }
+
 //--- one position as JSON from its deals; "" if it has no buy/sell entry deal
 string PositionJson(ulong position_id)
   {
@@ -410,7 +424,9 @@ string PositionJson(ulong position_id)
    string json = StringFormat("{\"position_id\":\"%I64u\",\"symbol\":\"%s\",\"direction\":\"%s\",\"opened_at\":%I64d,\"open_price\":%s,\"sl\":%s,\"sl_now\":%s,\"tp\":%s,\"lots\":%s",
                               position_id, JsonEscape(symbol), dir, opened, Num(open_price, digits), Num(sl, digits), Num(sl_now, digits), Num(tp, digits), Num(vol_in, 8));
    double hi = 0, lo = 0;
-   if(is_closed && Extremes(symbol, t_in, t_out, open_price, close_value / vol_out, hi, lo))
+   bool px = is_closed && Extremes(symbol, t_in, t_out, open_price, close_value / vol_out, hi, lo);
+   if(is_closed && !px && g_pxRound < 5) { int k = ArraySize(g_noPx); ArrayResize(g_noPx, k + 1); g_noPx[k] = StringFormat("%I64u", position_id); g_pxAt = TimeLocal(); }
+   if(px)
       json += StringFormat(",\"high\":%s,\"low\":%s", Num(hi, digits), Num(lo, digits));
    if(is_closed)
       json += StringFormat(",\"closed_at\":%I64d,\"close_price\":%s,\"profit\":%s", closed, Num(close_value / vol_out, digits), Num(profit, 2));
@@ -545,7 +561,8 @@ void QueueSince(datetime from)
   }
 
 string LastOkKey() { return "TradeGateSync_lastok_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
-string BackfillFlag() { return "TradeGateSync_backfilled_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
+//--- "23": 1.23 added the highest/lowest price, so its first run sends the whole history once more (no Resend all needed)
+string BackfillFlag() { return "TradeGateSync_backfilled23_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
 
 int OnInit()
   {
@@ -561,7 +578,7 @@ int OnInit()
    ObjectDelete(0, "TradeGateSync");   // label from versions before 1.15
    Comment("");
    g_first = true; g_batch = 10; g_ok = false; g_beat = 0; g_catch = TimeLocal(); g_dep = -1; g_depScan = 0;   // globals survive a timeframe/symbol/account change
-   ArrayFree(g_queue);
+   ArrayFree(g_queue); ArrayFree(g_noPx); g_pxRound = 0;
    bool full = ImportAllHistory && !GlobalVariableCheck(BackfillFlag());
    datetime from = TimeCurrent() - 7 * 86400;   // catch up a week, or from the last accepted sync if that is older (EA off for weeks)
    if(GlobalVariableCheck(LastOkKey())) from = (datetime)MathMin((double)from, GlobalVariableGet(LastOkKey()) - 86400);
@@ -615,7 +632,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
    ObjectSetInteger(0, sparam, OBJPROP_STATE, false);
    if(sparam == PFX + "min") { g_collapsed = !g_collapsed; Draw(); return; }
    if(sparam == PFX + "b_sync") { QueueSince(TimeCurrent() - 7 * 86400); SetStatus("syncing the last 7 days…"); Flush(); }
-   if(sparam == PFX + "b_all")  { QueueSince(0); SetStatus("resending the whole history…"); Flush(); }
+   if(sparam == PFX + "b_all")  { g_pxRound = 0; QueueSince(0); SetStatus("resending the whole history…"); Flush(); }
   }
 
 void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)
@@ -633,6 +650,7 @@ void OnTimer()
    if(g_first) { g_first = false; EventKillTimer(); EventSetTimer(30); }
    if(TimeLocal() - g_catch >= 600 && TerminalInfoInteger(TERMINAL_CONNECTED))   // every 10 min: resend the last day (catches closes MT5 never reported)
      { g_catch = TimeLocal(); QueueSince(TimeCurrent() - 86400); }
+   RetryPrices();
    Flush();
    if(ArraySize(g_queue) == 0 && TimeLocal() - g_beat >= 60) Post("");   // live balance/equity once a minute when idle
    // history counts as imported only after TradeGate accepted it (a first run that starts offline must not skip it)

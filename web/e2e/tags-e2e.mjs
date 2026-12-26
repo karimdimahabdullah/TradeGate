@@ -56,7 +56,8 @@ try {
   await p.goto(`${B}/settings`, { waitUntil: 'networkidle0' });
   const inp = await p.waitForSelector('section[aria-labelledby="tags-h"] input');
   await inp.click(); await p.keyboard.press('End'); await inp.type(', News fade'); await tap('Save tags'); await until('Tags saved.');
-  // overlay: risk check + tags before entry
+  // overlay: risk check + tags before entry, with another position open in MT5 without a checklist ($100 at its stop)
+  await send('POST', '/api/import/mt5', { login: '551', positions: [{ ...pos, position_id: '9003', opened_at: Math.floor(Date.now() / 1000) - 3600, closed_at: null, close_price: null, profit: null }] });
   await p.setViewport({ width: 340, height: 700 });
   await p.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });
   await until('Start checklist'); await tap('Gold 5K'); await tap('Start checklist'); await until('0/9');
@@ -64,6 +65,7 @@ try {
   await p.keyboard.press('Enter'); await until('Take profit'); await wait(200);
   for (const v of ['4000', '3990', '4030', '', '0.1']) { await p.keyboard.type(v); await p.keyboard.press('Tab'); }
   await until('Risk $100.00');
+  ok((await text()).includes('+ $100.00 open'), 'risk check counts a position open in MT5 without a checklist');
   ok((await text()).includes("$250.00 left before today's loss limit"), 'risk check: $100 against the $250 left today');
   ok((await text()).includes('News fade'), 'a setup added in Settings is offered');
   await tap('News fade'); await tap('Confident');
@@ -73,7 +75,10 @@ try {
   ok((await text()).includes('It would fail Gold 5K'), 'risk above the limit: warned');
   await p.screenshot({ path: `${OUT}/overlay-risk-over.png`, fullPage: true });
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overlay fits 340px');
-  await tap('Open trade'); await until('Close trade');
+  await p.evaluate(() => { const b = (x) => [...document.querySelectorAll('button')].find((e) => e.textContent.trim().startsWith(x)); b('Tired').click(); b('Open trade').click(); }); // tag, then Open at once
+  await until('Close trade');
+  const openT = await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('tradegate'); r.onsuccess = () => { const q = r.result.transaction('trades').objectStore('trades').getAll(); q.onsuccess = () => res(q.result.find((t) => t.state === 'OPEN')); }; }));
+  ok(openT?.mood === 'Tired' && openT?.setup === 'News fade', `a tag tapped right before Open is kept → ${openT?.mood}`);
   ok(true, 'the warning does not block opening');
   // backup carries the Inbox choices
   await p.goto(`${B}/settings`, { waitUntil: 'networkidle0' });
@@ -82,7 +87,7 @@ try {
     [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Download full backup')).click();
   }));
   const bk = JSON.parse(file);
-  ok(bk.mt5.length === 2 && bk.mt5.some((x) => x.inbox === 'dismissed') && bk.tags.setups.includes('News fade'), 'backup holds MT5 Inbox choices and tag lists');
+  ok(bk.mt5.length === 3 && bk.mt5.some((x) => x.inbox === 'dismissed') && bk.tags.setups.includes('News fade'), 'backup holds MT5 Inbox choices and tag lists');
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) { ok(false, e.message); await p.screenshot({ path: `${OUT}/fail.png` }); console.log((await text()).slice(0, 1500)); }
 await browser.close();

@@ -6,7 +6,9 @@ import rulesFile from '../shared/rules.json';
 import { validateRuleSet } from '../shared/ruleset';
 import { mergeTrade } from './merge';
 import { byMistake, excursion, excursionStats } from './metrics';
-import { riskDollars } from './prop';
+import { restoredMt5 } from './backup';
+import { openRisk, riskDollars } from './prop';
+import type { Challenge } from '../shared/prop';
 import { newTrade, type Trade } from './trade';
 
 const ID = '11111111-1111-4111-8111-111111111111', at = '2026-12-10T10:00:00.000Z';
@@ -43,6 +45,31 @@ test('riskDollars: lots × stop distance, else risk % of the balance, in both di
   expect(riskDollars(t({ direction: 'short', sl: 4010, lots: 0.5 }), 5000)).toBe(500);
   expect(riskDollars(t({ entry_price: null, sl: null, risk_pct: 1 }), 5000)).toBe(50);
   expect(riskDollars(t(), 5000)).toBeNull();
+});
+
+describe('openRisk (what else can stop out on this account)', () => {
+  const c = { id: 'c1', mt5_login: '5' } as Challenge;
+  const open = t({ id: 'a', state: 'OPEN', account_id: 'c1', lots: 0.2, exit_price: null, result_r: null }); // $10 × 0.2 × 100 = $200
+  const d = (x: object) => ({ login: '5', pair: 'XAUUSD', direction: 'long', open_price: 4000, sl: 3990, lots: 0.1, closed_at: null, trade_id: null, ...x }) as never;
+  test('open trades count at the trailed stop once MT5 reports it', () => {
+    expect(openRisk(c, [open], [], 5000, 'new').risk).toBe(200);
+    expect(openRisk(c, [open], [d({ trade_id: 'a', sl_now: 3995 })], 5000, 'new').risk).toBe(100);
+    expect(openRisk(c, [open], [d({ trade_id: 'a', sl_now: 4005 })], 5000, 'new').risk).toBe(0); // stop in profit
+  });
+  test('MT5 positions without a checklist count; other accounts, closed ones and the trade itself do not', () => {
+    expect(openRisk(c, [], [d({}), d({ sl: null }), d({ login: '6' }), d({ closed_at: at }), d({ trade_id: 'new' })], 5000, 'new')).toEqual({ risk: 100, noStop: 1 });
+    expect(openRisk(c, [t({ id: 'b', state: 'OPEN', account_id: 'other', lots: 1 }), { ...open, deleted_at: at }], [], 5000, 'new').risk).toBe(0);
+  });
+});
+
+test('restoredMt5: your choice in the backup beats a fresh pending copy; other newer local copies stay', () => {
+  const m = (inbox: string, updated_at: string, trade_id: string | null = null) => ({ id: '5-7', inbox, updated_at, trade_id }) as never;
+  const old = '2026-12-01T00:00:00.000Z', now = '2026-12-20T00:00:00.000Z';
+  expect(restoredMt5(m('pending', at), m('dismissed', old), now)).toMatchObject({ inbox: 'dismissed', updated_at: now });
+  expect(restoredMt5(m('pending', now), m('logged', old, ID), at)).toMatchObject({ inbox: 'logged', trade_id: ID, updated_at: '2026-12-20T00:00:00.001Z' });
+  expect(restoredMt5(m('dismissed', at), m('pending', old), now)).toBeNull();
+  expect(restoredMt5(m('pending', at), m('pending', old), now)).toBeNull();
+  expect(restoredMt5(undefined, m('dismissed', old), now)).toMatchObject({ inbox: 'dismissed', updated_at: old });
 });
 
 describe('tags in storage and sync', () => {

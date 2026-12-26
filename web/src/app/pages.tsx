@@ -114,6 +114,8 @@ export function SettingsPage() {
 
 function TagsPanel() {
   const tags = useTags();
+  // Until your saved lists have arrived, useTags() shows the built-in ones: editing those would replace yours everywhere.
+  const loaded = !!useLive(() => db.meta.get('settings:tags'), []);
   const [draft, setDraft] = useState<{ setups: string; mistakes: string } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const v = draft ?? { setups: tags.setups.join(', '), mistakes: tags.mistakes.join(', ') };
@@ -129,9 +131,10 @@ function TagsPanel() {
     <section className="card panel" aria-labelledby="tags-h">
       <h2 id="tags-h">Tags</h2>
       <p className="muted">The choices you can tap on a trade, separated by commas. Past trades keep their tags.</p>
-      <label className="field"><span>Setups</span><input value={v.setups} onChange={(e) => edit({ setups: e.target.value })} /></label>
-      <label className="field" style={{ marginTop: 12 }}><span>Mistakes</span><input value={v.mistakes} onChange={(e) => edit({ mistakes: e.target.value })} /></label>
+      <label className="field"><span>Setups</span><input value={loaded ? v.setups : ''} disabled={!loaded} onChange={(e) => edit({ setups: e.target.value })} /></label>
+      <label className="field" style={{ marginTop: 12 }}><span>Mistakes</span><input value={loaded ? v.mistakes : ''} disabled={!loaded} onChange={(e) => edit({ mistakes: e.target.value })} /></label>
       <div className="row" style={{ marginTop: 16 }}><button className="btn btn-primary" onClick={() => void save()} disabled={!draft}>Save tags</button></div>
+      {!loaded && <p className="form-msg" role="status">Loading your tags. The first time on a device this needs a connection.</p>}
       {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
     </section>
   );

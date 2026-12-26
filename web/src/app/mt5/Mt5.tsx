@@ -186,7 +186,7 @@ export function Mt5Panel() {
           MT5 #{old.map((a) => a.login).join(', #')} runs an older TradeGateSync (current: {EA_CURRENT}).{' '}
           {old.some((a) => !a.ea || Number(a.ea) < 1.21) ? 'Before 1.21 it can send your trailed stop instead of your initial stop, so R can be wrong. ' : ''}
           1.23 also sends the highest and lowest price of each trade (dashboard → Entries and exits). Download the EA below, replace it in
-          <code>MQL5\Experts</code>, then remove it from the chart and drag it on again. Press <strong>Resend all</strong> on its panel once to fill in past trades.
+          <code>MQL5\Experts</code>, then remove it from the chart and drag it on again. Its first run fills in past trades by itself.
         </p>
       )}
       <ol className="mt5-steps">

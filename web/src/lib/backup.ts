@@ -156,6 +156,18 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
   return { trades: trades.length, weeks: weeks.length, images: images.length, missing };
 }
 
+/**
+ * The MT5 position to store when restoring `d` over `local` (null = keep local). Your own choice in the backup beats a copy MT5
+ * merely sent again (still pending), however new that is: otherwise dismissed and logged trades return to the Inbox.
+ */
+export function restoredMt5(local: Mt5Doc | undefined, d: Mt5Doc, now: string): Mt5Doc | null {
+  if (local?.inbox === 'pending' && !local.trade_id && (d.trade_id || d.inbox === 'dismissed' || d.inbox === 'logged')) {
+    const after = new Date(Date.parse(local.updated_at) + 1).toISOString();
+    return { ...local, inbox: d.inbox === 'open' ? 'linked' : d.inbox, trade_id: d.trade_id, updated_at: now > after ? now : after };
+  }
+  return isNewer(local, d) ? d : null;
+}
+
 /** Merges a backup into this device (newer-only) and queues it for the server. */
 export async function restoreBackup(file: File) {
   const b = parseBackup(await file.text());
@@ -180,8 +192,9 @@ export async function restoreBackup(file: File) {
       count.challenges++;
     }
     for (const d of b.mt5) {
-      if (!isNewer(await db.mt5.get(d.id), d)) continue;
-      await db.mt5.put(d);
+      const put = restoredMt5(await db.mt5.get(d.id), d, new Date().toISOString());
+      if (!put) continue;
+      await db.mt5.put(put);
       await db.mt5Outbox.put({ id: d.id });
     }
     for (const img of b.images) {
