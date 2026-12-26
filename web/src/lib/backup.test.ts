@@ -14,7 +14,7 @@ describe('tradesToCsv', () => {
   test('header, one row per logged non-deleted trade, block number per mode, safe quoting', () => {
     const csv = tradesToCsv([t(1, { notes: 'held, then "trailed"\nnext line' }), t(2, { mode: 'BACKTEST', broken_rules: ['E8', 'X1'] }), t(3, { deleted_at: '2026-12-02T00:00:00.000Z' })]);
     const lines = csv.trim().split('\r\n');
-    expect(lines[0]).toBe('id,mode,block,pair,direction,opened_at,closed_at,entry_price,sl,tp,exit_price,risk_pct,result_r,pnl,exit_reason,rules_followed,broken_rules,rules_version,notes,screenshot_url,logged_at');
+    expect(lines[0]).toBe('id,mode,block,pair,direction,opened_at,closed_at,entry_price,sl,tp,exit_price,risk_pct,result_r,pnl,exit_reason,rules_followed,broken_rules,rules_version,notes,screenshot_url,logged_at,setup,mood,mistakes');
     expect(csv).toContain('"held, then ""trailed""\nnext line"');
     expect(csv).toContain(',BACKTEST,1,');
     expect(csv).toContain(',no,E8;X1,');

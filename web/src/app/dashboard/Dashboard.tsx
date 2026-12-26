@@ -4,10 +4,10 @@ import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { useLive, useRules } from '../../lib/live';
 import {
-  applyFilters, breakdown, dailyTotals, evaluate, mostBroken, rolling, sampleLabel, session, streaks, unitValue, weekday,
+  applyFilters, breakdown, byMistake, dailyTotals, evaluate, excursion, excursionStats, mostBroken, rolling, sampleLabel, session, streaks, unitValue, weekday,
   type Filters, type Unit,
 } from '../../lib/metrics';
-import type { Trade } from '../../lib/trade';
+import { isTagged, type Trade } from '../../lib/trade';
 import { Seg } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import { BarList, LineChart, Ring, WinGauge } from './charts';
@@ -217,6 +217,18 @@ function Body({ trades, all, e, unit, f, label }: {
         </section>
       </div>
 
+      <div className="row2 even">
+        <EntriesExits trades={trades} />
+        <section className="card panel" aria-labelledby="tag-h">
+          <h2 id="tag-h">Tags</h2>
+          {!trades.some(isTagged) ? <p className="muted">Pick a setup, mood and any mistakes when you log a trade. Their results show up here.</p> : <>
+            <Breakdown title="Setup" groups={breakdown(trades.filter((t) => t.setup), (t) => t.setup!)} />
+            <Breakdown title="Mood" groups={breakdown(trades.filter((t) => t.mood), (t) => t.mood!)} />
+            {byMistake(trades).length > 0 && <Breakdown title="Mistake" groups={byMistake(trades)} sorted />}
+          </>}
+        </section>
+      </div>
+
       <ModeCompare all={all} f={f} />
     </div>
   );
@@ -239,13 +251,37 @@ const Row = ({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'bad' }) => (
   <div><dt>{k}</dt><dd className={`num ${tone ?? ''}`}>{v}</dd></div>
 );
 
-function Breakdown({ title, groups }: { title: string; groups: ReturnType<typeof breakdown> }) {
+/** Best and worst point of each trade (MFE / MAE), from the prices MT5 sent for its position. */
+function EntriesExits({ trades }: { trades: Trade[] }) {
+  const docs = useLive(() => db.mt5.toArray(), []) ?? [];
+  const x = useMemo(() => {
+    const byTrade = new Map(docs.map((d) => [d.trade_id, d]));
+    return excursionStats(trades.flatMap((t) => { const e = excursion(t, byTrade.get(t.id)); return e && t.result_r != null ? [{ r: t.result_r, ...e }] : []; }));
+  }, [docs, trades]);
+  return (
+    <section className="card panel eval" aria-labelledby="ex-h">
+      <h2 id="ex-h">Entries and exits</h2>
+      {!x.n ? <p className="muted">Shows how far trades ran for and against you. It needs trades imported by TradeGateSync 1.23 or newer (Settings → MT5 auto-import).</p> : <>
+        <p className="muted">From MT5's 1-minute prices · {x.n} of {trades.length} trades{x.n < 30 ? ' · small sample' : ''}</p>
+        <dl>
+          <Row k="Winners: best point → banked" v={x.avgBest == null ? '–' : `${fmtR(x.avgBest)} → ${fmtR(x.avgKept)}`} />
+          <Row k="Share of the best point kept" v={pct(x.kept)} />
+          <Row k="Winners: average dip first" v={fmtR(x.avgHeat)} />
+          <Row k="Winners: deepest dip" v={fmtR(x.maxHeat)} />
+          <Row k="Losers that were up 1R first" v={`${x.losersUp1R} of ${x.losses}`} tone={x.losersUp1R ? 'bad' : undefined} />
+        </dl>
+      </>}
+    </section>
+  );
+}
+
+function Breakdown({ title, groups, sorted = false }: { title: string; groups: ReturnType<typeof breakdown>; sorted?: boolean }) {
   return (
     <table className="bd">
       <caption>{title}</caption>
       <thead><tr><th>{title}</th><th className="r">Trades</th><th className="r">Win rate</th><th className="r">Expectancy</th><th className="r">Net R</th></tr></thead>
       <tbody>
-        {[...groups].sort((a, b) => b.stats.n - a.stats.n).map((g) => (
+        {(sorted ? groups : [...groups].sort((a, b) => b.stats.n - a.stats.n)).map((g) => (
           <tr key={g.key}>
             <td>{g.key}</td>
             <td className="num r">{g.stats.n}</td>

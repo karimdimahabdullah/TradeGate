@@ -11,6 +11,8 @@ export interface Mt5Position {
   // sl = the INITIAL stop (entry deal) from EA 1.21; sl_now = the stop now / at the close (after trailing).
   // EA 1.20 and older send only `sl`, which is the current stop.
   sl_now?: number | null;
+  // Highest and lowest price while it was open (EA 1.23+, closed positions, MT5's 1-minute bars). null = MT5 has no bars.
+  high?: number | null; low?: number | null;
 }
 export type InboxState = 'open' | 'pending' | 'linked' | 'logged' | 'dismissed';
 /** Stored per MT5 account + position ticket; `id` = `${login}-${position_id}`. */
@@ -58,6 +60,7 @@ export function parseImport(input: unknown): { login: string; positions: Mt5Posi
       login, position_id, symbol: o.symbol.trim(), direction: dir, opened_at: time(o.opened_at, `${at}.opened_at`), open_price: price(o.open_price, `${at}.open_price`)!,
       sl: price(o.sl, `${at}.sl`, true), tp: price(o.tp, `${at}.tp`, true), lots: o.lots,
       ...(o.sl_now === undefined ? {} : { sl_now: price(o.sl_now, `${at}.sl_now`, true) }),
+      ...(o.high === undefined ? {} : { high: price(o.high, `${at}.high`, true), low: price(o.low, `${at}.low`, true) }),
       closed_at, close_price: closed_at ? price(o.close_price, `${at}.close_price`) : null, profit: (o.profit as number | null) ?? null,
     } satisfies Mt5Position;
   });
@@ -69,6 +72,20 @@ export function parseImport(input: unknown): { login: string; positions: Mt5Posi
     balance: fin(b.balance), equity: fin(b.equity), ea: /^\d+\.\d+$/.test(String(b.ea ?? '')) ? String(b.ea) : null, // EA 1.21+
   };
   return { login, positions, account };
+}
+
+const INBOX: InboxState[] = ['open', 'pending', 'linked', 'logged', 'dismissed'];
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** Validates a whole stored position (backup file, or a restored one sent to a server that lost it). */
+export function parseMt5Doc(input: unknown, id: string): Mt5Doc {
+  const o = (input && typeof input === 'object' ? input : {}) as Obj;
+  const p = parseImport({ login: o.login, positions: [o] }).positions[0];
+  if (o.id !== id || `${p.login}-${p.position_id}` !== id) throw new Error('id: must be login-position');
+  if (typeof o.pair !== 'string' || !/^[A-Z0-9.]{1,30}$/.test(o.pair)) throw new Error('pair: required');
+  if (!INBOX.includes(o.inbox as InboxState)) throw new Error('inbox: unknown state');
+  if (o.trade_id != null && (typeof o.trade_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(o.trade_id))) throw new Error('trade_id: UUID or null');
+  for (const k of ['created_at', 'updated_at']) if (typeof o[k] !== 'string' || !ISO.test(o[k] as string)) throw new Error(`${k}: ISO UTC timestamp required`);
+  return { ...p, id, pair: o.pair, trade_id: (o.trade_id as string | null) ?? null, inbox: o.inbox as InboxState, created_at: o.created_at as string, updated_at: o.updated_at as string, deleted_at: null };
 }
 
 // Firm names as they appear in MT5 company / server names (letters only, lower case) → TradeGate preset firm.
@@ -105,7 +122,7 @@ export function autoChallenge(o: { firm: string; login: string; deposit: number 
 }
 
 /** The EA version that sends the initial stop separately (`sl` + `sl_now`). Older EAs: R may use a trailed stop. */
-export const EA_CURRENT = '1.22'; // 1.22: per-week DST offset for history times, encrypted remembered token
+export const EA_CURRENT = '1.23'; // 1.23: highest and lowest price during each trade
 export const eaOutdated = (v: string | null | undefined) => !v || Number(v) < Number(EA_CURRENT);
 
 const ALIASES: Record<string, string> = { GOLD: 'XAUUSD', SILVER: 'XAGUSD' };

@@ -1,5 +1,5 @@
 import { parseProfiles } from '../../../src/shared/prop';
-import { DEFAULT_PAIRS, parseOverlayDraft, parsePairs, parseTheme } from '../../../src/shared/settings';
+import { DEFAULT_PAIRS, DEFAULT_TAGS, parseOverlayDraft, parsePairs, parseTags, parseTheme } from '../../../src/shared/settings';
 import type { Env } from '../../lib/env';
 
 // GET/PUT /api/settings/:key — small app settings shared by all devices (pair list, custom prop profiles).
@@ -8,6 +8,7 @@ import type { Env } from '../../lib/env';
 // Whitelisted settings keys → validator + default. Anything else is 404.
 const KEYS: Record<string, { parse: (v: unknown) => unknown; fallback: unknown }> = {
   pairs: { parse: parsePairs, fallback: DEFAULT_PAIRS },
+  tags: { parse: parseTags, fallback: DEFAULT_TAGS },
   prop_profiles: { parse: parseProfiles, fallback: [] },
   theme: { parse: parseTheme, fallback: null }, // null = never chosen: the first device to load seeds it with its own choice
   overlay_draft: { parse: parseOverlayDraft, fallback: null },

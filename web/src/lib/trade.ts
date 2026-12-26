@@ -41,7 +41,13 @@ export interface Trade {
   deleted_at: string | null;
   account_id: string | null; // prop challenge this LIVE trade belongs to; null = personal
   lots: number | null; // position size, used for the exact $ result of challenge trades
+  // Tags (optional: trades saved before 2026-12-26 have none). The choices come from Settings → Tags.
+  setup?: string | null;
+  mood?: string | null;
+  mistakes?: string[];
 }
+
+export const isTagged = (t: Trade) => !!(t.setup || t.mood || t.mistakes?.length);
 
 export function newTrade(p: { id: string; mode: Mode; pair: string; direction: Direction; now: string; account_id?: string | null }, rs: RuleSet): Trade {
   return {

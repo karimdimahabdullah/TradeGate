@@ -215,8 +215,8 @@ test('broker suffixes on alias symbols still map: GOLD.i / GOLDm → XAUUSD', ()
 test('EA version: 1.21 reports itself; missing or older counts as outdated (Settings asks for the update)', () => {
   expect(parseImport({ login: 1, ea: '1.21', positions: [] }).account.ea).toBe('1.21');
   expect(parseImport({ login: 1, ea: '<b>', positions: [] }).account.ea).toBeNull();
-  expect(eaOutdated('1.22')).toBe(false);
-  expect(eaOutdated('1.21')).toBe(true); // 1.22: DST-correct history times, encrypted token
+  expect(eaOutdated('1.23')).toBe(false);
+  expect(eaOutdated('1.22')).toBe(true); // 1.23: highest and lowest price during each trade
   expect(eaOutdated('1.20')).toBe(true);
   expect(eaOutdated(null)).toBe(true);
 });

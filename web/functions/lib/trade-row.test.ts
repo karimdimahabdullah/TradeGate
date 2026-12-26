@@ -11,7 +11,7 @@ const base = (): Trade => ({
 
 describe('parseTrade (untrusted PUT body)', () => {
   test('accepts a valid trade', () => {
-    expect(parseTrade(base(), ID)).toEqual(base());
+    expect(parseTrade(base(), ID)).toEqual({ ...base(), setup: null, mood: null, mistakes: [] });
   });
 
   test('rejects a body whose id does not match the URL', () => {
@@ -58,6 +58,6 @@ describe('row mapping', () => {
     const row = toRow(t);
     expect(row.entry_ticked).toBe('["E1"]');
     expect(row.override).toBe(1);
-    expect(fromRow(row)).toEqual(t);
+    expect(fromRow(row)).toEqual({ ...t, setup: null, mood: null, mistakes: [] });
   });
 });

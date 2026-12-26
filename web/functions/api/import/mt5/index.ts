@@ -106,8 +106,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const pair = normalizeSymbol(p.symbol, pairs);
     // The first stop ever stored is the initial one: later sends can carry a trailed stop (EA 1.20 and older, or a
     // stop attached after a market fill), and R must be measured from the initial stop.
-    const prevSl = prev ? (JSON.parse(prev.doc) as { sl?: number | null }).sl : null;
-    if (prevSl != null) p.sl = prevSl;
+    const old = prev ? (JSON.parse(prev.doc) as Partial<Mt5Doc>) : null;
+    if (old?.sl != null) p.sl = old.sl;
+    if (p.high == null && old?.high != null) { p.high = old.high; p.low = old.low; } // MT5 may have dropped its old 1-minute bars since
     // A link, once made, is kept. Positions you dismissed or already logged by hand are never re-matched.
     let tradeId = prev?.trade_id ?? null;
     if (!tradeId && prev?.inbox !== 'dismissed' && prev?.inbox !== 'logged') {

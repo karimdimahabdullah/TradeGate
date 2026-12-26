@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { downloadBackup, exportCsv, exportJson, restoreBackup } from '../lib/backup';
 import { db } from '../lib/db';
 import { useLive } from '../lib/live';
-import { savePairs, usePairs } from '../lib/settings';
+import { savePairs, saveTags, usePairs, useTags } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
 import type { RuleSet } from '../shared/ruleset';
 import { Mt5Panel } from './mt5/Mt5';
@@ -68,6 +68,8 @@ export function SettingsPage() {
           {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
         </section>
 
+        <TagsPanel />
+
         <NotionPanel />
 
         <DataPanel />
@@ -107,6 +109,31 @@ export function SettingsPage() {
         <Mt5Panel />
       </div>
     </Shell>
+  );
+}
+
+function TagsPanel() {
+  const tags = useTags();
+  const [draft, setDraft] = useState<{ setups: string; mistakes: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const v = draft ?? { setups: tags.setups.join(', '), mistakes: tags.mistakes.join(', ') };
+  const edit = (p: Partial<typeof v>) => { setDraft({ ...v, ...p }); setMsg(null); };
+  const save = async () => {
+    try {
+      await saveTags({ setups: v.setups.split(','), mistakes: v.mistakes.split(',') });
+      setDraft(null);
+      setMsg({ ok: true, text: 'Tags saved.' });
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+  };
+  return (
+    <section className="card panel" aria-labelledby="tags-h">
+      <h2 id="tags-h">Tags</h2>
+      <p className="muted">The choices you can tap on a trade, separated by commas. Past trades keep their tags.</p>
+      <label className="field"><span>Setups</span><input value={v.setups} onChange={(e) => edit({ setups: e.target.value })} /></label>
+      <label className="field" style={{ marginTop: 12 }}><span>Mistakes</span><input value={v.mistakes} onChange={(e) => edit({ mistakes: e.target.value })} /></label>
+      <div className="row" style={{ marginTop: 16 }}><button className="btn btn-primary" onClick={() => void save()} disabled={!draft}>Save tags</button></div>
+      {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
+    </section>
   );
 }
 

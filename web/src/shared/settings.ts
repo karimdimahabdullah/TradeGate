@@ -17,6 +17,25 @@ export function parsePairs(input: unknown): string[] {
   return out;
 }
 
+/** Tag choices for trades, editable in Settings. Moods are fixed so they stay comparable over the years. */
+export interface Tags { setups: string[]; mistakes: string[] }
+export const MAX_TAG = 40;
+export const MOODS = ['Calm', 'Confident', 'Hesitant', 'Anxious', 'Frustrated', 'Tired'];
+export const DEFAULT_TAGS: Tags = {
+  setups: ['1H pullback', 'Level bounce', 'Breakout'],
+  mistakes: ['Early entry', 'Late entry', 'Exited early', 'Held too long', 'Moved stop', 'Too much risk', 'Revenge trade', 'FOMO'],
+};
+export function parseTags(input: unknown): Tags {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const list = (k: 'setups' | 'mistakes') => {
+    if (!Array.isArray(o[k])) throw new Error(`${k}: must be a list`);
+    const out = [...new Set((o[k] as unknown[]).map((x) => String(x).trim()).filter(Boolean))];
+    if (out.length > 20 || out.some((x) => x.length > MAX_TAG)) throw new Error(`${k}: at most 20 tags of ${MAX_TAG} characters`);
+    return out;
+  };
+  return { setups: list('setups'), mistakes: list('mistakes') };
+}
+
 /** Light/dark theme, shared by every device. */
 export function parseTheme(input: unknown): 'light' | 'dark' {
   if (input !== 'light' && input !== 'dark') throw new Error('theme: light or dark');

@@ -52,6 +52,12 @@ export function autoPnl(t: Trade, currentBalance: number): number | null {
   return Math.round(t.result_r * t.risk_pct * currentBalance) / 100;
 }
 
+/** Dollars lost if the trade stops out at its stop (null while lots / risk % are missing). */
+export function riskDollars(t: Trade, balance: number): number | null {
+  const v = autoPnl({ ...t, exit_price: t.sl, result_r: -1 }, balance);
+  return v == null ? null : Math.max(0, -v);
+}
+
 const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
 const closed = (t: Trade) => !t.deleted_at && t.closed_at != null && (t.state === 'CLOSED' || t.state === 'LOGGED');
 

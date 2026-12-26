@@ -3,7 +3,7 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { parseProfiles, type Profile } from '../shared/prop';
-import { DEFAULT_PAIRS, parsePairs } from '../shared/settings';
+import { DEFAULT_PAIRS, DEFAULT_TAGS, parsePairs, parseTags, type Tags } from '../shared/settings';
 import { db } from './db';
 
 /** A real API answer, not Cloudflare Access's login page (an expired login redirects to HTML). */
@@ -41,6 +41,10 @@ async function saveSetting<T>(key: string, parse: (v: unknown) => T, input: unkn
 /** Pair list. */
 export const usePairs = () => useSetting('pairs', parsePairs, DEFAULT_PAIRS);
 export const savePairs = (input: string[]) => saveSetting('pairs', parsePairs, input);
+
+/** Setup and mistake tags offered on trades. */
+export const useTags = () => useSetting('tags', parseTags, DEFAULT_TAGS);
+export const saveTags = (input: Tags) => saveSetting('tags', parseTags, input);
 
 /** Custom prop-firm profiles ("My profiles"). */
 const NO_PROFILES: Profile[] = [];

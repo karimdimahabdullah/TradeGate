@@ -1,4 +1,4 @@
-import type { Direction, Mode, Trade } from './trade';
+import { rMultiple, type Direction, type Mode, type Trade } from './trade';
 
 // The single home for every performance formula (spec rule 7). Pure functions, tested against
 // hand-calculated fixtures in metrics.test.ts. The dashboard, sample blocks and CSV export all read from here.
@@ -242,3 +242,30 @@ export function applyFilters(trades: Trade[], f: Filters): Trade[] {
     && (!f.from || (t.closed_at ?? '').slice(0, 10) >= f.from)
     && (!f.to || (t.closed_at ?? '').slice(0, 10) <= f.to));
 }
+
+/** Best and worst point while a trade was open, in R (MFE / MAE), from MT5's highest and lowest price. best ≥ 0 ≥ worst. */
+export function excursion(t: Trade, p: { high?: number | null; low?: number | null } | undefined): { best: number; worst: number } | null {
+  if (p?.high == null || p.low == null || t.entry_price == null || t.sl == null) return null;
+  const [fav, adv] = t.direction === 'long' ? [p.high, p.low] : [p.low, p.high];
+  const best = rMultiple(fav, t.entry_price, t.sl), worst = rMultiple(adv, t.entry_price, t.sl);
+  return best == null || worst == null ? null : { best: Math.max(0, best), worst: Math.min(0, worst) };
+}
+
+/** What the best and worst points say about exits and stops. Trades without MT5 prices are left out (`n` = those counted). */
+export function excursionStats(list: { r: number; best: number; worst: number }[]) {
+  const wins = list.filter((x) => outcome(x.r) === 'win'), losses = list.filter((x) => outcome(x.r) === 'loss');
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const offered = sum(wins.map((x) => x.best));
+  return {
+    n: list.length, wins: wins.length, losses: losses.length,
+    avgBest: mean(wins.map((x) => x.best)), avgKept: mean(wins.map((x) => x.r)),
+    kept: offered > 0 ? Math.min(1, sum(wins.map((x) => x.r)) / offered) : null, // share of the best point you banked
+    avgHeat: mean(wins.map((x) => x.worst)), maxHeat: wins.length ? Math.min(...wins.map((x) => x.worst)) : null,
+    losersUp1R: losses.filter((x) => x.best >= 1).length,
+  };
+}
+
+/** One row per mistake tag; a trade with two mistakes counts in both rows. */
+export const byMistake = (trades: Trade[]) =>
+  [...new Set(trades.flatMap((t) => t.mistakes ?? []))].map((key) => ({ key, stats: summarize(trades.filter((t) => t.mistakes?.includes(key))) }))
+    .sort((a, b) => a.stats.netR - b.stats.netR);

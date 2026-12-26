@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
 import { fmtR } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
-import { blocks, loggedInOrder, type Summary } from '../lib/metrics';
+import { blocks, excursion, loggedInOrder, type Summary } from '../lib/metrics';
 import { deleteTrade, saveTrade } from '../lib/sync';
-import { Mt5Inbox } from './mt5/Mt5';
+import { Mt5Inbox, useMt5For } from './mt5/Mt5';
+import { TagPicker, type TagPatch } from './Tags';
 import { SeenMark, useUnseen } from './alerts/Alerts';
-import { enabledRules, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
+import { enabledRules, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
 import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
@@ -152,11 +153,14 @@ function Stats({ s }: { s: Summary }) {
   );
 }
 
-/** Logged trades are a record, not a draft: read-only (user decision 2026-12-06). Only Delete (restorable for RESTORE_DAYS). */
+/** Logged trades are a record, not a draft: read-only (user decision 2026-12-06). Only Delete (restorable for RESTORE_DAYS),
+ *  and tags once, for a trade logged without any (e.g. straight from the MT5 Inbox). */
 function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onClose: () => void }) {
   const exitRules = enabledRules(rs, 'exit');
   const entryRules = enabledRules(rs, 'entry');
   const [armDelete, setArmDelete] = useState(false);
+  const [tags, setTags] = useState<TagPatch>({});
+  const points = excursion(t, useMt5For(t.id));
   const closeBtn = useRef<HTMLButtonElement>(null);
   useBackCloses(true, onClose);
   const account = useLive(() => (t.account_id ? db.challenges.get(t.account_id) : Promise.resolve(undefined)), [t.account_id]);
@@ -182,6 +186,8 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
   const rows: [string, string | number | null][] = [
     ['Entry', t.entry_price], ['Stop loss', t.sl], ['Take profit', t.tp], ['Risk %', t.risk_pct],
     ['Exit price', t.exit_price], ['P&L', t.pnl], ['Opened', when(t.opened_at)], ['Closed', when(t.closed_at)], ['Exit reason', t.exit_reason],
+    ...(points ? [['Best point', fmtR(points.best)], ['Worst point', fmtR(points.worst)]] as [string, string][] : []),
+    ...(isTagged(t) ? [['Setup', t.setup ?? null], ['Mood', t.mood ?? null], ['Mistakes', t.mistakes?.join(', ') || 'None']] as [string, string | null][] : []),
     ...(t.mode === 'LIVE' ? [['Account', account?.name ?? (t.account_id ? 'Deleted challenge' : 'Personal')] as [string, string]] : []),
   ];
 
@@ -225,6 +231,15 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
               ))}
             </ul>
           </section>
+
+          {!isTagged(t) && (
+            <section className="marks" aria-label="Add tags">
+              <h3>Add tags</h3>
+              <TagPicker value={tags} onChange={(f) => setTags((x) => ({ ...x, ...f(x) }))} mistakes />
+              <button className="btn btn-sm" style={{ marginTop: 12 }} disabled={!(tags.setup || tags.mood || tags.mistakes?.length)}
+                onClick={() => void saveTrade({ ...t, ...tags })}>Save tags</button>
+            </section>
+          )}
 
           {t.notes && <section className="marks" aria-label="Notes"><h3>Notes</h3><p className="trade-notes">{t.notes}</p></section>}
           {t.screenshot_url && <a href={t.screenshot_url} target="_blank" rel="noopener noreferrer">Open screenshot</a>}

@@ -6,10 +6,11 @@ import { parseTrade } from '../../functions/lib/trade-row';
 import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
 import { parseChallenge, parseProfiles, type Challenge, type Profile } from '../shared/prop';
-import { CLEARED_BEFORE, DELETED_KEEP_MS, parsePairs, SEEN_NOTE_KEEP_MS } from '../shared/settings';
+import { parseMt5Doc, type Mt5Doc } from '../shared/mt5';
+import { CLEARED_BEFORE, DEFAULT_TAGS, DELETED_KEEP_MS, parsePairs, parseTags, SEEN_NOTE_KEEP_MS, type Tags } from '../shared/settings';
 import { db } from './db';
 import { loggedInOrder } from './metrics';
-import { saveProfiles } from './settings';
+import { saveProfiles, saveTags } from './settings';
 import { sync } from './sync';
 import type { Trade } from './trade';
 
@@ -24,6 +25,8 @@ export interface Backup {
   trades: Trade[];
   weeks: Week[];
   challenges?: Challenge[]; // added with prop tracking; older backups have none
+  mt5?: Mt5Doc[]; // MT5 positions with your Inbox choices, and tag lists (added 2026-12-26)
+  tags?: Tags;
   images: { id: string; data: string }[]; // base64 bytes
   // Your versions that lost a sync conflict (db.conflicts), kept for reference only: restore does not apply them.
   conflicts?: unknown[];
@@ -34,7 +37,7 @@ export const isNewer = (local: { updated_at: string } | undefined, incoming: { u
 
 // CSV export.
 const COLS = ['id', 'mode', 'block', 'pair', 'direction', 'opened_at', 'closed_at', 'entry_price', 'sl', 'tp', 'exit_price', 'risk_pct', 'result_r',
-  'pnl', 'exit_reason', 'rules_followed', 'broken_rules', 'rules_version', 'notes', 'screenshot_url', 'logged_at'] as const;
+  'pnl', 'exit_reason', 'rules_followed', 'broken_rules', 'rules_version', 'notes', 'screenshot_url', 'logged_at', 'setup', 'mood', 'mistakes'] as const;
 
 function cell(v: unknown, text: boolean): string {
   if (v == null) return '';
@@ -52,9 +55,9 @@ export function tradesToCsv(trades: Trade[]): string {
   const rows = loggedInOrder(trades).map((t) => [
     t.id, t.mode, block.get(t.id), cell(t.pair, true), t.direction, t.opened_at, t.closed_at, t.entry_price, t.sl, t.tp, t.exit_price, t.risk_pct,
     t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', cell(t.broken_rules.join(';'), true), t.rules_version,
-    cell(t.notes, true), cell(t.screenshot_url, true), t.logged_at,
-  // Columns 3, 14, 16, 18, 19 (pair, exit_reason, broken_rules, notes, screenshot_url) were already escaped by cell(…, true) above.
-  ].map((v, i) => (typeof v === 'string' && [3, 14, 16, 18, 19].includes(i) ? v : cell(v, false))).join(','));
+    cell(t.notes, true), cell(t.screenshot_url, true), t.logged_at, cell(t.setup, true), cell(t.mood, true), cell(t.mistakes?.join(';'), true),
+  // Columns 3, 14, 16, 18, 19, 21–23 (pair, exit_reason, broken_rules, notes, screenshot_url, tags) were already escaped by cell(…, true) above.
+  ].map((v, i) => (typeof v === 'string' && [3, 14, 16, 18, 19, 21, 22, 23].includes(i) ? v : cell(v, false))).join(','));
   return [COLS.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
@@ -82,6 +85,9 @@ export function parseBackup(text: string) {
   const challenges = list('challenges').map((x, i) => {
     try { return parseChallenge(x, String((x as Challenge)?.id)); } catch (e) { throw new Error(`prop challenge ${i + 1}: ${(e as Error).message}`); }
   });
+  const mt5 = list('mt5').map((x, i) => {
+    try { return parseMt5Doc(x, String((x as Mt5Doc)?.id)); } catch (e) { throw new Error(`MT5 position ${i + 1}: ${(e as Error).message}`); }
+  });
   const images = list('images').map((x, i) => {
     const o = x as { id?: unknown; data?: unknown };
     try {
@@ -94,7 +100,8 @@ export function parseBackup(text: string) {
   });
   const pairs = Array.isArray(raw.pairs) && raw.pairs.length ? parsePairs(raw.pairs) : null;
   const profiles = Array.isArray(raw.profiles) ? parseProfiles(raw.profiles) : null;
-  return { trades, weeks, challenges, images, pairs, profiles, created_at: String(raw.created_at ?? '') };
+  const tags = raw.tags ? parseTags(raw.tags) : null;
+  return { trades, weeks, challenges, mt5, images, pairs, profiles, tags, created_at: String(raw.created_at ?? '') };
 }
 
 // Browser I/O.
@@ -125,7 +132,7 @@ export async function exportJson() {
 
 /** Full backup file. Screenshots not on this device are fetched from the server; returns how many could not be included. */
 export async function downloadBackup(): Promise<{ trades: number; weeks: number; images: number; missing: number }> {
-  const [trades, weeks, challenges, pairsRow, profilesRow, conflicts] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs'), db.meta.get('settings:prop_profiles'), db.conflicts.toArray()]);
+  const [trades, weeks, challenges, pairsRow, profilesRow, conflicts, mt5, tagsRow] = await Promise.all([db.trades.toArray(), db.weeks.toArray(), db.challenges.toArray(), db.meta.get('settings:pairs'), db.meta.get('settings:prop_profiles'), db.conflicts.toArray(), db.mt5.toArray(), db.meta.get('settings:tags')]);
   const ids = [...new Set(weeks.flatMap((w) => imageIdsOf(w.doc)))];
   const images: Backup['images'] = [];
   let missing = 0;
@@ -136,7 +143,8 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
   }
   const backup: Backup = {
     format: BACKUP_FORMAT, version: 1, created_at: new Date().toISOString(),
-    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], profiles: profilesRow ? JSON.parse(profilesRow.value) : [], trades, weeks, challenges, images, conflicts,
+    pairs: pairsRow ? JSON.parse(pairsRow.value) : [], profiles: profilesRow ? JSON.parse(profilesRow.value) : [], trades, weeks, challenges, mt5, images, conflicts,
+    ...(tagsRow && { tags: JSON.parse(tagsRow.value) as Tags }),
   };
   // Assembled from parts, screenshots last and one part each: years of screenshots never become one giant string
   // (browsers cap a string at about 512 MB). The file is the same JSON as before.
@@ -152,7 +160,7 @@ export async function downloadBackup(): Promise<{ trades: number; weeks: number;
 export async function restoreBackup(file: File) {
   const b = parseBackup(await file.text());
   const count = { trades: 0, weeks: 0, challenges: 0, images: 0, skipped: 0 };
-  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.challenges, db.challengeOutbox, db.images, db.imageOutbox], async () => {
+  await db.transaction('rw', [db.trades, db.outbox, db.weeks, db.weekOutbox, db.challenges, db.challengeOutbox, db.mt5, db.mt5Outbox, db.images, db.imageOutbox], async () => {
     for (const t of b.trades) {
       if (!isNewer(await db.trades.get(t.id), t)) { count.skipped++; continue; }
       await db.trades.put(t);
@@ -171,6 +179,11 @@ export async function restoreBackup(file: File) {
       await db.challengeOutbox.put({ id: c.id });
       count.challenges++;
     }
+    for (const d of b.mt5) {
+      if (!isNewer(await db.mt5.get(d.id), d)) continue;
+      await db.mt5.put(d);
+      await db.mt5Outbox.put({ id: d.id });
+    }
     for (const img of b.images) {
       if (await db.images.get(img.id)) continue;
       await db.images.put({ id: img.id, blob: new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: img.mime }), week_id: '' });
@@ -182,6 +195,7 @@ export async function restoreBackup(file: File) {
   // restored: backups hold whatever the default was that day, and would bring back pairs you stopped trading.
   const local = async (k: string) => (await db.meta.get(`settings:${k}`))?.value;
   if (b.profiles?.length) { const v = await local('prop_profiles'); if (!v || v === '[]') await saveProfiles(b.profiles).catch(() => {}); }
+  if (b.tags) { const v = await local('tags'); if (!v || v === JSON.stringify(DEFAULT_TAGS)) await saveTags(b.tags).catch(() => {}); }
   void sync();
   return count;
 }

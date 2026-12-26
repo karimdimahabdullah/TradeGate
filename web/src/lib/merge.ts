@@ -10,7 +10,9 @@
 // which is included in the full backup). Nothing is silently dropped.
 import { rMultiple, type Trade } from './trade';
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// A field an older copy doesn't have yet equals an empty one (null / []), so adding a field never looks like a change.
+const norm = (v: unknown) => (v == null || (Array.isArray(v) && !v.length) ? null : v);
+const same = (a: unknown, b: unknown) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 const SKIP = new Set<keyof Trade>(['id', 'created_at', 'updated_at', 'logged_at']); // logged_at follows state (below)
 
 export function mergeTrade(base: Trade | undefined, local: Trade, server: Trade): { merged: Trade; lost: string[] } {

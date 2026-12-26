@@ -6,10 +6,10 @@
 //| WebRequest for listed URL" and add your TradeGate address.       |
 //+------------------------------------------------------------------+
 #property copyright "TradeGate"
-#property version   "1.22"
+#property version   "1.23"
 #property strict
 
-const string EA_VERSION = "1.22";   // keep equal to #property version (shown in the panel title)
+const string EA_VERSION = "1.23";   // keep equal to #property version (shown in the panel title)
 input string TradeGateUrl       = "https://tradegate.cc.cd"; // TradeGate address
 input string AccessClientId     = "";                        // Cloudflare Access service token: Client ID
 input string AccessClientSecret = "";                        // Cloudflare Access service token: Client Secret
@@ -335,6 +335,26 @@ string JsonEscape(string s)
 
 string Num(double v, int digits) { return DoubleToString(v, digits); }
 
+//--- highest and lowest price while a position was open (server times), from 1-minute bars. The minutes holding the entry and
+//--- the exit are left out (they include prices from before and after the trade); the two fills themselves always count.
+//--- Bars are bid prices, so a sell's worst point misses the spread. False = MT5 has no 1-minute bars that far back.
+bool Extremes(string symbol, datetime from, datetime to, double a, double b, double &hi, double &lo)
+  {
+   hi = MathMax(a, b); lo = MathMin(a, b);
+   if(to - from < 120) return true;   // no full minute inside
+   MqlRates r[];
+   SymbolSelect(symbol, true);
+   int n = CopyRates(symbol, PERIOD_M1, from, to, r);
+   datetime first = (datetime)SeriesInfoInteger(symbol, PERIOD_M1, SERIES_FIRSTDATE);
+   if(n <= 0 || first == 0 || first > from) return false;
+   for(int i = 0; i < n; i++)
+     {
+      if(r[i].time < from || r[i].time + 60 > to) continue;
+      hi = MathMax(hi, r[i].high); lo = MathMin(lo, r[i].low);
+     }
+   return true;
+  }
+
 //--- one position as JSON from its deals; "" if it has no buy/sell entry deal
 string PositionJson(ulong position_id)
   {
@@ -343,6 +363,7 @@ string PositionJson(ulong position_id)
    int n = HistoryDealsTotal();
    string symbol = "", dir = "";
    long opened = 0, closed = 0;
+   datetime t_in = 0, t_out = 0;   // the same two times in server time (for the price bars)
    double open_price = 0, vol_in = 0, vol_out = 0, close_value = 0, profit = 0, sl = 0, tp = 0;
    double sl_in = 0, sl_now = 0;   // initial stop (entry deal) and the stop now / at the close (after trailing)
    for(int i = 0; i < n; i++)
@@ -358,7 +379,7 @@ string PositionJson(ulong position_id)
                 + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_FEE);
       if(entry == DEAL_ENTRY_IN)
         {
-         if(opened == 0) { opened = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME)); open_price = price; }
+         if(opened == 0) { t_in = (datetime)HistoryDealGetInteger(d, DEAL_TIME); opened = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME)); open_price = price; }
          symbol = HistoryDealGetString(d, DEAL_SYMBOL);
          dir = (type == DEAL_TYPE_BUY) ? "buy" : "sell";
          vol_in += vol;
@@ -369,6 +390,7 @@ string PositionJson(ulong position_id)
         {
          vol_out += vol;
          close_value += vol * price;
+         t_out = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
          closed = ToUtc((datetime)HistoryDealGetInteger(d, DEAL_TIME));
          if(HistoryDealGetDouble(d, DEAL_SL) > 0) sl_now = HistoryDealGetDouble(d, DEAL_SL);   // trailed stop at the close
          if(HistoryDealGetDouble(d, DEAL_TP) > 0) tp = HistoryDealGetDouble(d, DEAL_TP);
@@ -387,6 +409,9 @@ string PositionJson(ulong position_id)
    if(digits <= 0) digits = 5;
    string json = StringFormat("{\"position_id\":\"%I64u\",\"symbol\":\"%s\",\"direction\":\"%s\",\"opened_at\":%I64d,\"open_price\":%s,\"sl\":%s,\"sl_now\":%s,\"tp\":%s,\"lots\":%s",
                               position_id, JsonEscape(symbol), dir, opened, Num(open_price, digits), Num(sl, digits), Num(sl_now, digits), Num(tp, digits), Num(vol_in, 8));
+   double hi = 0, lo = 0;
+   if(is_closed && Extremes(symbol, t_in, t_out, open_price, close_value / vol_out, hi, lo))
+      json += StringFormat(",\"high\":%s,\"low\":%s", Num(hi, digits), Num(lo, digits));
    if(is_closed)
       json += StringFormat(",\"closed_at\":%I64d,\"close_price\":%s,\"profit\":%s", closed, Num(close_value / vol_out, digits), Num(profit, 2));
    else

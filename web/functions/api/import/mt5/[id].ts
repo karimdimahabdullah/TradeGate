@@ -1,4 +1,4 @@
-import type { InboxState } from '../../../../src/shared/mt5';
+import { parseMt5Doc, type InboxState } from '../../../../src/shared/mt5';
 import type { Env } from '../../../lib/env';
 import { docOf } from './index';
 
@@ -19,7 +19,15 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     .bind(b.inbox, b.trade_id ?? null, b.updated_at, new Date().toISOString(), id, b.updated_at).run();
   if (res.meta.changes === 0) {
     const row = await env.DB.prepare('SELECT id, doc, trade_id, inbox, created_at, updated_at FROM mt5_positions WHERE id = ?').bind(id).first<Parameters<typeof docOf>[0]>();
-    if (!row) return Response.json({ error: 'unknown position', code: 'gone' }, { status: 404 });
+    if (!row) {
+      // Restored from a backup into a database that lost it: the app sends the whole position, so store it with your Inbox choice.
+      let d;
+      try { d = parseMt5Doc(b, id); } catch { return Response.json({ error: 'unknown position', code: 'gone' }, { status: 404 }); }
+      const { id: _id, trade_id, inbox, created_at, updated_at, deleted_at: _del, ...doc } = d;
+      await env.DB.prepare('INSERT OR IGNORE INTO mt5_positions (id, doc, trade_id, inbox, created_at, updated_at, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, JSON.stringify(doc), trade_id, inbox, created_at, updated_at, new Date().toISOString()).run();
+      return Response.json({ ok: true });
+    }
     return Response.json({ error: 'server copy is newer', server: docOf(row) }, { status: 409 });
   }
   return Response.json({ ok: true });

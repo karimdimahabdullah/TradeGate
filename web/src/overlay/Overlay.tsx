@@ -5,7 +5,7 @@ import { db } from '../lib/db';
 import { isJson, usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, saveTrade, syncStatus } from '../lib/sync';
 import { ago, useQuotes } from '../lib/prices';
-import { autoPnl, evaluate } from '../lib/prop';
+import { autoPnl, evaluate, riskDollars } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { challengeFor, guessExitReason } from '../shared/mt5';
 import { fmtPrice } from '../shared/prices';
@@ -21,6 +21,7 @@ import { band, fmtR, money, num, toLocalInput, toNumber } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks } from '../lib/metrics';
 import { Field, SampleBoxes, Seg, UndoBar } from '../app/controls';
+import { TagPicker, type TagPatch } from '../app/Tags';
 import './overlay.css';
 
 type Step = 'setup' | 'entry' | 'details' | 'exit' | 'log';
@@ -295,6 +296,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     setSetup((s) => ({ ...s, ...p }));
     if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p }));
   };
+  const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(async () => {
+    const t = await db.trades.get(trade.id);
+    if (t) await saveTrade({ ...t, ...f(t) });
+  });
   const toggle = (id: string) => trade && rs && preOpen && run(() => saveTrade(toggleEntry(trade, id, rs)));
   const doOpen = (override: boolean) => run(async () => {
     if (!trade || !rs) return;
@@ -451,6 +456,17 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   );
   const ratio = det.entry && det.sl && det.tp ? rr(toNumber(det.entry), toNumber(det.sl), toNumber(det.tp)) : null;
   const missing = trade && rs ? missingEntry(trade, rs) : [];
+  // Before you open: what a stop-out costs, against what the account can still lose. Warns, never blocks.
+  const typed = (s: string) => { const n = toNumber(s); return s.trim() && Number.isFinite(n) ? n : null; };
+  const riskCheck = (() => {
+    if (!trade || !preOpen || !account || accountEval?.status !== 'ACTIVE') return null;
+    const risk = riskDollars({ ...trade, entry_price: typed(det.entry), sl: typed(det.sl), lots: typed(det.lots), risk_pct: typed(det.risk) }, accountEval.balance);
+    if (!risk) return null;
+    const open = active.filter((t) => t.state === 'OPEN' && t.account_id === account.id).reduce((a, t) => a + (riskDollars(t, accountEval.balance) ?? 0), 0);
+    const day = accountEval.dailyLeftToday ?? Infinity;
+    const left = Math.max(0, Math.min(day, accountEval.buffer));
+    return { risk, open, left, over: risk + open >= left, limit: day <= accountEval.buffer ? "today's loss limit" : 'the max drawdown' };
+  })();
 
   return (
     <div className="ov">
@@ -558,6 +574,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <p className={`hint${ratio != null && ratio < 2 ? ' bad' : ''}`}>
               RR {ratio != null && Number.isFinite(ratio) ? `${ratio.toFixed(2)} : 1` : '–'}{ratio != null && ratio < 2 ? ' (below 2:1, so E7 counts as broken)' : ''}
             </p>
+            {riskCheck && (riskCheck.over
+              ? <p className="banner err" role="alert">Too much risk: a stop-out costs {money(riskCheck.risk)}{riskCheck.open > 0 && ` plus ${money(riskCheck.open)} on open trades`}, but only {money(riskCheck.left)} is left before {riskCheck.limit}. It would fail {account!.name}.</p>
+              : <p className="hint">Risk <strong className="num">{money(riskCheck.risk)}</strong>{riskCheck.open > 0 && ` + ${money(riskCheck.open)} open`} · <span className="num">{money(riskCheck.left)}</span> left before {riskCheck.limit}</p>)}
+            {trade && <TagPicker value={trade} onChange={setTags} />}
             {confirmOverride ? (
               <div className="override" role="alertdialog" aria-label="Override confirmation">
                 <p><ShieldAlert className="icon" aria-hidden /> <strong>Not tradeable.</strong> Taking it logs a violation of:</p>
@@ -616,6 +636,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
                 ? <span className="bad"> · Violation: {trade.broken_rules.join(', ')}</span>
                 : <span className="ok"> · Rules followed</span>}
             </p>
+            <TagPicker value={trade} onChange={setTags} mistakes />
             <button className="btn btn-primary go" onClick={doLog}>Log trade <kbd>Enter</kbd></button>
           </>
         ))}

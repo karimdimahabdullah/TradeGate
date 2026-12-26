@@ -2,12 +2,14 @@
 // Used by api/trades, the MT5 import, notion.ts and backup restore. D1 has no arrays or booleans,
 // so the rule-id lists are stored as JSON text and `override` as 0/1.
 import type { Trade } from '../../src/lib/trade';
+import { MAX_TAG } from '../../src/shared/settings';
 
 // Every column of the trades table. A new trade field needs a migration AND an entry here, or it is silently dropped.
 export const COLUMNS = [
   'id', 'mode', 'pair', 'direction', 'state', 'rules_version', 'entry_ticked', 'override', 'broken_rules',
   'entry_price', 'sl', 'tp', 'risk_pct', 'opened_at', 'exit_price', 'closed_at', 'exit_reason', 'exit_ticked',
   'result_r', 'pnl', 'notes', 'screenshot_url', 'created_at', 'updated_at', 'logged_at', 'deleted_at', 'account_id', 'lots',
+  'setup', 'mood', 'mistakes',
 ] as const;
 
 export type Row = Record<(typeof COLUMNS)[number], string | number | null>;
@@ -47,13 +49,17 @@ export function parseTrade(input: unknown, urlId: string): Trade {
   for (const k of ['created_at', 'updated_at']) if (typeof b[k] !== 'string' || !ISO.test(b[k] as string)) throw new Error(`${k}: ISO UTC timestamp required`);
   for (const k of OPT_TIMES) if (b[k] != null && (typeof b[k] !== 'string' || !ISO.test(b[k] as string))) throw new Error(`${k}: ISO UTC timestamp or null`);
   str(b, 'exit_reason', 40, true);
+  str(b, 'setup', MAX_TAG, true);
+  str(b, 'mood', MAX_TAG, true);
+  const m = b.mistakes ?? [];
+  if (!Array.isArray(m) || m.length > 20 || !m.every((x) => typeof x === 'string' && x && x.length <= MAX_TAG)) throw new Error('mistakes: up to 20 tags');
   str(b, 'notes', 10_000, true);
   str(b, 'screenshot_url', 2_000, true);
   if (b.screenshot_url != null && !/^https?:\/\//i.test(b.screenshot_url as string)) throw new Error('screenshot_url: must be http(s)');
   if (b.account_id != null && (typeof b.account_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(b.account_id))) throw new Error('account_id: challenge UUID or null');
   if (b.lots != null && ((b.lots as number) <= 0 || (b.lots as number) > 10_000)) throw new Error('lots: above 0 and at most 10,000, or null');
   if (b.account_id != null && b.mode !== 'LIVE') throw new Error('account_id: only LIVE trades belong to a challenge');
-  return Object.fromEntries(COLUMNS.map((k) => [k, b[k] ?? null])) as unknown as Trade;
+  return { ...Object.fromEntries(COLUMNS.map((k) => [k, b[k] ?? null])), mistakes: m } as unknown as Trade;
 }
 
 export function toRow(t: Trade): Row {
@@ -62,6 +68,7 @@ export function toRow(t: Trade): Row {
     entry_ticked: JSON.stringify(t.entry_ticked),
     broken_rules: JSON.stringify(t.broken_rules),
     exit_ticked: JSON.stringify(t.exit_ticked),
+    setup: t.setup ?? null, mood: t.mood ?? null, mistakes: t.mistakes?.length ? JSON.stringify(t.mistakes) : null,
     override: t.override ? 1 : 0,
   };
 }
@@ -72,6 +79,7 @@ export function fromRow(r: Row): Trade {
     entry_ticked: JSON.parse(r.entry_ticked as string),
     broken_rules: JSON.parse(r.broken_rules as string),
     exit_ticked: JSON.parse(r.exit_ticked as string),
+    mistakes: r.mistakes ? JSON.parse(r.mistakes as string) : [],
     override: r.override === 1,
   };
 }
