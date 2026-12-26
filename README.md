@@ -111,6 +111,10 @@ Browser tests need Microsoft Edge and `npm install` once in `web/e2e`. They neve
 If you added a migration in `web/migrations/`, apply it **before** deploying:
 `npm run db:migrate:remote`.
 
+**Undo a bad deploy:** Cloudflare dashboard > Workers & Pages > tradegate > Deployments > an earlier one > *Rollback*.
+**Undo a bad database change:** `npx wrangler d1 time-travel info tradegate --timestamp=<before it>`, then the `restore` command it prints
+(this rolls the whole database back; download a full backup in Settings first).
+
 ## Release a new desktop installer
 
 ```powershell

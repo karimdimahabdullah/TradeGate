@@ -6,10 +6,10 @@ import { parseTrade } from '../../functions/lib/trade-row';
 import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
 import { parseChallenge, parseProfiles, type Challenge, type Profile } from '../shared/prop';
-import { CLEARED_BEFORE, DEFAULT_PAIRS, DELETED_KEEP_MS, parsePairs, RESTORE_DAYS, SEEN_NOTE_KEEP_MS } from '../shared/settings';
+import { CLEARED_BEFORE, DELETED_KEEP_MS, parsePairs, SEEN_NOTE_KEEP_MS } from '../shared/settings';
 import { db } from './db';
 import { loggedInOrder } from './metrics';
-import { savePairs, saveProfiles } from './settings';
+import { saveProfiles } from './settings';
 import { sync } from './sync';
 import type { Trade } from './trade';
 
@@ -178,10 +178,9 @@ export async function restoreBackup(file: File) {
       count.images++;
     }
   });
-  // Settings come back only where this device still has the defaults (a new device or database), so restoring an old
-  // backup never overwrites pairs or profiles you changed since.
+  // Profiles come back only where this device has none, so an old backup never overwrites newer ones. The pair list is never
+  // restored: backups hold whatever the default was that day, and would bring back pairs you stopped trading.
   const local = async (k: string) => (await db.meta.get(`settings:${k}`))?.value;
-  if (b.pairs) { const v = await local('pairs'); if (!v || v === JSON.stringify(DEFAULT_PAIRS)) await savePairs(b.pairs).catch(() => {}); }
   if (b.profiles?.length) { const v = await local('prop_profiles'); if (!v || v === '[]') await saveProfiles(b.profiles).catch(() => {}); }
   void sync();
   return count;
@@ -191,16 +190,15 @@ export async function restoreBackup(file: File) {
 export const isOldSeenNote = (n: { read_at: string | null; created_at: string }, now: number) =>
   !!n.read_at && n.created_at < new Date(now - SEEN_NOTE_KEEP_MS).toISOString();
 /**
- * Deleted trades and weeks leave this device once their restore window (RESTORE_DAYS) ends; the server keeps the
- * tombstone a year so other devices still learn of the delete. Deleted challenges stay a year here too.
+ * Deleted records stay a year here as on the server: hidden after RESTORE_DAYS, but restoring an old backup must still see
+ * that they were deleted, or it brings them back only for the server to refuse them.
  * Rows still waiting in an outbox are kept, so a delete that hasn't reached the server yet is not lost.
  * Seen alerts older than 90 days are removed too (unseen ones are always kept), and so is anything cleared before CLEARED_BEFORE.
  */
 export async function purgeLocal(now = Date.now()) {
   const cutoff = new Date(now - DELETED_KEEP_MS).toISOString();
-  const restoreEnd = new Date(now - RESTORE_DAYS * 86_400_000).toISOString();
   const deletedLongAgo = (x: { deleted_at: string | null }) => !!x.deleted_at && x.deleted_at < cutoff;
-  const pastRestore = (x: { deleted_at: string | null }) => !!x.deleted_at && (x.deleted_at < restoreEnd || x.deleted_at < CLEARED_BEFORE);
+  const gone = (x: { deleted_at: string | null }) => !!x.deleted_at && (x.deleted_at < cutoff || x.deleted_at < CLEARED_BEFORE);
   // Read-only scan first, so startup never waits on a write lock when nothing is old enough (the usual case).
   const purge = async <T extends { id: string }>(table: Table<T, string, any>, outbox: Table<{ id: string }, string, any>, old: (r: T) => boolean) => {
     const ids = (await table.filter(old).primaryKeys()) as string[];
@@ -210,8 +208,8 @@ export async function purgeLocal(now = Date.now()) {
       await table.bulkDelete(ids.filter((id) => !queued.has(id)));
     });
   };
-  await purge(db.trades, db.outbox, pastRestore);
-  await purge(db.weeks, db.weekOutbox, pastRestore);
+  await purge(db.trades, db.outbox, gone);
+  await purge(db.weeks, db.weekOutbox, gone);
   await purge(db.challenges, db.challengeOutbox, deletedLongAgo);
   await purge(db.notes, db.noteOutbox, (n) => isOldSeenNote(n, now) || n.created_at < CLEARED_BEFORE); // a "seen" not yet sent to the server is kept
 }

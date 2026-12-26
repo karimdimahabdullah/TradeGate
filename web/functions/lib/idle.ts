@@ -23,7 +23,7 @@ export async function warnIdle(env: Env) {
       env.DB.prepare('SELECT id, doc, trade_id, inbox FROM mt5_positions').all<{ id: string; doc: string; trade_id: string | null; inbox: string }>(),
     ]);
     const clocks = idleClocks(challenges.results.map(challengeOf), trades.results.map(fromRow), docs.results.map((r) => ({ ...JSON.parse(r.doc), id: r.id, trade_id: r.trade_id, inbox: r.inbox }) as Mt5Doc), new Date(now));
-    const notes = clocks.map((c) => idleNote(c, iso)).filter((n) => n != null);
+    const notes = clocks.filter((c) => c.challenge).map((c) => idleNote(c, iso)).filter((n) => n != null);
     // Yesterday's countdown is out of date, and after a trade all of it is: mark those seen so the bell shows only what's true now.
     await env.DB.prepare(`UPDATE notifications SET read_at = ?1, updated_at = ?1, synced_at = ?1 WHERE id LIKE 'idle:%' AND read_at IS NULL AND id NOT IN (SELECT value FROM json_each(?2))`)
       .bind(iso, JSON.stringify(notes.map((n) => n.id))).run();

@@ -25,6 +25,8 @@ ok((await beat()).ok, 'EA heartbeat accepted');
 for (let i = 0; i < 20 && !(await idle()).length; i++) await new Promise((r) => setTimeout(r, 250));
 ok((await idle())[0]?.title === '7 days left to place a trade', `heartbeat created the alert → ${JSON.stringify((await idle()).map((n) => [n.title, n.body]))}`);
 await beat();
+d1("UPDATE notifications SET created_at = '2026-12-01T00:00:00.000Z' WHERE id LIKE 'idle:%'");
+ok((await (await fetch(`${B}/api/notifications?recent=1`)).json()).notifications.some((n) => n.kind === 'idle' && n.title === '7 days left to place a trade'), 'a push that arrives late still gets the inactivity alert text');
 ok((await idle()).length === 1, 'the next heartbeat the same day does not repeat it');
 // the next day (trade moved back a day, 6-hour check due again)
 await trade(24.2); d1("DELETE FROM settings WHERE key = 'idle_last'"); await beat();

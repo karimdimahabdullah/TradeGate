@@ -2,7 +2,7 @@
 // Breaches are checked on the realized balance after each closed trade (no open-position swings: TradeGate
 // records no ticks). Status is decided by the first event (breach or pass) and then frozen; metrics keep running.
 import { DD_LABEL, IDLE_LIMIT, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
-import type { Mt5Doc } from '../shared/mt5';
+import { findMatch, type Mt5Doc } from '../shared/mt5';
 import type { Trade } from './trade';
 
 export type Status = 'ACTIVE' | 'PASSED' | 'FAILED';
@@ -73,12 +73,16 @@ const UNTRACKED = 'mt5:';
 /**
  * MT5 positions of this challenge's account that you dismissed in the Inbox, or whose TradeGate trade you deleted (closed on/after the start): not in your journal,
  * but they moved the real balance, so the rules count them (user choice). Pending ones are left to the mismatch warning.
+ * A position you also logged by hand (same pair, direction and times) counts once: through your trade.
  */
 export function untrackedFor(c: Challenge, docs: Mt5Doc[], trades: Trade[]): Trade[] {
   if (!c.mt5_login) return [];
   const kept = new Set(trades.filter((t) => !t.deleted_at).map((t) => t.id));
   const outside = (d: Mt5Doc) => d.inbox === 'dismissed' || (d.trade_id != null && !kept.has(d.trade_id));
-  return docs.filter((d) => d.login === c.mt5_login && outside(d) && d.closed_at && d.profit != null && tradingDay(d.closed_at, c.rules.day_boundary) >= c.start_date)
+  const mine = challengeTrades(c, trades);
+  const taken = new Set(docs.flatMap((d) => (d.trade_id ? [d.trade_id] : [])));
+  const byHand = (d: Mt5Doc) => { const t = findMatch(d, mine, c.id, taken); if (t) taken.add(t.id); return !!t; };
+  return docs.filter((d) => d.login === c.mt5_login && outside(d) && d.closed_at && d.profit != null && tradingDay(d.closed_at, c.rules.day_boundary) >= c.start_date && !byHand(d))
     .map((d) => ({
       id: `${UNTRACKED}${d.id}`, mode: 'LIVE', pair: d.pair, direction: d.direction, state: 'LOGGED', rules_version: 0, entry_ticked: [], override: false, broken_rules: [],
       entry_price: d.open_price, sl: d.sl, tp: d.tp, risk_pct: null, opened_at: d.opened_at, exit_price: d.close_price, closed_at: d.closed_at, exit_reason: null, exit_ticked: [],

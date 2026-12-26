@@ -14,7 +14,7 @@ self.addEventListener('push', (e) => {
     } catch { /* offline or signed out: generic alert below */ }
     // Changing an icon? Give it a NEW file name (badge-v3.png…): phones keep cached copies of notification images.
     const opts = (n) => ({ body: n.body, tag: n.id, icon: '/icon-192.png', badge: '/badge-v2.png', data: { url: n.url }, timestamp: Date.parse(n.created_at) });
-    if (!notes.length) return self.registration.showNotification('TradeGate', { body: 'New trade activity: open TradeGate to see it.', tag: 'tg-generic', icon: '/icon-192.png', badge: '/badge-v2.png', data: { url: '/trades' } });
+    if (!notes.length) return self.registration.showNotification('TradeGate', { body: 'You have a new alert: open TradeGate to see it.', tag: 'tg-generic', icon: '/icon-192.png', badge: '/badge-v2.png', data: { url: '/dashboard' } });
     const shown = await shownIds();
     const fresh = notes.filter((n) => !shown.includes(n.id)).reverse(); // oldest first
     // Chrome requires every push to show a notification (userVisibleOnly), or it may revoke the subscription.

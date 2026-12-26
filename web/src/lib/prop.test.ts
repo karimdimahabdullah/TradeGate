@@ -276,6 +276,16 @@ describe('untracked MT5 P&L (positions dismissed in the Inbox still moved the pr
     expect(e.balance).toBeCloseTo(50_000 - 109);
     expect(e).toMatchObject({ untrackedCount: 2, trades: 1 });
   });
+  test('a position you logged by hand counts once, whether its MT5 copy was dismissed or its trade deleted', () => {
+    const at = '2026-12-02T10:00:00.000Z', near = '2026-12-02T10:05:00.000Z';
+    const hand = t(-200, near);
+    for (const extra of [{ inbox: 'dismissed' as const }, { inbox: 'logged' as const, trade_id: 'deleted' }]) {
+      expect(evaluate(c, [hand], undefined, [pos('1', -200, at, extra)]).balance).toBeCloseTo(50_000 - 200);
+      // one hand-logged trade stands for one position only
+      expect(evaluate(c, [hand], undefined, [pos('1', -200, at, extra), pos('2', -50, at, extra)]).balance).toBeCloseTo(50_000 - 250);
+    }
+    expect(evaluate(c, [t(-200, '2026-12-02T14:00:00.000Z')], undefined, [pos('1', -200, at)]).balance).toBeCloseTo(50_000 - 400); // hours apart: two trades
+  });
   test('they move balance, drawdown, daily loss and trading days, but not R or the trade count', () => {
     const e = evaluate(c, [t(200, '2026-12-03T10:00:00.000Z')], undefined, [pos('1', 178.96, '2026-12-02T10:00:00.000Z'), pos('2', -1_100, '2026-12-04T10:00:00.000Z')]);
     expect(e.balance).toBeCloseTo(50_000 + 178.96 + 200 - 1_100);
@@ -323,7 +333,7 @@ describe('idleClocks (30-day inactivity limit)', () => {
   });
   test('alert: none while ok, then a new one each day, and one last when the limit has passed', () => {
     expect(idleNote(one(10), 'now')).toBeNull();
-    expect(idleNote(one(23), 'now')).toMatchObject({ id: `idle:c1:${last}:7`, title: '7 days left to place a trade', body: 'Test 50K: trade by Fri 1 Jan or the firm may suspend it for inactivity.' });
+    expect(idleNote(one(23), 'now')).toMatchObject({ id: `idle:c1:${last}:30:7`, title: '7 days left to place a trade', body: 'Test 50K: trade by Fri 1 Jan or the firm may suspend it for inactivity.' });
     expect([23, 23.5, 24, 25, 26, 27, 28, 29, 30, 31, 40].map((d) => idleNote(one(d), 'now')!.id.split(':').at(-1))).toEqual(['7', '7', '6', '5', '4', '3', '2', '1', '0', '0', '0']);
     expect(idleNote(one(31), 'now')).toMatchObject({ title: '31 days without a trade' });
   });
