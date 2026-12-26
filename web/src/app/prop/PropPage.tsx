@@ -9,7 +9,7 @@ import { LineChart } from '../dashboard/charts';
 import { saveChallenge } from '../../lib/sync';
 import type { Trade } from '../../lib/trade';
 import {
-  DAY_LABEL, DD_LABEL, PRESETS, presetRules, tradingDay, type Challenge, type ChallengeRules, type DayBoundary, type DrawdownType, type Profile, type Txn,
+  DAY_LABEL, DD_LABEL, IDLE_LIMIT, PRESETS, presetRules, tradingDay, type Challenge, type ChallengeRules, type DayBoundary, type DrawdownType, type Profile, type Txn,
 } from '../../shared/prop';
 import { Placeholder, Shell } from '../Shell';
 import { useMt5Account } from '../mt5/Mt5';
@@ -40,8 +40,8 @@ export function PropPage() {
     addEventListener('popstate', back);
     return () => removeEventListener('popstate', back);
   }, []);
-  const dismissed = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []) ?? []; // MT5 P&L not in the journal
-  const evals = useMemo(() => new Map((challenges ?? []).map((c) => [c.id, evaluate(c, trades, undefined, dismissed)])), [challenges, trades, dismissed]);
+  const mt5 = useLive(() => db.mt5.toArray(), []) ?? []; // evaluate() adds the MT5 P&L that is not in the journal
+  const evals = useMemo(() => new Map((challenges ?? []).map((c) => [c.id, evaluate(c, trades, undefined, mt5)])), [challenges, trades, mt5]);
 
   if (view.kind === 'edit') {
     const existing = view.id ? challenges?.find((c) => c.id === view.id) : undefined;
@@ -184,8 +184,10 @@ function Mt5Balance({ login, calculated }: { login: string | null | undefined; c
   const { live, pending } = useMt5Account(login);
   if (!live) return null;
   const off = Math.abs(live.balance - calculated) >= 0.01;
+  const stale = Date.now() - Date.parse(live.at) > 10 * 60_000; // the EA reports every minute while MT5 is open
   return <>
-    <span>MT5 balance {money(live.balance)}{live.equity != null ? ` · equity ${money(live.equity)}` : ''} · updated {new Date(live.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
+    <span>MT5 balance {money(live.balance)}{live.equity != null ? ` · equity ${money(live.equity)}` : ''} · updated {new Date(live.at).toLocaleString(undefined, { ...(stale && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })}</span>
+    {stale && <span className="t-warn" role="note">MT5 is not sending updates. Open MT5 with TradeGateSync running to refresh.</span>}
     {off && <span className="bad" role="note">
       Differs by {money(live.balance - calculated, true)}. {pending > 0
         ? `${pending} MT5 trade${pending > 1 ? 's' : ''} not logged yet: Trades → MT5 Inbox.`
@@ -248,7 +250,7 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
         </Widget>
         <Widget title="Current balance" value={money(e.balance)} tone={e.netPnl >= 0 ? 't-ok' : 't-bad'}>
           <span>{money(r.start_balance)} start · {money(e.netPnl, true)} net</span>
-          {e.untrackedCount > 0 && <span>Includes {money(e.untrackedPnl, true)} from {e.untrackedCount} MT5 trade{e.untrackedCount > 1 ? 's' : ''} dismissed in the Inbox (not in your journal)</span>}
+          {e.untrackedCount > 0 && <span>Includes {money(e.untrackedPnl, true)} from {e.untrackedCount} MT5 trade{e.untrackedCount > 1 ? 's' : ''} not in your journal (dismissed or deleted)</span>}
           <Mt5Balance login={c.mt5_login} calculated={e.balance} />
         </Widget>
         <Widget title="Worst drawdown" value={money(e.worstDD)}>
@@ -385,6 +387,10 @@ function RulesFields({ r, set }: { r: ChallengeRules; set: (r: ChallengeRules) =
         <input inputMode="numeric" value={String(r.min_days)} onChange={(e) => set({ ...r, min_days: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
         <small className="muted"> </small>
       </label>
+      <label className="field"><span>Inactivity limit (days)</span>
+        <input inputMode="numeric" value={r.inactivity_days === 0 ? '' : String(r.inactivity_days ?? IDLE_LIMIT)} onChange={(e) => set({ ...r, inactivity_days: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+        <small className="muted">Days without a trade before the firm suspends the account</small>
+      </label>
       <label className="field"><span>Consistency: best day ≤ % of profit <small className="muted">(empty = none)</small></span>
         <input inputMode="decimal" value={s(r.consistency_pct)} onChange={(e) => set({ ...r, consistency_pct: num(e.target.value) })} />
         <small className="muted"> </small>
@@ -506,6 +512,7 @@ function ChallengeForm({ existing, onDone }: { existing?: Challenge; onDone: (id
     if (!c.name.trim()) return setErr('Give the challenge a name.');
     if (!(r.start_balance > 0) || !(r.max_dd > 0)) return setErr('Starting balance and max drawdown must be above 0.');
     if ([r.daily_loss, r.profit_target, r.lock_level].some((v) => v != null && !(v >= 0))) return setErr('Amounts must be numbers (or empty).');
+    if (r.inactivity_days != null && !(r.inactivity_days >= 1 && r.inactivity_days <= 365)) return setErr('Inactivity limit must be between 1 and 365 days.');
     if (r.consistency_pct != null && !(r.consistency_pct > 0 && r.consistency_pct <= 100)) return setErr('Consistency must be between 1 and 100.');
     const now = new Date().toISOString();
     const saved = await saveChallenge({ ...c, name: c.name.trim(), created_at: existing?.created_at ?? now, updated_at: now, deleted_at: null });

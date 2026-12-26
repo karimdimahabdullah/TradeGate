@@ -180,11 +180,11 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const [setup, setSetup] = useState<{ mode: Mode; pair: string; direction: Direction; account_id?: string | null }>({ mode: 'LIVE', pair: '', direction: 'long' });
   // Prop challenges a LIVE trade can belong to (active ones; a trade already on a challenge keeps showing it).
   const challengesQ = useLive(() => db.challenges.filter((c) => !c.deleted_at).toArray(), []);
-  const dismissedQ = useLive(() => db.mt5.where('inbox').equals('dismissed').toArray(), []); // still count on prop accounts
+  const mt5Q = useLive(() => db.mt5.toArray(), []); // positions outside the journal still count on prop accounts
   const challenges = challengesQ ?? [];
   // One evaluation per challenge per data change (each replays the account's whole history), not several per render.
-  const evals = useMemo(() => new Map((challengesQ ?? []).map((c) => [c.id, evaluate(c, allTradesQ ?? [], undefined, dismissedQ ?? [])])),
-    [challengesQ, allTradesQ, dismissedQ]);
+  const evals = useMemo(() => new Map((challengesQ ?? []).map((c) => [c.id, evaluate(c, allTradesQ ?? [], undefined, mt5Q ?? [])])),
+    [challengesQ, allTradesQ, mt5Q]);
   const isActive = (id: string) => evals.get(id)?.status === 'ACTIVE';
   const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;

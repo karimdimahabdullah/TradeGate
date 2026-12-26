@@ -124,7 +124,7 @@ export function AlertsPanel() {
   return (
     <section className="card panel" aria-labelledby="alerts-h">
       <h2 id="alerts-h">Alerts</h2>
-      <p className="muted">Get a notification when MT5 opens or closes a checklist trade (closed: mark the exit rules and log it), when a closed MT5 position lands in the Inbox, when a trade is logged on another device, and when a prop account has a week left before 30 days without a trade. Alerts also collect under the bell, and new trades show <strong>New</strong> until you open them.</p>
+      <p className="muted">Get a notification when MT5 opens or closes a checklist trade (closed: mark the exit rules and log it), when a closed MT5 position lands in the Inbox, when a trade is logged on another device, and every day of the last week before a prop account reaches its inactivity limit (30 days without a trade, or the limit in its rules). Alerts also collect under the bell, and new trades show <strong>New</strong> until you open them.</p>
       <p className="mt5-status" role="status">{state == null ? 'Checking…' : <span className={state === 'on' ? 'ok' : state === 'off' ? '' : 'bad'}>{STATE_TEXT[state]}</span>}</p>
       <div className="row">
         {state === 'on'

@@ -38,7 +38,7 @@ try {
   // dismiss it in the Inbox → it still counts on the challenge, so the balance now matches MT5
   await fetch(`${B}/api/import/mt5/${LOGIN}-${PID}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ inbox: 'dismissed', trade_id: null, updated_at: new Date(Date.now() + 5000).toISOString() }) });
   await p.evaluate(() => dispatchEvent(new Event('focus')));
-  await p.waitForFunction(() => document.body.innerText.includes('Includes +$100.50 from 1 MT5 trade dismissed in the Inbox'), { timeout: 20000 });
+  await p.waitForFunction(() => document.body.innerText.includes('Includes +$100.50 from 1 MT5 trade not in your journal (dismissed or deleted)'), { timeout: 20000 });
   const t2 = await p.evaluate(() => document.body.innerText);
   ok(t2.includes('$5,100.50') && !t2.includes('Differs by'), 'dismissed MT5 trade counts on the challenge: balance $5,100.50 matches MT5, no warning');
   ok(t2.includes('$299.50 to go · pass at $5,400.00'), 'profit target: amount to go and the passing balance');

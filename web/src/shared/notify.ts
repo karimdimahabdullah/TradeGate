@@ -45,13 +45,13 @@ export function loggedNote(prev: Pick<Trade, 'state'> | null | undefined, next: 
   return note({ id: `logged:${next.id}`, kind: 'logged', title: `${next.pair} ${dir(next.direction)} logged · ${fmtR(next.result_r)}`, body: next.pnl == null ? 'Added to your trade log.' : `Added to your trade log${usd(next.pnl)}.`, url: `/trades?t=${next.id}`, trade_id: next.id, mt5_id: null, device }, now);
 }
 
-/** An account has a week or less before the firm's inactivity limit. One alert per idle stretch: the id holds the last trade's time. */
+/** An account has a week or less before the firm's inactivity limit. One alert a day: the id holds the last trade's time and the days left (0 = the limit passed, said once). */
 export function idleNote(c: IdleClock, now: string): Note | null {
   if (c.state === 'ok') return null;
   const by = new Date(c.deadline).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   return note({
-    id: `idle:${c.challenge?.id ?? 'live'}:${c.since}`, kind: 'idle', url: '/dashboard', trade_id: null, mt5_id: null,
+    id: `idle:${c.challenge?.id ?? 'live'}:${c.since}:${c.left}`, kind: 'idle', url: '/dashboard', trade_id: null, mt5_id: null,
     title: c.state === 'over' ? `${c.days} days without a trade` : `${c.left} day${c.left === 1 ? '' : 's'} left to place a trade`,
-    body: `${c.challenge?.name ?? 'Your account'}: ${c.state === 'over' ? 'the 30-day limit has passed. Check with the firm.' : `trade by ${by} or the firm may suspend it for inactivity.`}`,
+    body: `${c.challenge?.name ?? 'Your account'}: ${c.state === 'over' ? `the ${c.limit}-day limit has passed. Check with the firm.` : `trade by ${by} or the firm may suspend it for inactivity.`}`,
   }, now);
 }

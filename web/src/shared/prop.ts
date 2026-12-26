@@ -12,6 +12,9 @@ export const DAY_LABEL: Record<DayBoundary, string> = {
   utc: 'Midnight UTC (Accra)', ny17: '17:00 New York', prague: 'Midnight Prague (FTMO)', mt5: 'Midnight MT5 server (GMT+2/+3)',
 };
 
+/** Days without a trade before most firms suspend an account; each account can set its own (rules.inactivity_days). */
+export const IDLE_LIMIT = 30;
+
 /** All money in account currency ($). null = rule not used. */
 export interface ChallengeRules {
   start_balance: number;
@@ -21,6 +24,7 @@ export interface ChallengeRules {
   daily_loss: number | null;
   profit_target: number | null; // null for funded accounts
   min_days: number;
+  inactivity_days?: number; // missing (accounts saved before 2026-12-26) = IDLE_LIMIT
   consistency_pct: number | null; // best day ≤ this % of total profit
   day_boundary: DayBoundary;
 }
@@ -141,6 +145,8 @@ export function parseRules(v: unknown): ChallengeRules {
   if (!Object.hasOwn(DD_LABEL, String(r.dd_type))) throw new Error('rules.dd_type: unknown drawdown type');
   if (!Object.hasOwn(DAY_LABEL, String(r.day_boundary))) throw new Error('rules.day_boundary: unknown day boundary');
   if (!Number.isInteger(r.min_days) || (r.min_days as number) < 0 || (r.min_days as number) > 365) throw new Error('rules.min_days: 0–365');
+  const idle = r.inactivity_days ?? IDLE_LIMIT;
+  if (!Number.isInteger(idle) || (idle as number) < 1 || (idle as number) > 365) throw new Error('rules.inactivity_days: 1–365');
   if (r.consistency_pct != null && (typeof r.consistency_pct !== 'number' || r.consistency_pct <= 0 || r.consistency_pct > 100)) throw new Error('rules.consistency_pct: 1–100 or empty');
   const start = money(r.start_balance, 'rules.start_balance')!;
   if (start <= 0) throw new Error('rules.start_balance: must be above 0');
@@ -149,7 +155,7 @@ export function parseRules(v: unknown): ChallengeRules {
   return {
     start_balance: start, max_dd: max, dd_type: r.dd_type as DrawdownType, lock_level: money(r.lock_level, 'rules.lock_level', true),
     daily_loss: money(r.daily_loss, 'rules.daily_loss', true), profit_target: money(r.profit_target, 'rules.profit_target', true),
-    min_days: r.min_days as number, consistency_pct: (r.consistency_pct as number | null) ?? null, day_boundary: r.day_boundary as DayBoundary,
+    min_days: r.min_days as number, ...(r.inactivity_days == null ? {} : { inactivity_days: idle as number }), consistency_pct: (r.consistency_pct as number | null) ?? null, day_boundary: r.day_boundary as DayBoundary,
   };
 }
 

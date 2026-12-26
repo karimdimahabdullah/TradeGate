@@ -1,4 +1,4 @@
-// Inactivity warning: alerts (bell + push) when an account has 7 days or less before the 30-day no-trade limit.
+// Inactivity warning: one alert a day (bell + push) while an account has 7 days or less before its no-trade limit (30 days unless its rules say otherwise).
 // Pages Functions have no cron, so this piggybacks on the EA's heartbeat (MT5 open) and on sync pulls (TradeGate open).
 // shortcut: with both closed for the whole last week nothing runs; move it to a Worker with a cron trigger if that happens.
 import { idleClocks } from '../../src/lib/prop';
@@ -20,12 +20,15 @@ export async function warnIdle(env: Env) {
     const [challenges, trades, docs] = await Promise.all([
       env.DB.prepare('SELECT id, doc, created_at, updated_at, deleted_at FROM challenges WHERE deleted_at IS NULL').all<ChallengeRow>(),
       env.DB.prepare("SELECT * FROM trades WHERE mode = 'LIVE' AND deleted_at IS NULL").all<Row>(),
-      env.DB.prepare('SELECT doc, inbox FROM mt5_positions').all<{ doc: string; inbox: string }>(),
+      env.DB.prepare('SELECT id, doc, trade_id, inbox FROM mt5_positions').all<{ id: string; doc: string; trade_id: string | null; inbox: string }>(),
     ]);
-    const clocks = idleClocks(challenges.results.map(challengeOf), trades.results.map(fromRow), docs.results.map((r) => ({ ...JSON.parse(r.doc), inbox: r.inbox }) as Mt5Doc), new Date(now));
+    const clocks = idleClocks(challenges.results.map(challengeOf), trades.results.map(fromRow), docs.results.map((r) => ({ ...JSON.parse(r.doc), id: r.id, trade_id: r.trade_id, inbox: r.inbox }) as Mt5Doc), new Date(now));
     const notes = clocks.map((c) => idleNote(c, iso)).filter((n) => n != null);
+    // Yesterday's countdown is out of date, and after a trade all of it is: mark those seen so the bell shows only what's true now.
+    await env.DB.prepare(`UPDATE notifications SET read_at = ?1, updated_at = ?1, synced_at = ?1 WHERE id LIKE 'idle:%' AND read_at IS NULL AND id NOT IN (SELECT value FROM json_each(?2))`)
+      .bind(iso, JSON.stringify(notes.map((n) => n.id))).run();
     if (!notes.length) return;
     const saved = await env.DB.batch(noteStmts(env, notes));
-    if (saved.some((r) => r.meta.changes > 0)) await wakeDevices(env); // already alerted for this stretch: stay quiet
+    if (saved.some((r) => r.meta.changes > 0)) await wakeDevices(env); // already alerted today: stay quiet
   } catch (e) { console.error('inactivity check failed', e); } // visible in Cloudflare Workers Logs
 }

@@ -264,9 +264,17 @@ describe('untracked MT5 P&L (positions dismissed in the Inbox still moved the pr
       pos('3', 70, '2026-12-02T11:00:00.000Z', { inbox: 'pending' }), // still waiting: the mismatch warning covers it
       pos('4', 30, '2026-12-02T12:00:00.000Z', { login: '888' }), // another account
       pos('5', 20, '2026-12-02T13:00:00.000Z', { closed_at: null }),
-    ]);
+    ], []);
     expect(list.map((x) => x.pnl)).toEqual([100]);
-    expect(untrackedFor({ ...c, mt5_login: null }, [pos('1', 100, '2026-12-02T10:00:00.000Z')])).toEqual([]);
+    expect(untrackedFor({ ...c, mt5_login: null }, [pos('1', 100, '2026-12-02T10:00:00.000Z')], [])).toEqual([]);
+  });
+  test('deleting a trade from TradeGate keeps its MT5 result on the balance; a kept trade is not counted twice', () => {
+    const at = '2026-12-02T10:00:00.000Z';
+    const kept = t(-40, at), deleted = t(-38.5, at, { deleted_at: at });
+    const docs = [pos('1', -40, at, { inbox: 'linked', trade_id: kept.id }), pos('2', -38.5, at, { inbox: 'linked', trade_id: deleted.id }), pos('3', -30.5, at, { inbox: 'logged', trade_id: 'purged' })];
+    const e = evaluate(c, [kept, deleted], undefined, docs);
+    expect(e.balance).toBeCloseTo(50_000 - 109);
+    expect(e).toMatchObject({ untrackedCount: 2, trades: 1 });
   });
   test('they move balance, drawdown, daily loss and trading days, but not R or the trade count', () => {
     const e = evaluate(c, [t(200, '2026-12-03T10:00:00.000Z')], undefined, [pos('1', 178.96, '2026-12-02T10:00:00.000Z'), pos('2', -1_100, '2026-12-04T10:00:00.000Z')]);
@@ -291,6 +299,15 @@ describe('idleClocks (30-day inactivity limit)', () => {
     expect(one(30)).toMatchObject({ left: 0, state: 'over' });
     expect(one(45)).toMatchObject({ days: 45, left: 0, state: 'over' });
   });
+  test('an account with its own limit follows it; saved accounts without one get 30', () => {
+    expect(one(6, ch({ inactivity_days: 14 }))).toMatchObject({ limit: 14, left: 8, state: 'ok' });
+    expect(one(7, ch({ inactivity_days: 14 }))).toMatchObject({ left: 7, state: 'warn', deadline: '2026-12-16T10:00:00.000Z' });
+    expect(one(52, ch({ inactivity_days: 60 }))).toMatchObject({ left: 8, state: 'ok' });
+    expect(idleNote(one(14, ch({ inactivity_days: 14 })), 'now')!.body).toBe('Test 50K: the 14-day limit has passed. Check with the firm.');
+    expect(one(23).limit).toBe(30);
+    expect(parseRules({ ...base, inactivity_days: 14 }).inactivity_days).toBe(14);
+    for (const bad of [0, 366, 1.5, '14']) expect(() => parseRules({ ...base, inactivity_days: bad })).toThrow(/inactivity_days/);
+  });
   test('only this account\'s own real entries reset its clock', () => {
     const later = after(5).toISOString();
     const other = [t(10, last), t(1, later, { account_id: null }), t(1, later, { mode: 'BACKTEST' }), t(1, later, { deleted_at: later }), t(1, after(99).toISOString())];
@@ -304,9 +321,10 @@ describe('idleClocks (30-day inactivity limit)', () => {
     expect(idleClocks([ch({ profit_target: 5 })], [t(10, last)], [], after(3))).toMatchObject([{ challenge: null, days: 3 }]); // passed
     expect(idleClocks([], [], [])).toEqual([]);
   });
-  test('alert: none while ok, then one id per idle stretch', () => {
+  test('alert: none while ok, then a new one each day, and one last when the limit has passed', () => {
     expect(idleNote(one(10), 'now')).toBeNull();
-    expect(idleNote(one(23), 'now')).toMatchObject({ id: `idle:c1:${last}`, title: '7 days left to place a trade', body: 'Test 50K: trade by Fri 1 Jan or the firm may suspend it for inactivity.' });
-    expect(idleNote(one(31), 'now')).toMatchObject({ id: `idle:c1:${last}`, title: '31 days without a trade' });
+    expect(idleNote(one(23), 'now')).toMatchObject({ id: `idle:c1:${last}:7`, title: '7 days left to place a trade', body: 'Test 50K: trade by Fri 1 Jan or the firm may suspend it for inactivity.' });
+    expect([23, 23.5, 24, 25, 26, 27, 28, 29, 30, 31, 40].map((d) => idleNote(one(d), 'now')!.id.split(':').at(-1))).toEqual(['7', '7', '6', '5', '4', '3', '2', '1', '0', '0', '0']);
+    expect(idleNote(one(31), 'now')).toMatchObject({ title: '31 days without a trade' });
   });
 });

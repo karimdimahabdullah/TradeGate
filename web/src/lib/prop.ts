@@ -1,7 +1,7 @@
 // Prop-challenge compliance engine: replays a challenge's closed trades in close order against its rules.
 // Breaches are checked on the realized balance after each closed trade (no open-position swings: TradeGate
 // records no ticks). Status is decided by the first event (breach or pass) and then frozen; metrics keep running.
-import { DD_LABEL, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
+import { DD_LABEL, IDLE_LIMIT, tradingDay, type Challenge, type ChallengeRules } from '../shared/prop';
 import type { Mt5Doc } from '../shared/mt5';
 import type { Trade } from './trade';
 
@@ -13,7 +13,7 @@ export interface Evaluation {
   tradingDays: number; targetPct: number | null; dailyWorstDip: number; dailyBreachDays: number; dailyLeftToday: number | null;
   consistency: { score: number | null; ok: boolean; needed: number } | null;
   rTotal: number; rAvg: number; trades: number; missingDollars: number; days: DayPoint[];
-  untrackedPnl: number; untrackedCount: number; // MT5 positions dismissed in the Inbox (not journaled, still real P&L)
+  untrackedPnl: number; untrackedCount: number; // MT5 positions dismissed in the Inbox or whose trade you deleted (not journaled, still real P&L)
 }
 
 const METALS: Record<string, number> = { XAU: 100, XAG: 5_000, XPT: 50, XPD: 100 }; // units per standard lot
@@ -71,12 +71,14 @@ function consistency(r: ChallengeRules, dayProfits: number[], total: number) {
 
 const UNTRACKED = 'mt5:';
 /**
- * MT5 positions of this challenge's account that you dismissed in the Inbox (closed on/after the start): not in your journal,
+ * MT5 positions of this challenge's account that you dismissed in the Inbox, or whose TradeGate trade you deleted (closed on/after the start): not in your journal,
  * but they moved the real balance, so the rules count them (user choice). Pending ones are left to the mismatch warning.
  */
-export function untrackedFor(c: Challenge, docs: Mt5Doc[]): Trade[] {
+export function untrackedFor(c: Challenge, docs: Mt5Doc[], trades: Trade[]): Trade[] {
   if (!c.mt5_login) return [];
-  return docs.filter((d) => d.login === c.mt5_login && d.inbox === 'dismissed' && d.closed_at && d.profit != null && tradingDay(d.closed_at, c.rules.day_boundary) >= c.start_date)
+  const kept = new Set(trades.filter((t) => !t.deleted_at).map((t) => t.id));
+  const outside = (d: Mt5Doc) => d.inbox === 'dismissed' || (d.trade_id != null && !kept.has(d.trade_id));
+  return docs.filter((d) => d.login === c.mt5_login && outside(d) && d.closed_at && d.profit != null && tradingDay(d.closed_at, c.rules.day_boundary) >= c.start_date)
     .map((d) => ({
       id: `${UNTRACKED}${d.id}`, mode: 'LIVE', pair: d.pair, direction: d.direction, state: 'LOGGED', rules_version: 0, entry_ticked: [], override: false, broken_rules: [],
       entry_price: d.open_price, sl: d.sl, tp: d.tp, risk_pct: null, opened_at: d.opened_at, exit_price: d.close_price, closed_at: d.closed_at, exit_reason: null, exit_ticked: [],
@@ -150,7 +152,7 @@ function replay(r: ChallengeRules, trades: Trade[], dollars: (t: Trade) => numbe
 }
 
 export function evaluate(c: Challenge, trades: Trade[], now?: Date, mt5: Mt5Doc[] = []): Evaluation {
-  return replay(c.rules, [...challengeTrades(c, trades), ...untrackedFor(c, mt5)], (t) => tradeDollars(t, c.rules.start_balance), now);
+  return replay(c.rules, [...challengeTrades(c, trades), ...untrackedFor(c, mt5, trades)], (t) => tradeDollars(t, c.rules.start_balance), now);
 }
 
 /**
@@ -195,11 +197,10 @@ export function equityCurve(c: Challenge, e: Evaluation, include: { deposits: bo
 }
 
 const DAY = 86_400_000;
-/** Prop firms suspend an account after 30 days without a trade; TradeGate warns when 7 are left. */
-export const IDLE_LIMIT = 30;
+/** TradeGate warns when this many days are left before the account's inactivity limit. */
 export const IDLE_WARN = 7;
 /** `since` = the last trade's entry, or the challenge's start when it has none (`traded` false). `left` stops at 0. */
-export interface IdleClock { challenge: Challenge | null; since: string; traded: boolean; days: number; left: number; deadline: string; state: 'ok' | 'warn' | 'over' }
+export interface IdleClock { challenge: Challenge | null; since: string; traded: boolean; limit: number; days: number; left: number; deadline: string; state: 'ok' | 'warn' | 'over' }
 
 /**
  * Inactivity clock per ACTIVE challenge: a trade on another account doesn't keep this one alive. With no active
@@ -214,12 +215,12 @@ export function idleClocks(challenges: Challenge[], trades: Trade[], docs: Mt5Do
     const since = traded ? last : start;
     if (!since) return null;
     const days = Math.max(0, Math.floor((now.getTime() - Date.parse(since)) / DAY));
-    const left = Math.max(0, IDLE_LIMIT - days);
-    return { challenge, since, traded, days, left, deadline: new Date(Date.parse(since) + IDLE_LIMIT * DAY).toISOString(), state: left === 0 ? 'over' : left <= IDLE_WARN ? 'warn' : 'ok' };
+    const limit = challenge?.rules.inactivity_days ?? IDLE_LIMIT;
+    const left = Math.max(0, limit - days);
+    return { challenge, since, traded, limit, days, left, deadline: new Date(Date.parse(since) + limit * DAY).toISOString(), state: left === 0 ? 'over' : left <= IDLE_WARN ? 'warn' : 'ok' };
   };
   const live = trades.filter((t) => t.mode === 'LIVE' && !t.deleted_at);
-  const dismissed = docs.filter((d) => d.inbox === 'dismissed');
-  const active = challenges.filter((c) => !c.deleted_at && evaluate(c, live, now, dismissed).status === 'ACTIVE');
+  const active = challenges.filter((c) => !c.deleted_at && evaluate(c, live, now, docs).status === 'ACTIVE');
   const clocks = active.length
     ? active.map((c) => clock(c, [...live.filter((t) => t.account_id === c.id).map((t) => t.opened_at), ...docs.filter((d) => c.mt5_login && d.login === c.mt5_login).map((d) => d.opened_at)]))
     : [clock(null, [...live, ...docs].map((x) => x.opened_at))];
