@@ -562,7 +562,7 @@ void QueueSince(datetime from)
 
 string LastOkKey() { return "TradeGateSync_lastok_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
 //--- "23": 1.23 added the highest/lowest price, so its first run sends the whole history once more (no Resend all needed)
-string BackfillFlag() { return "TradeGateSync_backfilled23_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
+string BackfillFlag() { return "TradeGateSync_backfilled23b_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
 
 int OnInit()
   {
@@ -654,6 +654,6 @@ void OnTimer()
    Flush();
    if(ArraySize(g_queue) == 0 && TimeLocal() - g_beat >= 60) Post("");   // live balance/equity once a minute when idle
    // history counts as imported only after TradeGate accepted it (a first run that starts offline must not skip it)
-   if(ImportAllHistory && !GlobalVariableCheck(BackfillFlag()) && ArraySize(g_queue) == 0 && g_ok) GlobalVariableSet(BackfillFlag(), 1);
+   if(ImportAllHistory && !GlobalVariableCheck(BackfillFlag()) && ArraySize(g_queue) == 0 && ArraySize(g_noPx) == 0 && g_ok) GlobalVariableSet(BackfillFlag(), 1);   // nor while old prices are still being retried
   }
 //+------------------------------------------------------------------+
