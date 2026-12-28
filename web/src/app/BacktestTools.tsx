@@ -8,6 +8,7 @@ import { usePairs } from '../lib/settings';
 import { saveTrade } from '../lib/sync';
 import { EXIT_REASONS, type Direction } from '../lib/trade';
 import type { RuleSet } from '../shared/ruleset';
+import { RichText } from './RichText';
 import { Field, FixEnglish, Seg, useBackCloses } from './controls';
 
 /** Buttons + drawers for adding BACKTEST trades by hand or from a CSV file. */
@@ -101,7 +102,7 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
         </div>
         <p className="muted small">RR below 2:1 breaks E7 and holding past Friday 22:00 UTC breaks X5 automatically, same as the overlay.</p>
       </fieldset>
-      <label className="field"><span>Notes</span><textarea rows={2} value={f.notes} onChange={(e) => set('notes')(e.target.value)} /></label>
+      <div className="field"><span>Notes</span><RichText label="Notes" rows={2} value={f.notes} onChange={set('notes')} placeholder="Why you took it, how it went…" /></div>
       <FixEnglish value={f.notes} onChange={set('notes')} />
       {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
       <button className="btn btn-primary go" onClick={() => void save()}>Save backtest trade <kbd>Ctrl+Enter</kbd></button>

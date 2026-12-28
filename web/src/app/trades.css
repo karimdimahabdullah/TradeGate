@@ -1,6 +1,6 @@
-.page-actions .field { flex-direction: row; align-items: center; }
-.page-actions .field > span { display: none; }
-.page-actions .seg { min-width: 220px; }
+.page-actions > .field { flex-direction: row; align-items: center; }
+.page-actions > .field > span { display: none; } /* direct children only: the backtest form opens inside this row */
+.page-actions > .field > .seg { min-width: 220px; }
 
 .blocks { display: flex; flex-direction: column; gap: var(--space-3); }
 .block { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: var(--space-4); align-items: center;
@@ -43,7 +43,7 @@
 .trade-facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); margin: 0; font-size: 13px; }
 .trade-facts dt { color: var(--text-3); font-size: 12px; }
 .trade-facts dd { margin: 2px 0 0; }
-.trade-notes { margin: 0; font-size: 13px; white-space: pre-wrap; }
+.drawer .rich-out { font-size: 13px; }
 .marks legend { font-size: 13px; font-weight: 500; color: var(--text-2); margin-bottom: var(--space-2); }
 
 @media (prefers-reduced-motion: no-preference) {

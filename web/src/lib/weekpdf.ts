@@ -5,7 +5,7 @@ import { weekLabel, type Section, type Week, type WeekDoc } from '../shared/jour
 import { db } from './db';
 import { fmtR } from './format';
 import { jpegPdf } from './pdf';
-import { parseBlocks, type Span } from './richtext';
+import { MARKS, parseBlocks, type Span } from './richtext';
 import { isViolation, type Trade } from './trade';
 
 const W = 1240, H = 1754, M = 96; // A4 at 150 dpi, margin
@@ -80,7 +80,7 @@ function spansLine(p: Pages, spans: Span[], size: number, x0: number, color = IN
       p.y += lh; p.room(lh); x = x0;
       if (/^\s+$/.test(w.text)) continue;
     }
-    if (w.mark) { p.ctx.fillStyle = '#fef08a'; p.ctx.fillRect(x, p.y - size * 0.12, wd, size * 1.3); }
+    if (w.mark) { p.ctx.fillStyle = MARKS[w.mark]; p.ctx.fillRect(x, p.y - size * 0.12, wd, size * 1.3); }
     p.ctx.fillStyle = color;
     p.ctx.fillText(w.text, x, p.y);
     x += wd;
@@ -91,12 +91,12 @@ function spansLine(p: Pages, spans: Span[], size: number, x0: number, color = IN
 function richText(p: Pages, text: string, size = 22) {
   if (!text.trim()) return;
   for (const b of parseBlocks(text)) {
-    if (b.type === 'ul') {
-      for (const it of b.items) {
+    if (b.type !== 'p') {
+      for (const [i, it] of b.items.entries()) {
         p.room(size * 1.45);
         p.ctx.font = `400 ${size}px ${BODY}`;
         p.ctx.fillStyle = INK;
-        p.ctx.fillText('•', M + 6, p.y);
+        p.ctx.fillText(b.type === 'ol' ? `${b.start + i}.` : '•', M + (b.type === 'ol' ? 0 : 6), p.y);
         spansLine(p, it, size, M + 32);
       }
     } else {

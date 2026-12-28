@@ -43,7 +43,7 @@
   --warn: #d97706;
   --warn-text: #b45309;
   --warn-soft: #fffbeb;
-  --mark: #fef08a; /* highlighted journal text */
+  --mark-yellow: #fef08a; --mark-green: #bbf7d0; --mark-blue: #bfdbfe; --mark-pink: #fbcfe8; --mark-orange: #fed7aa; /* highlighted text */
   --ring: #2563eb;
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
   --shadow-md: 0 4px 16px rgb(15 23 42 / 0.08);
@@ -85,7 +85,7 @@
   --warn: #fb923c;
   --warn-text: #fdba74;
   --warn-soft: rgb(251 146 60 / 0.14);
-  --mark: rgb(250 204 21 / 0.32);
+  --mark-yellow: rgb(250 204 21 / 0.32); --mark-green: rgb(34 197 94 / 0.34); --mark-blue: rgb(59 130 246 / 0.42); --mark-pink: rgb(236 72 153 / 0.36); --mark-orange: rgb(249 115 22 / 0.42);
   --ring: #e3a23b;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 4px 16px rgb(0 0 0 / 0.35);
@@ -143,7 +143,8 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .seg button { font-family: var(--font-mono); }
 .tri .t-followed[aria-checked='true'] { background: var(--gain-fill); color: #fff; }
 .tri .t-broken[aria-checked='true'] { background: var(--loss-fill); color: #fff; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@media (max-width: 600px) { .grid2 > :has(> [type='datetime-local']) { grid-column: 1 / -1; } } /* a date and time needs the full width on phones */
 .grid2 input { font-family: var(--font-mono); }
 button.sq { padding: 0; cursor: pointer; }
 button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
@@ -164,13 +165,16 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
   .btn-icon { min-height: 44px; width: 44px; }
   .tri button, .seg button { min-height: 44px; }
   .chip { height: 44px; }
-  .chip button { width: 40px; height: 40px; }
+  .chips .chip button { width: 40px; height: 40px; }
+  /* :root wins over the pages' own styles, which load later */
+  :root :is(.chip-toggle, .tabs button, .tabs-row button, select, .field input, .filters input[type='date'], .week-date input, .thumb-meta input) { min-height: 44px; }
   kbd { display: none; } /* keyboard shortcut hints mean nothing on a phone */
   .mt5-actions select, .mt5-sl { min-height: 44px; }
 }
 
 /* Shared by several pages, which load on demand: never put these in one page's stylesheet. */
 .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); font-size: 13px; font-weight: 500; }
+.pill:has(> .icon) { display: inline-flex; align-items: center; gap: 4px; }
 .pill.ok { color: var(--gain-text); background: var(--gain-soft); border-color: var(--gain-muted); }
 .pill.bad { color: var(--loss-text); background: var(--loss-soft); border-color: color-mix(in srgb, var(--loss) 35%, transparent); }
 .pill.warn { color: var(--warn-text); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }

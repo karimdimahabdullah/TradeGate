@@ -22,6 +22,7 @@ import { useLive, useRules } from '../lib/live';
 import { blocks } from '../lib/metrics';
 import { Field, FixEnglish, SampleBoxes, Seg, UndoBar } from '../app/controls';
 import { TagPicker, type TagPatch } from '../app/Tags';
+import { RichText } from '../app/RichText';
 import './overlay.css';
 
 type Step = 'setup' | 'entry' | 'details' | 'exit' | 'log';
@@ -401,7 +402,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   keyRef.current = (e: KeyboardEvent) => {
     const el = e.target as Partial<HTMLElement>;
     const is = (sel: string) => typeof el.matches === 'function' && el.matches(sel); // target may be the window itself
-    const typing = is('input, textarea, select');
+    const typing = is('input, textarea, select, [contenteditable]');
     if (e.key === 'Escape') {
       e.preventDefault();
       if (typing) return void el.blur?.(); // Esc in a field only leaves the field: never arms/deletes the trade
@@ -412,7 +413,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       return;
     }
     if (e.key === 'Enter') {
-      if (is('button, a, textarea')) return; // let the focused control act
+      if (is('button, a, textarea, [contenteditable]')) return; // let the focused control act
       e.preventDefault();
       const done = trade && ((step !== 'exit' && step !== 'log' && !preOpen) || (step === 'exit' && trade.state === 'CLOSED'));
       if (done) return; // a finished step shows only its Edit button
@@ -621,7 +622,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
                 min={trade?.opened_at ? toLocalInput(trade.opened_at) : undefined}
                 onChange={(e) => setEx({ ...ex, time: e.target.value })} />
             </label>
-            <label className="field"><span>Notes</span><textarea rows={2} value={ex.notes} onChange={(e) => setEx({ ...ex, notes: e.target.value })} /></label>
+            <div className="field"><span>Notes</span><RichText label="Notes" rows={2} value={ex.notes} onChange={(notes) => setEx({ ...ex, notes })} placeholder="Why you took it, how it went…" /></div>
             <FixEnglish value={ex.notes} onChange={(notes) => setEx({ ...ex, notes })} />
             <Field label="Screenshot URL" value={ex.url} onChange={(url) => setEx({ ...ex, url })} type="url" />
             <button className="btn btn-primary go" onClick={doClose}>Close trade <kbd>Enter</kbd></button>

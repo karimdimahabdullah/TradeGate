@@ -2,6 +2,7 @@
 // Queue: D1 `notion_sync` (one row per trade), drained after saves via waitUntil and by client-triggered retries.
 // Flow: trade saved → markPending() → drain() finds or creates the Notion page → row marked 'synced' or 'failed'.
 // A failed row is retried on the next drain until it has failed MAX_ATTEMPTS times; Settings shows the last 10 errors.
+import { plainText } from '../../src/lib/richtext';
 import type { Trade } from '../../src/lib/trade';
 import type { Env } from './env';
 import { fromRow, type Row } from './trade-row';
@@ -68,7 +69,7 @@ export function toNotionProperties(t: Trade, block: number, account: string | nu
     'Rules Version': { number: t.rules_version },
     'Sample Block #': { number: block },
     // Notion rejects a text block over 2000 characters, so long notes are cut.
-    Notes: { rich_text: t.notes ? [{ text: { content: t.notes.slice(0, 2000) } }] : [] },
+    Notes: { rich_text: t.notes ? [{ text: { content: plainText(t.notes).slice(0, 2000) } }] : [] },
     'Screenshot URL': { url: t.screenshot_url },
     // Select options can't contain commas and max out at 100 characters.
     Account: { select: { name: (account ?? 'Personal').replace(/,/g, '.').slice(0, 100) } },

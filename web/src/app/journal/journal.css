@@ -12,7 +12,16 @@
 .week-card-pdf { position: absolute; top: 8px; right: 8px; }
 .new-journal { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
 .new-journal p { margin: 0 0 8px; flex: 1 1 200px; }
-.week-date input { font: inherit; font-size: 13px; }
+.week-date input { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+@media (max-width: 600px) {
+  .week .week-h { gap: var(--space-2); }
+  .week .week-title { flex: 1 1 calc(100% - 60px); margin: 0; gap: 4px var(--space-2); }
+  .week .week-title > .muted { font-size: 13px; }
+  .week .week-num input { width: 48px; }
+  .week-h > .btn:not(.btn-icon) { flex: 1 1 auto; justify-content: center; }
+  .week .tabs-row { align-self: stretch; }
+  .week .tabs-row button { flex: 1 1 0; padding: 4px 6px; line-height: 1.25; }
+}
 
 .week { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .week-h { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
@@ -31,13 +40,6 @@
 .sub-h { font: 600 15px/1.3 var(--font-display); letter-spacing: -0.01em; margin: 0; }
 
 .jtext .fix-en { justify-self: start; }
-.rich-edit { padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 15px; font-weight: 400;
-  line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
-.rich-edit:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.rich-edit.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-3); pointer-events: none; }
-.rich-edit ul { margin: 0; padding-left: 22px; }
-.rich-edit b { font-weight: 600; }
-.week mark, .week-read mark, .lightbox mark, .rich-edit [style*='254, 240, 138'] { background: var(--mark) !important; color: inherit; border-radius: 2px; }
 
 .shots { display: flex; flex-direction: column; gap: var(--space-2); border-radius: var(--radius); }
 .shots.is-over { outline: 2px dashed var(--accent); outline-offset: 4px; background: var(--accent-soft); }
@@ -77,18 +79,6 @@
 }
 
 /* Formatting toolbar + formatted view */
-/* Opens over the selected text */
-.rich-pop { position: fixed; z-index: 60; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-md); }
-.rich-pop button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 13px; font-weight: 500; }
-.rich-pop button:hover { background: var(--surface-2); }
-.rich-pop button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-text); }
-@media (pointer: coarse) { .rich-pop button { min-height: 44px; } }
-.rich-out { font-size: 15px; line-height: 1.7; }
-.rich-out p { margin: 0 0 10px; }
-.rich-out p:last-child, .rich-out ul:last-child { margin-bottom: 0; }
-.rich-out ul { margin: 0 0 10px; padding-left: 22px; }
-.rich-out li { margin: 2px 0; }
-.rich-out strong { font-weight: 600; }
 .shots-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .shots-sel { gap: var(--space-2); }
 .thumb-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 16 / 10; border-radius: var(--radius);
@@ -125,7 +115,7 @@
    reads thin and 500 too bold; the Display cut has a true Regular. Headings and bold stay Aptos Bold. */
 .read-doc { font-family: 'Aptos Display', Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-weight: 400; }
 .read-doc :is(h2, h3, h4, strong, .shot-title) { font-family: Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-weight: 700; letter-spacing: 0; }
-.read-doc h2 { font-size: 28px; padding-bottom: var(--space-2); border-bottom: 2px solid var(--text); margin-top: var(--space-3); }
+.read-doc h2 { font-size: 28px; margin-top: var(--space-3); }
 .read-doc h2:first-child { margin-top: 0; }
 .read-doc h3 { font-size: 22px; }
 .read-doc h4 { font-size: 20px; line-height: 1.4; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -134,7 +124,6 @@
 .read-part > p { margin: 0; }
 .read-doc .rich-out { font-size: 19px; line-height: 1.7; }
 .read-shot { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.read-shot .thumb-img { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
 .read-shot img { display: block; width: 100%; height: auto; }
 .read-shot figcaption { padding: 0; }
 .read-empty { padding: var(--space-5); margin: 0; }

@@ -14,6 +14,7 @@ import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
 import { SampleBoxes, Seg, useBackCloses } from './controls';
 import { Placeholder, Shell } from './Shell';
+import { Formatted } from './RichText';
 import './trades.css';
 
 const DAY = 86_400_000;
@@ -241,7 +242,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
             </section>
           )}
 
-          {t.notes && <section className="marks" aria-label="Notes"><h3>Notes</h3><p className="trade-notes">{t.notes}</p></section>}
+          {t.notes && <section className="marks" aria-label="Notes"><h3>Notes</h3><Formatted text={t.notes} /></section>}
           {t.screenshot_url && <a href={t.screenshot_url} target="_blank" rel="noopener noreferrer">Open screenshot</a>}
         </div>
 

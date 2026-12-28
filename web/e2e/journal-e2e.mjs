@@ -87,22 +87,25 @@ try {
   ok(await p.$eval('.rich-pop button', (x) => x.getAttribute('aria-pressed')) === 'true', 'the bar shows what the selection already has');
   await p.screenshot({ path: `${OUT}/format-bar.png` });
   await select('pullbacks'); await p.keyboard.down('Control'); await p.keyboard.press('i'); await p.keyboard.up('Control');
-  await select('first'); await tap('Highlight');
+  const swatch = async (c) => { await tap('Highlight'); await p.click(`.rich-pop [aria-label="${c}"]`); await wait(80); };
+  await select('first'); await swatch('yellow');
+  await select('then'); await swatch('green'); await swatch('blue');
   await select('Con'); await tap('Bold');
-  await select('trade'); await tap('Highlight'); await tap('Highlight');
-  const html = () => p.$eval('.jtext .rich-edit', (e) => ({ b: [...e.querySelectorAll('b')].map((x) => x.textContent).join(), i: e.querySelector('i')?.textContent, m: [...e.querySelectorAll('span')].filter((x) => getComputedStyle(x).backgroundColor === 'rgb(254, 240, 138)').map((x) => x.textContent).join(), text: e.innerText }));
+  await select('trade'); await swatch('pink'); await tap('Highlight'); await p.screenshot({ path: `${OUT}/format-colours.png` }); await tap('Remove');
+  const html = () => p.$eval('.jtext .rich-edit', (e) => ({ b: [...e.querySelectorAll('b')].map((x) => x.textContent).join(), i: e.querySelector('i')?.textContent, m: [...e.querySelectorAll('span')].filter((x) => x.style.backgroundColor.startsWith('rgb(')).map((x) => `${x.textContent}:${x.style.backgroundColor}`).join('|'), text: e.innerText }));
   const f1 = await html();
-  ok(f1.b === 'two pairs,Con' && f1.i === 'pullbacks' && f1.m === 'first' && !/[*=]{1,2}\w/.test(f1.text.replace('onclick=x', '')), `bold, italic, highlight and highlight off again: ${JSON.stringify(f1)}`);
+  ok(f1.b === 'two pairs,Con' && f1.i === 'pullbacks' && f1.m === 'first:rgb(254, 240, 138)|then:rgb(191, 219, 254)' && !/[*=]{1,2}\w/.test(f1.text.replace('onclick=x', '')), `bold, italic, highlight in colours, colour changed, highlight removed: ${JSON.stringify(f1)}`);
   await p.click('.week-title .muted');
   await wait(100);
   ok(!(await p.$('.rich-pop')), 'clicking away closes the bar');
   await p.click('.jtext .rich-edit'); await p.keyboard.down('Control'); await p.keyboard.press('End'); await p.keyboard.up('Control'); await p.keyboard.type(' More.');
-  await p.keyboard.press('Enter'); await p.keyboard.type('Held support'); await select('Held support'); await tap('List');
+  await p.keyboard.press('Enter'); await p.keyboard.type('Held support'); await select('Held support'); await tap('List'); await tap('Dots');
   await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.type('Broke out'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
+  await p.keyboard.type('Plan A'); await select('Plan A'); await tap('List'); await tap('Numbers'); await p.keyboard.press('End'); await p.keyboard.press('Enter'); await p.keyboard.type('Plan B'); await p.keyboard.press('Enter'); await p.keyboard.type('Oops'); await select('Oops'); await tap('List'); await tap('No list'); await p.keyboard.press('End'); await p.keyboard.press('Enter');
   await p.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/html', '<h1>Pasted <b>big</b></h1>'); dt.setData('text/plain', 'Pasted one\nPasted two'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
   await wait(900);
   const storedText = () => p.evaluate(async () => { const db = await new Promise((r) => { const q = indexedDB.open('tradegate'); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = db.transaction('weeks').objectStore('weeks').getAll(); q.onsuccess = () => r(q.result.find((w) => !w.deleted_at).doc.analysis.intro); }); });
-  const want = 'I trade only **two pairs**. **Con**\u200btext ==first==, then *pullbacks*. <b onclick=x>tag</b> More.\n- Held support\n- Broke out\nPasted one\nPasted two';
+  const want = 'I trade only **two pairs**. **Con**\u200btext ==first==, ==(blue)then== *pullbacks*. <b onclick=x>tag</b> More.\n- Held support\n- Broke out\n1. Plan A\n2. Plan B\nOops\nPasted one\nPasted two';
   ok(await storedText() === want, `stored in the same format as before, pasted text plain → ${JSON.stringify(await storedText())}`);
   await p.click('::-p-text(Buy scenario)');
   await wait(200);
@@ -196,11 +199,12 @@ try {
   const page1 = await p.evaluate(() => document.querySelector('.read-doc').innerText);
   ok(page1.includes('Sunday · Analysis & scenarios') && page1.includes('I trade only two pairs') && !(await p.$('.week-read .rich-edit')),
     'Save & close shows the week as a finished page (no form fields)');
-  ok(await p.evaluate(() => { const v = document.querySelector('.read-doc .rich-out'); return v && v.querySelector('strong')?.textContent === 'two pairs' && v.querySelector('em')?.textContent === 'pullbacks' && v.querySelector('mark')?.textContent === 'first' && v.querySelectorAll('li').length === 2; }),
-    'the finished page shows bold, italic, highlight and the list');
+  ok(await p.evaluate(() => { const v = document.querySelector('.read-doc .rich-out'); return v && v.querySelector('strong')?.textContent === 'two pairs' && v.querySelector('em')?.textContent === 'pullbacks' && v.querySelector('mark')?.textContent === 'first' && v.querySelectorAll('ul li').length === 2 && v.querySelectorAll('ol li').length === 2 && !!v.querySelector('mark.m-blue'); }),
+    'the finished page shows bold, italic, highlight colours and both lists');
   ok(await p.evaluate(() => !document.querySelector('.read-doc .rich-out b') && document.querySelector('.read-doc .rich-out').textContent.includes('<b onclick=x>tag</b>')), 'typed HTML stays harmless text');
   ok(await p.evaluate(() => document.querySelector('.read-shot figcaption')?.textContent.includes('Weekly support held') && !!document.querySelector('.read-shot img')),
     'the finished page shows each screenshot with its description');
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('.read-shot .thumb-img')).borderTopWidth === '0px' && getComputedStyle(document.querySelector('.read-doc h2')).borderBottomWidth === '0px'), 'pictures sit on the page without a frame, headings without a line');
   await p.click('[aria-label="All weeks"]');
   await p.waitForSelector('.week-card');
   const card = await p.evaluate(() => document.querySelector('.week-card').innerText);

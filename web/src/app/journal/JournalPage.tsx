@@ -5,7 +5,6 @@ import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { addScreenshot, useImageUrl } from '../../lib/images';
 import { useLive } from '../../lib/live';
-import { parseBlocks, type Span } from '../../lib/richtext';
 import { usePairs } from '../../lib/settings';
 import { saveWeek } from '../../lib/sync';
 import { downloadWeekPdf } from '../../lib/weekpdf';
@@ -15,7 +14,7 @@ import {
 } from '../../shared/journal';
 import { FixEnglish, useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
-import { RichText } from './RichText';
+import { Formatted, RichText } from '../RichText';
 import '../trades.css'; // .deleted list, shared with the trades page
 import './journal.css';
 
@@ -457,25 +456,6 @@ function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write hereâ
     <div className="field jtext">
       <RichText label={label} value={value} onChange={onChange} rows={rows} placeholder={placeholder} />
       <FixEnglish value={value} onChange={onChange} />
-    </div>
-  );
-}
-
-function Spans({ spans }: { spans: Span[] }) {
-  return <>{spans.map((s, i) => {
-    const t = s.italic ? <em>{s.text}</em> : s.text;
-    const b = s.bold ? <strong>{t}</strong> : t;
-    return s.mark ? <mark key={i}>{b}</mark> : <span key={i}>{b}</span>;
-  })}</>;
-}
-
-/** Renders stored text as React elements (never innerHTML). */
-function Formatted({ text }: { text: string }) {
-  return (
-    <div className="rich-out">
-      {parseBlocks(text).map((b, i) => b.type === 'ul'
-        ? <ul key={i}>{b.items.map((it, j) => <li key={j}><Spans spans={it} /></li>)}</ul>
-        : <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Spans spans={l} /></span>)}</p>)}
     </div>
   );
 }

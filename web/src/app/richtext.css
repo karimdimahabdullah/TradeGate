@@ -1,0 +1,34 @@
+/* Text boxes with formatting (journal, trade notes) and their formatted view: RichText.tsx */
+.rich-edit { padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 15px; font-weight: 400;
+  line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.rich-edit:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rich-edit.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-3); pointer-events: none; }
+.rich-edit :is(ul, ol) { margin: 0; padding-left: 22px; }
+.rich-edit b { font-weight: 600; }
+mark { color: inherit; border-radius: 2px; }
+.m-yellow, .rich-edit [style*='254, 240, 138'] { background: var(--mark-yellow) !important; }
+.m-green, .rich-edit [style*='187, 247, 208'] { background: var(--mark-green) !important; }
+.m-blue, .rich-edit [style*='191, 219, 254'] { background: var(--mark-blue) !important; }
+.m-pink, .rich-edit [style*='251, 207, 232'] { background: var(--mark-pink) !important; }
+.m-orange, .rich-edit [style*='254, 215, 170'] { background: var(--mark-orange) !important; }
+/* Opens over the selected text */
+.rich-pop { position: fixed; z-index: 60; display: grid; gap: 4px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-md); }
+.rich-pop > div { display: flex; gap: 2px; }
+.rich-pop > div + div { border-top: 1px solid var(--border); padding-top: 4px; }
+.rich-pop button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 13px; font-weight: 500; }
+.rich-pop button:hover { background: var(--surface-2); }
+.rich-pop button:disabled { opacity: 0.45; }
+.rich-pop .swatch { padding: 0 7px; }
+.rich-pop .swatch span { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border-strong); }
+.rich-pop .swatch[aria-pressed='true'] span { outline: 2px solid var(--ring); outline-offset: 1px; }
+.rich-pop button.on, .rich-pop button[aria-expanded='true'] { background: var(--accent-soft); color: var(--accent-text); }
+@media (pointer: coarse) {
+  .rich-pop { border-radius: 0; border-inline: 0; }
+  .rich-pop button { flex: 1 1 0; justify-content: center; min-height: 46px; padding-inline: 4px; }
+}
+.rich-out { font-size: 15px; line-height: 1.7; }
+.rich-out p { margin: 0 0 10px; }
+.rich-out :is(p, ul, ol):last-child { margin-bottom: 0; }
+.rich-out :is(ul, ol) { margin: 0 0 10px; padding-left: 22px; }
+.rich-out li { margin: 2px 0; }
+.rich-out strong { font-weight: 600; }

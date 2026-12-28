@@ -59,6 +59,13 @@ try {
   const seg = await p.evaluate(() => Math.min(...[...document.querySelectorAll('.seg button, .btn')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height)));
   ok(seg >= 44, `trades: smallest visible button ${seg.toFixed(0)} px tall (≥ 44)`);
 
+  // The whole menu is visible, and the backtest form (opened from the page's button row) keeps its labels and fits.
+  ok(await p.evaluate(() => { const n = document.querySelector('.side nav'); return n.scrollWidth <= n.clientWidth && [...n.querySelectorAll('a')].every((a) => a.getBoundingClientRect().right <= innerWidth && a.scrollWidth <= a.clientWidth + 1); }), 'menu: every item visible without scrolling');
+  await p.evaluate(() => [...document.querySelectorAll('.page-actions .seg button')].find((b) => b.textContent === 'BACKTEST').click());
+  await p.waitForSelector('::-p-text(Add backtest trade)'); await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add backtest trade').click());
+  await p.waitForSelector('.drawer .rich-edit'); await wait(300);
+  ok(await p.evaluate(() => { const d = document.querySelector('.drawer-b'); return d.scrollWidth <= d.clientWidth && [...d.querySelectorAll('.field > span:first-child')].every((s) => s.getBoundingClientRect().height > 0); }), 'backtest form: labels shown, nothing off to the side');
+
   // Settings: storage line + rules table.
   await p.goto(`${B}/settings`, { waitUntil: 'networkidle0' });
   await until(() => /Journal screenshots: \d+/.test(document.body.innerText));
