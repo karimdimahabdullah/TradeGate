@@ -13,7 +13,7 @@ import { isViolation, type Trade } from '../../lib/trade';
 import {
   defaultWeekStart, fmtShotDate, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
-import { useBackCloses } from '../controls';
+import { FixEnglish, useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import '../trades.css'; // .deleted list, shared with the trades page
 import './journal.css';
@@ -453,15 +453,9 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
   );
 }
 
-/** Journal text: formatted view (bold, italic, lists) until clicked; then the editor with a B / I / list toolbar. */
+/** Journal text box, always ready to type in, with a B / I / list toolbar. The finished page shows it formatted. */
 function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write here…' }: { label: string; value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
-  const [editing, setEditing] = useState(!value);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const focusNext = useRef(false);
-  useEffect(() => {
-    if (editing && focusNext.current) { ref.current?.focus(); focusNext.current = false; }
-  }, [editing]);
-  const startEditing = () => { focusNext.current = true; setEditing(true); };
   const apply = (fn: (v: string, s: number, e: number) => { value: string; start: number; end: number }) => {
     const el = ref.current!;
     const r = fn(el.value, el.selectionStart, el.selectionEnd);
@@ -473,34 +467,22 @@ function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write here�
       onMouseDown={(e) => e.preventDefault() /* keep the textarea focused */} onClick={() => apply(fn)}>{lbl}</button>
   );
 
-  if (!editing && value) {
-    return (
-      <div className="field jtext">
-        <span className="sr">{label}</span>
-        <div className="rich-view" role="button" tabIndex={0} aria-label={`${label}: click to edit`}
-          onClick={startEditing} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), startEditing())}>
-          <Formatted text={value} />
-        </div>
-      </div>
-    );
-  }
   return (
-    // Back to the formatted view only when focus leaves the whole box, so Shift+Tab can reach the B / I / list buttons.
-    <label className="field jtext" onBlur={(e) => value && !e.currentTarget.contains(e.relatedTarget as Node | null) && setEditing(false)}>
-      <span className="sr">{label}</span>
+    <div className="field jtext">
       <div className="rich-bar" role="toolbar" aria-label={`Format ${label}`}>
         {tool('B', 'Bold (Ctrl+B)', (v, s, e) => toggleMark(v, s, e, '**'), 'b')}
         {tool('I', 'Italic (Ctrl+I)', (v, s, e) => toggleMark(v, s, e, '*'), 'i')}
         {tool('•', 'Bullet list', toggleBullets)}
+        <FixEnglish value={value} onChange={onChange} />
         <span className="rich-hint">**bold** · *italic* · - list</span>
       </div>
-      <textarea ref={ref} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
+      <textarea ref={ref} aria-label={label} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (!(e.ctrlKey || e.metaKey)) return;
           const k = e.key.toLowerCase();
           if (k === 'b' || k === 'i') { e.preventDefault(); apply((v, s, en) => toggleMark(v, s, en, k === 'b' ? '**' : '*')); }
         }} />
-    </label>
+    </div>
   );
 }
 

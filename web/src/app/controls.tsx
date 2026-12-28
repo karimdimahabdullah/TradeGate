@@ -1,4 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore, type Ref } from 'react';
+import { SpellCheck } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
+import { isJson } from '../lib/settings';
 import { undoDelete, undoStore } from '../lib/sync';
 import { fmtR } from '../lib/format';
 import { isViolation, type Trade } from '../lib/trade';
@@ -23,6 +25,44 @@ export function useBackCloses(open: boolean, onClose: () => void) {
       if (!byBack && history.state?.tgPanel) history.back();
     };
   }, [open]);
+}
+
+/** Corrects the English of a text box with AI (/api/english). The fix replaces the text; Undo brings yours back. */
+export function FixEnglish({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [fix, setFix] = useState<{ before: string; after: string } | null>(null);
+  const now = useRef({ value, onChange });
+  now.current = { value, onChange }; // the box may change, or its scenario be removed, while the AI answers
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const run = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = await fetch('/api/english', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: value }) })
+        .catch(() => { throw new Error('You are offline: this needs a connection.'); });
+      const j = (r.headers.get('content-type') ?? '').includes('json') ? await r.json() as { text?: string; error?: string } : null;
+      if (!isJson(r) || !j?.text) throw new Error(j?.error ?? 'Could not reach the AI: sign in again and retry.');
+      if (!alive.current) return;
+      if (now.current.value !== value) setMsg('The text changed while it was checked. Press it again.');
+      else if (j.text === value.trim()) setMsg('No mistakes found.');
+      else { now.current.onChange(j.text); setFix({ before: value, after: j.text }); }
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fixed = fix && fix.after === value; // typing after a fix ends the Undo, so it can't drop what you added
+  return (
+    <span className="fix-en">
+      <button type="button" className="btn btn-sm" disabled={busy || !value.trim()} title="Correct grammar, spelling and wording with AI"
+        onMouseDown={(e) => e.preventDefault() /* keep the text box focused */} onClick={() => void run()}><SpellCheck className="icon" aria-hidden />{busy ? 'Fixing…' : 'Fix English'}</button>
+      {fixed && <button type="button" className="btn btn-sm" onClick={() => { onChange(fix.before); setFix(null); }}>Undo</button>}
+      <span className="muted small" role="status">{fixed ? 'Corrected.' : msg}</span>
+    </span>
+  );
 }
 
 /** Segmented single-choice control. */

@@ -79,7 +79,7 @@ try {
   ok((await text()).includes('6–12 Dec 2026') && await p.evaluate(() => document.querySelector('.week-num input').value === '1'), 'New week on a Sunday → the coming week (Week 1 · 6–12 Dec 2026)');
   await p.click('[role="tab"]::-p-text(Sunday)');
   await p.type('.jtext textarea', 'I trade only two pairs. Context first, then pullbacks. <b onclick=x>tag</b>');
-  // Formatting: select "two pairs" → Ctrl+B; select "pullbacks" → I button; then click away to see the formatted view
+  // Formatting: select "two pairs" → Ctrl+B; select "pullbacks" → I button; then click away: the box stays a text box
   await p.evaluate(() => { const t = document.querySelector('.jtext textarea'); const i = t.value.indexOf('two pairs'); t.setSelectionRange(i, i + 9); });
   await p.keyboard.down('Control'); await p.keyboard.press('b'); await p.keyboard.up('Control');
   await wait(100);
@@ -87,11 +87,10 @@ try {
   await p.click('.rich-btn.i');
   await wait(100);
   ok(await p.evaluate(() => document.querySelector('.jtext textarea').value.includes('**two pairs**') && document.querySelector('.jtext textarea').value.includes('*pullbacks*')), 'Ctrl+B and the I button wrap the selected words');
-  await p.click('.week-h'); // blur → formatted view
+  await p.click('.week-h');
   await wait(200);
-  ok(await p.evaluate(() => { const v = document.querySelector('.jtext .rich-out'); return v && v.querySelector('strong')?.textContent === 'two pairs' && v.querySelector('em')?.textContent === 'pullbacks'; }),
-    'after clicking away the text shows bold and italic');
-  ok(await p.evaluate(() => !document.querySelector('.jtext .rich-out b') && document.querySelector('.jtext .rich-out').textContent.includes('<b onclick=x>tag</b>')), 'typed HTML stays harmless text');
+  await p.click('.jtext textarea'); await p.keyboard.down('Control'); await p.keyboard.press('End'); await p.keyboard.up('Control'); await p.keyboard.type(' More.');
+  ok((await p.$eval('.jtext textarea', (t) => t.value)).endsWith('</b> More.'), 'a box that already has text takes typing after one click');
   await p.click('::-p-text(Buy scenario)');
   await wait(200);
   ok(await p.evaluate(() => [...document.querySelectorAll('.scenario-name')].some((i) => i.value === 'XAUUSD 4hr buy scenario 1')), 'scenario auto-named "XAUUSD 4hr buy scenario 1"');
@@ -112,7 +111,7 @@ try {
   // Each screenshot gets its own description, under the picture.
   ok(await p.evaluate(() => [...document.querySelectorAll('.thumb')].every((t) => t.querySelector('.thumb-cap textarea'))), 'every screenshot has its own description box');
   await p.type('.shots .thumb .thumb-cap textarea', 'Weekly **support** held; looking for longs.');
-  await p.click('.week-h'); // blur → formatted view
+  await p.click('.week-h');
   await p.waitForFunction(() => document.querySelector('.week-h [role="status"]').textContent === 'Saved', { timeout: 5000 });
   await wait(1500);
   await p.screenshot({ path: `${OUT}/journal-sunday.png`, fullPage: true });
@@ -120,9 +119,9 @@ try {
   await p.reload({ waitUntil: 'networkidle0' });
   await p.waitForSelector('.week-h');
   await p.click('[role="tab"]::-p-text(Sunday)');
-  ok(await p.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), 'text autosaved (still there after reload, shown formatted)');
-  ok(await p.evaluate(() => document.querySelector('.shots .thumb .thumb-cap .rich-out strong')?.textContent === 'support'),
-    "a screenshot's description is saved and shown formatted under it after reload");
+  ok(await p.evaluate(() => document.querySelector('.jtext textarea')?.value.startsWith('I trade only **two pairs**')), 'text autosaved (still there after reload)');
+  ok(await p.evaluate(() => document.querySelector('.shots .thumb .thumb-cap textarea')?.value.includes('**support**')),
+    "a screenshot's description is saved and editable under it after reload");
   await p.click('.shots .thumb .thumb-img');
   await p.waitForSelector('.lightbox');
   ok(await p.evaluate(() => document.querySelector('.lightbox-cap')?.textContent.includes('Weekly support held')), 'the full-size view shows the description');
@@ -175,7 +174,7 @@ try {
   await p2.click('[role="tab"]::-p-text(Sunday)');
   await p2.waitForSelector('.thumb img');
   const w2 = await p2.evaluate(() => new Promise((res) => { const i = document.querySelector('.thumb img'); i.onerror = () => res(0); i.complete ? res(i.naturalWidth) : (i.onload = () => res(i.naturalWidth)); }));
-  ok(w2 === 1600 && await p2.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), `second device shows the text and loads the screenshot from the server (${w2}px)`);
+  ok(w2 === 1600 && await p2.evaluate(() => document.querySelector('.jtext textarea')?.value.startsWith('I trade only **two pairs**')), `second device shows the text and loads the screenshot from the server (${w2}px)`);
   await ctx.close();
 
   // Save & close → the finished week as one readable page; All weeks → the cards (week, dates, month, a screenshot).
@@ -184,6 +183,9 @@ try {
   const page1 = await p.evaluate(() => document.querySelector('.read-doc').innerText);
   ok(page1.includes('Sunday · Analysis & scenarios') && page1.includes('I trade only two pairs') && !(await p.$('.week-read textarea')),
     'Save & close shows the week as a finished page (no form fields)');
+  ok(await p.evaluate(() => { const v = document.querySelector('.read-doc .rich-out'); return v && v.querySelector('strong')?.textContent === 'two pairs' && v.querySelector('em')?.textContent === 'pullbacks'; }),
+    'the finished page shows bold and italic');
+  ok(await p.evaluate(() => !document.querySelector('.read-doc .rich-out b') && document.querySelector('.read-doc .rich-out').textContent.includes('<b onclick=x>tag</b>')), 'typed HTML stays harmless text');
   ok(await p.evaluate(() => document.querySelector('.read-shot figcaption')?.textContent.includes('Weekly support held') && !!document.querySelector('.read-shot img')),
     'the finished page shows each screenshot with its description');
   await p.click('[aria-label="All weeks"]');
@@ -200,7 +202,7 @@ try {
   await p.click('::-p-text(Edit)');
   await p.waitForSelector('.week-h [role="status"]');
   await p.click('[role="tab"]::-p-text(Sunday)');
-  ok(await p.evaluate(() => document.querySelector('.jtext .rich-out')?.textContent.startsWith('I trade only two pairs')), 'Edit opens the form with the text, ready to change');
+  ok(await p.evaluate(() => document.querySelector('.jtext textarea')?.value.startsWith('I trade only **two pairs**')), 'Edit opens the form with the text, ready to change');
   await p.goBack();
   await p.waitForSelector('.week-read .read-doc');
   await p.goBack();

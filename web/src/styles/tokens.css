@@ -133,6 +133,7 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .sq.win { background: var(--gain); border-color: var(--gain); }
 .sq.loss { background: var(--gain-muted); border: 2px solid var(--gain); } /* green outline: a followed loss never reads as an empty slot */
 .sq.viol { background: var(--loss); border-color: var(--loss); }
+.fix-en { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tri, .seg { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px; border-radius: var(--radius); background: var(--surface-2); }
 .tri button, .seg button { flex: 1 1 auto; min-height: 30px; padding: 4px 8px; border-radius: 6px; border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--text-2); }
 .tri button:hover, .seg button:hover { color: var(--text); }

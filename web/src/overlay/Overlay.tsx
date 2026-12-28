@@ -20,7 +20,7 @@ import {
 import { band, fmtR, money, num, toLocalInput, toNumber } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
 import { blocks } from '../lib/metrics';
-import { Field, SampleBoxes, Seg, UndoBar } from '../app/controls';
+import { Field, FixEnglish, SampleBoxes, Seg, UndoBar } from '../app/controls';
 import { TagPicker, type TagPatch } from '../app/Tags';
 import './overlay.css';
 
@@ -622,6 +622,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
                 onChange={(e) => setEx({ ...ex, time: e.target.value })} />
             </label>
             <label className="field"><span>Notes</span><textarea rows={2} value={ex.notes} onChange={(e) => setEx({ ...ex, notes: e.target.value })} /></label>
+            <FixEnglish value={ex.notes} onChange={(notes) => setEx({ ...ex, notes })} />
             <Field label="Screenshot URL" value={ex.url} onChange={(url) => setEx({ ...ex, url })} type="url" />
             <button className="btn btn-primary go" onClick={doClose}>Close trade <kbd>Enter</kbd></button>
           </>

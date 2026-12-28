@@ -8,5 +8,9 @@ database_name = "tradegate"
 database_id = "c1af494c-20fb-4715-9f32-1bf75bb4f671"
 migrations_dir = "migrations"
 
+# Workers AI: the "Fix English" button (functions/api/english.ts)
+[ai]
+binding = "AI"
+
 # The repo is public, so ACCESS_TEAM_DOMAIN, ACCESS_AUD and ALLOWED_EMAIL are set as
 # Pages secrets (`wrangler pages secret put NAME`), never committed here. See README.

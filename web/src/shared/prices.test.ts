@@ -11,6 +11,10 @@ describe('priceSource', () => {
   });
 });
 
+test.each(['BTCUSD', 'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD'])('%s has a live price', (p) => {
+  expect(priceSource(p)).not.toBeNull();
+});
+
 describe('parsers', () => {
   test('gold-api', () => {
     expect(parseGoldApi({ price: 3788.92, updatedAt: '2026-12-07T09:12:20Z' })).toEqual({ price: 3788.92, at: '2026-12-07T09:12:20.000Z' });

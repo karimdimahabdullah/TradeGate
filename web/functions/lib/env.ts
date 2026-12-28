@@ -3,6 +3,7 @@
 // Optional ones switch a feature off when missing, so a "feature does nothing" bug often means a secret isn't set.
 export interface Env {
   DB: D1Database;
+  AI?: Ai; // Workers AI ([ai] in wrangler.toml): corrects your English
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
   ALLOWED_EMAIL: string;
