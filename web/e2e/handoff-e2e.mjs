@@ -45,7 +45,7 @@ try {
   await a.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   await wait(1500);
   ok(await a.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'existing dark-mode device stays dark after the update');
-  ok(await a.evaluate(() => document.querySelector('link[rel="icon"]').getAttribute('href')) === '/favicon-dark.svg', 'dark mode: black browser icon');
+  ok(await a.evaluate(() => document.querySelector('link[rel="icon"]').getAttribute('href')) === '/favicon-dark.svg', 'dark mode: amber browser icon');
   ok(await setting('theme') === 'dark', 'its choice seeds the server (not overwritten with light)');
   await b.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   await until(b, () => document.documentElement.dataset.theme === 'dark').then(() => ok(true, 'device B opens in dark mode'), () => ok(false, 'device B opens in dark mode'));
