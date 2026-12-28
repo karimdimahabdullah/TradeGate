@@ -302,7 +302,13 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   };
   const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(() => patchTrade(trade.id, f));
   // Open, Close and Log below also go through patchTrade: they build on the stored trade, so a tag tapped at the same moment is kept.
-  const toggle = (id: string) => trade && rs && preOpen && run(() => saveTrade(toggleEntry(trade, id, rs)));
+  const [tickedOn, setTickedOn] = useState(''); // the trade you are ticking now: only then does Tradeable glow, not on reopening a finished checklist
+  useEffect(() => setTickedOn(''), [trade?.id]);
+  const toggle = (id: string) => {
+    if (!trade || !rs || !preOpen) return;
+    setTickedOn(trade.id);
+    return run(() => saveTrade(toggleEntry(trade, id, rs)));
+  };
   const doOpen = (override: boolean) => run(async () => {
     if (!trade || !rs) return;
     const d = { entry_price: num(det.entry, 'Entry', true)!, sl: num(det.sl, 'Stop loss', true)!, tp: num(det.tp, 'Take profit'), risk_pct: num(det.risk, 'Risk %'), lots: num(det.lots, 'Lots') };
@@ -546,14 +552,14 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
           </>
         ))}
 
-        {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className="badge ok"><Check className="icon" aria-hidden />Tradeable</span>) : '', editable, !preOpen ? backTo('entry', 'entry rules') : (
+        {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className={`badge ok${tickedOn === trade.id ? ' just-met' : ''}`}><Check className="icon" aria-hidden />Tradeable</span>) : '', editable, !preOpen ? backTo('entry', 'entry rules') : (
           <ul className="rules">
             {entryRules.map((r, i) => {
               const on = !!trade?.entry_ticked.includes(r.id);
               return (
                 <li key={r.id}>
                   <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} aria-describedby={`tip-${r.id}`}>
-                    <span className="box" aria-hidden>{on && <Check className="icon" strokeWidth={3} />}</span>
+                    <span className="box" aria-hidden><Check className="icon" strokeWidth={3} /></span>
                     <span className="rule-l">{ruleText(r, dir).label}</span>
                     <kbd>{i + 1}</kbd>
                   </button>

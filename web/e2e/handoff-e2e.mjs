@@ -49,7 +49,7 @@ try {
   ok(await setting('theme') === 'dark', 'its choice seeds the server (not overwritten with light)');
   await b.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   await until(b, () => document.documentElement.dataset.theme === 'dark').then(() => ok(true, 'device B opens in dark mode'), () => ok(false, 'device B opens in dark mode'));
-  await b.click('[aria-label="Switch to light mode"]');
+  ok(await b.evaluate(() => { document.querySelector('[aria-label="Switch to light mode"]').click(); return document.querySelector('.theme-sw i').getAnimations().length > 0; }), 'the theme switch slides');
   await wait(1500);
   await a.reload({ waitUntil: 'networkidle0' });
   await until(a, () => document.documentElement.dataset.theme === 'light').then(() => ok(true, 'light picked on B → A light again'), () => ok(false, 'light picked on B → A light again'));

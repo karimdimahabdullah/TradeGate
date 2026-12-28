@@ -38,10 +38,11 @@ export function Logo() {
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const theme = useTheme();
   const next = theme === 'dark' ? 'light' : 'dark';
-  const Icon = theme === 'dark' ? Sun : Moon;
+  const Icon = theme === 'dark' ? Moon : Sun;
   return (
-    <button className={compact ? 'btn btn-icon' : 'nav-item'} onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
-      <Icon className="icon" aria-hidden />
+    <button className={compact ? 'btn btn-icon theme-btn' : 'nav-item theme-btn'} onClick={() => setTheme(next)} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
+      {/* <i>, not <span>: the menu hides its spans when it is closed. The inner one is the knob: it stays while its icon swaps, so it slides */}
+      <i className="theme-sw" aria-hidden><i><Icon className="icon" /></i></i>
       {!compact && <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>}
     </button>
   );

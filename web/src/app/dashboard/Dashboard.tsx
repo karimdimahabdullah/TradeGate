@@ -102,6 +102,15 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
+/** Tells the card under the mouse where the mouse is; dashboard.css draws the light there. */
+function cardLight(ev: React.PointerEvent) {
+  const card = (ev.target as Element).closest<HTMLElement>('.card');
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty('--mx', `${ev.clientX - r.left}px`);
+  card.style.setProperty('--my', `${ev.clientY - r.top}px`);
+}
+
 function Body({ trades, all, e, unit, f, label }: {
   trades: Trade[]; all: Trade[]; e: ReturnType<typeof evaluate>; unit: Unit; f: Filters; label: (id: string) => string;
 }) {
@@ -124,7 +133,7 @@ function Body({ trades, all, e, unit, f, label }: {
   });
 
   return (
-    <div className="dash">
+    <div className="dash" onPointerMove={cardLight}>
       <p className={`sample sample-${label20}`}>
         <Info className="icon" aria-hidden /> <strong>{e.n} trades</strong> · {label20 === 'insufficient' ? 'Insufficient sample (under 30): treat every figure as noise.' : label20 === 'preliminary' ? 'Preliminary sample (30–99): trends, not conclusions.' : 'Meaningful sample (100+).'}
         {unitNote && <span className="muted"> {unitNote}</span>}

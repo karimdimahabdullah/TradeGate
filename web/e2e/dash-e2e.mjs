@@ -83,8 +83,12 @@ try {
     () => ok(true, `trade from another device appeared after ${((Date.now() - t0) / 1000).toFixed(1)} s (limit 35 s)`),
     () => ok(false, 'trade from another device did not appear within 35 s'));
 
-  await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; scrollTo(0, 0); });
+  const firstTile = await (await p.$('.tile')).boundingBox();
+  await p.mouse.move(firstTile.x + 200, firstTile.y + 60, { steps: 3 });
   await wait(400);
+  ok(await p.evaluate(() => { const t = document.querySelector('.tile'); return t.style.getPropertyValue('--mx') === '200px' && getComputedStyle(t).getPropertyValue('--light') !== 'rgba(0, 0, 0, 0)'; }), 'the card under the mouse lights up where the mouse is');
+  await p.screenshot({ path: `${OUT}/card-light.png`, clip: { x: 0, y: 0, width: 1200, height: 800 } });
   await p.screenshot({ path: `${OUT}/dash-dark.png`, fullPage: true });
   await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await p.setViewport({ width: 390, height: 844 });

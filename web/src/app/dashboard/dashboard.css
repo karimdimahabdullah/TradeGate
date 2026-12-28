@@ -1,4 +1,10 @@
 .dash { display: flex; flex-direction: column; gap: var(--space-4); }
+/* A faint light follows the mouse over a card and its border warms to the accent (mouse only, off with reduced motion). */
+@property --light { syntax: '<color>'; inherits: false; initial-value: transparent; } /* registered so it can fade */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dash .card { background-image: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), var(--light), transparent); transition: --light 200ms, border-color 200ms; }
+  .dash .card:hover { --light: color-mix(in srgb, var(--accent) 9%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+}
 
 .filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-4); }
 .filters .field { gap: 4px; font-size: 12px; }

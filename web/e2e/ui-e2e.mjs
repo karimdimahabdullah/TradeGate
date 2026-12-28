@@ -37,7 +37,17 @@ await step('trade 1 (keyboard, win)', async () => {
   await page.waitForFunction(() => document.body.innerText.includes('0/9'));
   for (const k of '123456789') await key(k);
   ok((await text()).includes('Tradeable'), 'number keys 1-9 tick all entry rules → Tradeable');
+  ok(await page.evaluate(() => !!document.querySelector('.badge.just-met')), 'Tradeable glows when the last rule is ticked');
+  await wait(400);
+  ok(await page.evaluate(() => [...document.querySelectorAll('.rule .box .icon')].every((i) => getComputedStyle(i).opacity === '1' && parseFloat(getComputedStyle(i).strokeDashoffset) === 0)), 'every tick is fully drawn');
+  await key('9');
+  ok(await page.evaluate(() => getComputedStyle([...document.querySelectorAll('.rule .box .icon')].at(-1)).opacity) === '0', 'unticking hides the tick');
+  await key('9');
+  await wait(400);
   await shot('2-entry-tradeable');
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.body.innerText.includes('Tradeable'));
+  ok(await page.evaluate(() => !document.querySelector('.badge.just-met')), 'no glow when a finished checklist is reopened');
   await key('Enter');
   await wait(200);
   await page.keyboard.type('2000'); await key('Tab'); await page.keyboard.type('1990'); await key('Tab'); await page.keyboard.type('2030'); await key('Tab'); await page.keyboard.type('1');
