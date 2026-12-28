@@ -33,9 +33,9 @@ async function saveSetting<T>(key: string, parse: (v: unknown) => T, input: unkn
   const value = parse(input);
   let res: Response;
   try {
-    res = await fetch(`/api/settings/${key}`, { method: 'PUT', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) });
+    res = await fetch(`/api/settings/${key}`, { method: 'PUT', redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) });
   } catch {
-    throw new Error('You are offline: settings can be changed once you reconnect.');
+    throw new Error('No answer from the server: settings can be changed once you are connected.');
   }
   if (!isJson(res)) throw new Error(res.status === 400 ? (await res.json()).error : 'Could not save: sign in again and retry.');
   const saved = parse((await res.json()).value);

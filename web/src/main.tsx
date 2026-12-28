@@ -7,17 +7,22 @@ import { refreshAlerts } from './lib/alerts';
 import { purgeLocal } from './lib/backup';
 import { startSync } from './lib/sync';
 
+// Set by your first keystroke on this page: from then on an update never reloads it.
+let typed = false;
+addEventListener('input', () => { typed = true; }, { capture: true, once: true });
+
 // Service worker: app shell works offline; new deploys activate on next load (desktop shell included).
 registerSW({
   immediate: true,
   // A new version activated (maybe by another tab). Reloading the overlay would close the pop-out window and lose what
-  // you typed, so it keeps running and picks up the new version the next time it opens.
-  onNeedReload() { if (!location.pathname.startsWith('/overlay')) location.reload(); },
+  // you typed, so it keeps running and picks up the new version the next time it opens. The same goes for any page you
+  // have typed on: on a slow phone the download can finish minutes after opening, in the middle of a form.
+  onNeedReload() { if (!typed && !location.pathname.startsWith('/overlay')) location.reload(); },
   // Open tabs check for new versions too. An update reloads the page: only after 30+ min away, never in the overlay.
   onRegisteredSW(_url, reg) {
     // Every time the app opens, ask for a new version right away (the browser's own check can lag for hours, so a
-    // fresh deploy looked like "nothing changed"). Just opened = nothing typed yet, so the reload is safe; the overlay
-    // installs the update but never reloads itself (onNeedReload above).
+    // fresh deploy looked like "nothing changed"). A page you typed on, and the overlay,
+    // install the update but never reload themselves (onNeedReload above).
     void reg?.update().catch(() => {});
     if (!reg || location.pathname.startsWith('/overlay')) return;
     let hiddenAt = 0;

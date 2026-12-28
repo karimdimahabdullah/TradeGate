@@ -103,7 +103,7 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
-npm run build; powershell -File e2e\run.ps1   # browser tests (22 suites, ~13 min), each on a throwaway local database
+npm run build; powershell -File e2e\run.ps1   # browser tests (25 suites, ~15 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
 
@@ -115,7 +115,20 @@ If you added a migration in `web/migrations/`, apply it **before** deploying:
 
 **Undo a bad deploy:** Cloudflare dashboard > Workers & Pages > tradegate > Deployments > an earlier one > *Rollback*.
 **Undo a bad database change:** `npx wrangler d1 time-travel info tradegate --timestamp=<before it>`, then the `restore` command it prints
-(this rolls the whole database back; download a full backup in Settings first).
+(this rolls the whole database back; download a full backup in Settings first). Cloudflare's free plan only goes back 7 days.
+
+## Keeping it running for years
+
+| When | What | If you skip it |
+|---|---|---|
+| Every month | Settings → **Download full backup**; keep the file somewhere other than this PC (e.g. Google Drive) | Mistakes older than 7 days cannot be undone |
+| Before **2027-12-06**, then yearly | Renew `tradegate.cc.cd` at dnshe.com (free) | The address stops working. Your data is safe: use `https://tradegate-7bv.pages.dev` until it is fixed |
+| Once | Copy the folder `C:\Users\<you>\.tradegate` (Android signing key + password) to a safe private place, never into git | With the key lost, the Android app can never be updated, only uninstalled and replaced |
+| When Settings warns (400 MB) | Delete old screenshots or move to a paid plan (free database: 500 MB) | New saves stay on the device and stop syncing |
+| When **Fix English** stops answering | Cloudflare retired the models: put current names in `functions/api/english.ts` (`npx wrangler ai models list`) | Only that button stops; everything else works |
+| About twice a year | `npm update` in `web/`, run all tests, deploy | Nothing breaks by itself, but later updates get harder |
+
+Load test: `TRADES=3000 POSITIONS=6000 node e2e/years-e2e.mjs` against a local server (~10 years of trading). It prints timings, not PASS/FAIL.
 
 ## Release a new desktop installer
 

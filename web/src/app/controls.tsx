@@ -40,8 +40,8 @@ export function FixEnglish({ value, onChange }: { value: string; onChange: (v: s
     setBusy(true);
     setMsg('');
     try {
-      const r = await fetch('/api/english', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: value }) })
-        .catch(() => { throw new Error('You are offline: this needs a connection.'); });
+      const r = await fetch('/api/english', { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(60_000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: value }) })
+        .catch(() => { throw new Error('No answer: check your connection and try again.'); });
       const j = (r.headers.get('content-type') ?? '').includes('json') ? await r.json() as { text?: string; error?: string } : null;
       if (!isJson(r) || !j?.text) throw new Error(j?.error ?? 'Could not reach the AI: sign in again and retry.');
       if (!alive.current) return;

@@ -9,7 +9,7 @@ import { MARKS, parseBlocks, type Span } from './richtext';
 import { isViolation, type Trade } from './trade';
 
 const W = 1240, H = 1754, M = 96; // A4 at 150 dpi, margin
-const INK = '#0F172A', BLACK = '#000000', MUTED = '#64748B', GAIN = '#15803D', LOSS = '#B91C1C', RULE = '#E2E8F0';
+const INK = '#0F172A', BLACK = '#000000', MUTED = '#64748B', GAIN = '#15803D', LOSS = '#B91C1C';
 // PDF font: Aptos (the user's choice: Microsoft's Office body font), used when the device has it installed. Microsoft's
 // licence doesn't allow bundling it, so devices without it fall back to their own system sans (never the site's font).
 const SANS = "Aptos, 'Aptos Body', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", DISPLAY = SANS;
@@ -114,8 +114,6 @@ async function images(p: Pages, ids: string[], doc: WeekDoc) {
     p.room(h + 16 + (title ? 40 : 0)); // the title stays on the same page as its picture
     if (title) { spansLine(p, [{ text: title, bold: true, italic: false }], 23, M); p.y += 6; }
     p.ctx.drawImage(img, M, p.y, dw, h);
-    p.ctx.strokeStyle = RULE;
-    p.ctx.strokeRect(M, p.y, dw, h);
     p.y += h + 16;
     img.close();
     const cap = doc.captions?.[id];
