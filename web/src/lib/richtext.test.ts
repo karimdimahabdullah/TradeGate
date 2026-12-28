@@ -1,25 +1,19 @@
 import { describe, expect, test } from 'vitest';
-import { parseBlocks, toggleBullets, toggleMark } from './richtext';
+import { parseBlocks, parseInline, spansText } from './richtext';
 
-describe('toggleMark (toolbar B / I and Ctrl+B / Ctrl+I)', () => {
-  test('wraps the selection and keeps it selected', () => {
-    expect(toggleMark('a bold b', 2, 6, '**')).toEqual({ value: 'a **bold** b', start: 4, end: 8 });
-    expect(toggleMark('a word b', 2, 6, '*')).toEqual({ value: 'a *word* b', start: 3, end: 7 });
+describe('spansText (what the text box stores) ↔ parseInline', () => {
+  const s = (text: string, f = '') => ({ text, bold: f.includes('b'), italic: f.includes('i'), ...(f.includes('m') ? { mark: true } : {}) });
+  test.each([
+    ['bold, italic, highlight', [s('a '), s('B', 'b'), s(' '), s('i', 'i'), s(' '), s('m', 'm')], 'a **B** *i* ==m=='],
+    ['bold inside a highlight', [s('see ', 'm'), s('this', 'bm'), s(' level', 'm')], '==see **this** level=='],
+    ['half a word', [s('tra', 'b'), s('ding')], '**tra**\u200bding'],
+    ['styles touching each other', [s('a', 'b'), s('b', 'i'), s('c', 'm')], '**a**\u200b*b*\u200b==c=='],
+    ['maths stays literal', [s('RR 2*3 == 6')], 'RR 2*3 == 6'],
+  ])('%s', (_, spans, text) => {
+    expect(spansText(spans)).toBe(text);
+    expect(parseInline(text)).toEqual(spans);
   });
-  test('unwraps when the selection is already marked', () => {
-    expect(toggleMark('a **bold** b', 4, 8, '**')).toEqual({ value: 'a bold b', start: 2, end: 6 });
-  });
-  test('no selection inserts a pair of markers with the cursor between', () => {
-    expect(toggleMark('ab', 1, 1, '**')).toEqual({ value: 'a****b', start: 3, end: 3 });
-  });
-});
-
-describe('toggleBullets', () => {
-  test('adds "- " to every selected line, or removes it when all have it', () => {
-    const t = 'one\ntwo\nthree';
-    expect(toggleBullets(t, 0, 7)).toEqual({ value: '- one\n- two\nthree', start: 0, end: 11 });
-    expect(toggleBullets('- one\n- two', 0, 11)).toEqual({ value: 'one\ntwo', start: 0, end: 7 });
-  });
+  test('spaces selected along with a word go outside the markers', () => expect(spansText([s('a'), s(' word ', 'b'), s('b')])).toBe('a **word** b'));
 });
 
 describe('parseBlocks (safe rendering: data only, never HTML)', () => {

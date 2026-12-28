@@ -1,7 +1,7 @@
 // Renders a journal week as A4 pages on canvas for the PDF.
 // Each page is drawn top to bottom; `p.y` is the current pen height and room() starts a new page when
 // the next item won't fit. Pages are turned into JPEGs and packed into a PDF by pdf.ts.
-import { fmtShotDate, weekLabel, type Section, type Week, type WeekDoc } from '../shared/journal';
+import { weekLabel, type Section, type Week, type WeekDoc } from '../shared/journal';
 import { db } from './db';
 import { fmtR } from './format';
 import { jpegPdf } from './pdf';
@@ -80,6 +80,7 @@ function spansLine(p: Pages, spans: Span[], size: number, x0: number, color = IN
       p.y += lh; p.room(lh); x = x0;
       if (/^\s+$/.test(w.text)) continue;
     }
+    if (w.mark) { p.ctx.fillStyle = '#fef08a'; p.ctx.fillRect(x, p.y - size * 0.12, wd, size * 1.3); }
     p.ctx.fillStyle = color;
     p.ctx.fillText(w.text, x, p.y);
     x += wd;
@@ -105,7 +106,7 @@ function richText(p: Pages, text: string, size = 22) {
   }
 }
 
-// Each screenshot: its title and date above it, its description (doc.captions) under it, so the PDF reads like the page.
+// Each screenshot: its title above it, its description (doc.captions) under it, so the PDF reads like the page.
 async function images(p: Pages, ids: string[], doc: WeekDoc) {
   for (const id of ids) {
     if (p.full) return;
@@ -114,11 +115,9 @@ async function images(p: Pages, ids: string[], doc: WeekDoc) {
     const w = W - 2 * M;
     const h = Math.min((w * img.height) / img.width, H - 2 * M - 40);
     const dw = (h * img.width) / img.height;
-    const title = doc.titles?.[id]?.trim(), date = fmtShotDate(doc.shotDates?.[id] ?? '');
-    p.room(h + 16 + (title ? 34 : 0) + (date ? 28 : 0)); // the title stays on the same page as its picture
-    if (title) spansLine(p, [{ text: title, bold: true, italic: false }], 23, M);
-    if (date) spansLine(p, [{ text: date, bold: false, italic: false }], 18, M, MUTED);
-    if (title || date) p.y += 6;
+    const title = doc.titles?.[id]?.trim();
+    p.room(h + 16 + (title ? 40 : 0)); // the title stays on the same page as its picture
+    if (title) { spansLine(p, [{ text: title, bold: true, italic: false }], 23, M); p.y += 6; }
     p.ctx.drawImage(img, M, p.y, dw, h);
     p.ctx.strokeStyle = RULE;
     p.ctx.strokeRect(M, p.y, dw, h);

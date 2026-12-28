@@ -30,7 +30,14 @@
 .jcard-b { display: flex; flex-direction: column; gap: var(--space-5); margin-top: var(--space-4); }
 .sub-h { font: 600 15px/1.3 var(--font-display); letter-spacing: -0.01em; margin: 0; }
 
-.jtext textarea { min-height: 96px; line-height: 1.65; font-size: 15px; resize: vertical; field-sizing: content; }
+.jtext .fix-en { justify-self: start; }
+.rich-edit { padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 15px; font-weight: 400;
+  line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.rich-edit:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rich-edit.is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-3); pointer-events: none; }
+.rich-edit ul { margin: 0; padding-left: 22px; }
+.rich-edit b { font-weight: 600; }
+.week mark, .week-read mark, .lightbox mark, .rich-edit [style*='254, 240, 138'] { background: var(--mark) !important; color: inherit; border-radius: 2px; }
 
 .shots { display: flex; flex-direction: column; gap: var(--space-2); border-radius: var(--radius); }
 .shots.is-over { outline: 2px dashed var(--accent); outline-offset: 4px; background: var(--accent-soft); }
@@ -70,12 +77,12 @@
 }
 
 /* Formatting toolbar + formatted view */
-.rich-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.rich-btn { min-width: 32px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; }
-.rich-btn:hover { background: var(--surface-2); }
-.rich-btn.b { font-weight: 700; }
-.rich-btn.i { font-style: italic; font-family: Georgia, serif; }
-.rich-hint { margin-left: auto; font: 11px var(--font-mono); color: var(--text-3); }
+/* Opens over the selected text */
+.rich-pop { position: fixed; z-index: 60; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-md); }
+.rich-pop button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 13px; font-weight: 500; }
+.rich-pop button:hover { background: var(--surface-2); }
+.rich-pop button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-text); }
+@media (pointer: coarse) { .rich-pop button { min-height: 44px; } }
 .rich-out { font-size: 15px; line-height: 1.7; }
 .rich-out p { margin: 0 0 10px; }
 .rich-out p:last-child, .rich-out ul:last-child { margin-bottom: 0; }
@@ -98,21 +105,17 @@
 
 /* Each screenshot's own description (under the picture; also in the full-size view and the PDF). */
 .thumb-cap { padding: var(--space-2) var(--space-3) var(--space-3); background: var(--surface); border-top: 1px solid var(--border); }
-.thumb-cap .jtext textarea { min-height: 64px; font-size: 14px; }
+.thumb-cap .rich-edit { font-size: 14px; }
 .lightbox { gap: 12px; }
 .lightbox img { min-height: 0; object-fit: contain; }
 .lightbox-cap { width: min(900px, 100%); max-height: 30vh; overflow-y: auto; padding: var(--space-3) var(--space-4); cursor: auto; }
-/* Title + when it was taken: inputs under the picture in the editor; a heading above it in the reader and full-size view. */
+/* Title: an input under the picture in the editor; a heading above it in the reader and full-size view. */
 .thumb-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 .thumb-meta input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
 .thumb-title { flex: 1 1 160px; min-width: 0; font-weight: 600 !important; }
-.thumb-date { flex: 0 1 auto; }
-.shot-head { display: flex; flex-direction: column; gap: 2px; } /* title, then the date directly under it */
 .shot-title { font-size: 19px; font-weight: 600; line-height: 1.35; }
-.shot-date { font-size: 14px; }
 .lightbox { display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgb(2 6 23 / 0.94); }
-.lightbox .shot-head { color: #fff; width: min(900px, 100%); }
-.lightbox .shot-date { color: rgb(255 255 255 / 0.75); }
+.lightbox .shot-title { color: #fff; width: min(900px, 100%); }
 
 /* A saved week as one readable page (the "finished" view; Edit opens the form). */
 .week-read { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }

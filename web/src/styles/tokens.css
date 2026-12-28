@@ -43,6 +43,7 @@
   --warn: #d97706;
   --warn-text: #b45309;
   --warn-soft: #fffbeb;
+  --mark: #fef08a; /* highlighted journal text */
   --ring: #2563eb;
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
   --shadow-md: 0 4px 16px rgb(15 23 42 / 0.08);
@@ -84,6 +85,7 @@
   --warn: #fb923c;
   --warn-text: #fdba74;
   --warn-soft: rgb(251 146 60 / 0.14);
+  --mark: rgb(250 204 21 / 0.32);
   --ring: #e3a23b;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 4px 16px rgb(0 0 0 / 0.35);

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from '../lib/trade';
 import {
-  defaultWeekStart, fmtShotDate, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
+  defaultWeekStart, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
 } from './journal';
 
 describe('new journal week', () => {
@@ -169,10 +169,5 @@ describe('screenshot titles and dates', () => {
     expect(parseWeek({ ...week(), doc: { ...week().doc, shotDates: { [IMG]: '' } } }, ID).doc.shotDates).toEqual({ [IMG]: '' });
     expect(() => parseWeek({ ...week(), doc: { ...week().doc, shotDates: { [IMG]: 'yesterday' } } }, ID)).toThrow(/shotDates/);
     expect(() => parseWeek({ ...week(), doc: { ...week().doc, titles: { [IMG]: 'x'.repeat(121) } } }, ID)).toThrow(/titles/);
-  });
-  test('date shown as picked, without a time zone shift', () => {
-    expect(fmtShotDate('2026-12-08T14:30')).toBe('Tue 8 Dec 2026, 14:30');
-    expect(fmtShotDate('2026-12-08')).toBe('Tue 8 Dec 2026');
-    expect(fmtShotDate('')).toBe('');
   });
 });

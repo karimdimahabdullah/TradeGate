@@ -8,9 +8,17 @@ database_name = "tradegate"
 database_id = "c1af494c-20fb-4715-9f32-1bf75bb4f671"
 migrations_dir = "migrations"
 
-# Workers AI: the "Fix English" button (functions/api/english.ts)
-[ai]
-binding = "AI"
-
 # The repo is public, so ACCESS_TEAM_DOMAIN, ACCESS_AUD and ALLOWED_EMAIL are set as
 # Pages secrets (`wrangler pages secret put NAME`), never committed here. See README.
+
+# The live site only: Workers AI for the "Fix English" button (functions/api/english.ts). Not at the top level, because every
+# local test server would then need a Cloudflare login and internet to start. To try it locally: wrangler pages dev --ai AI
+# An environment does not inherit bindings, so the database is repeated here.
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "tradegate"
+database_id = "c1af494c-20fb-4715-9f32-1bf75bb4f671"
+migrations_dir = "migrations"
+
+[env.production.ai]
+binding = "AI"

@@ -17,7 +17,7 @@ await p.evaluateOnNewDocument(() => {
   };
 });
 const ai = (status, body) => p.evaluate((x) => { window.__ai = x; }, { status, body });
-const box = () => p.$eval('.jtext textarea', (t) => t.value);
+const box = () => p.$eval('.jtext .rich-edit', (t) => t.innerText.trim());
 const status = (s) => p.waitForFunction((x) => document.querySelector('.fix-en [role=status]').textContent.includes(x), { timeout: 5000 }, s);
 const press = (x) => p.evaluate((x) => [...document.querySelectorAll('.fix-en button')].find((b) => b.textContent === x).click(), x);
 try {
@@ -27,13 +27,12 @@ try {
   await p.waitForSelector('.week-h'); await p.click('[role="tab"]::-p-text(Sunday)');
   ok(await p.$eval('.fix-en button', (b) => b.disabled), 'nothing to fix in an empty box');
   const mine = 'i was enter late becuase price move fast', good = 'I entered late because the price moved fast.';
-  await p.type('.jtext textarea', mine);
+  await p.type('.jtext .rich-edit', mine);
   await ai(200, { text: good }); await press('Fix English'); await status('Corrected');
   ok(await box() === good, 'the corrected text replaces yours');
   await p.screenshot({ path: `${OUT}/english.png` });
-  await p.click('.rich-hint'); ok(await box() === good, 'clicking beside the toolbar buttons changes nothing');
   await press('Undo'); ok(await box() === mine, 'Undo brings your own text back');
-  await press('Fix English'); await p.type('.jtext textarea', ' today'); await status('changed while');
+  await press('Fix English'); await p.click('.jtext .rich-edit'); await p.keyboard.press('End'); await p.keyboard.type(' today'); await status('changed while');
   ok((await box()).endsWith(' today'), 'typing during the check is kept');
   await ai(502, { error: 'The AI changed a number, so your text was left as it is. Try again.' });
   await press('Fix English'); await status('changed a number');
@@ -44,6 +43,8 @@ try {
   ok(await box() === good, 'the corrected text is saved');
   await p.setViewport({ width: 360, height: 740 });
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits a phone');
+  await p.evaluate(() => { const b = document.querySelector('.jtext .rich-edit'); b.scrollIntoView({ block: 'center' }); b.focus(); getSelection().selectAllChildren(b); }); await p.waitForSelector('.rich-pop');
+  ok(await p.$eval('.rich-pop', (e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the format bar fits a phone');
   await p.screenshot({ path: `${OUT}/english-phone.png` });
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) { ok(false, e.message); await p.screenshot({ path: `${OUT}/fail.png` }); }

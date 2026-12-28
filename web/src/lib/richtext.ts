@@ -1,35 +1,56 @@
-// Light formatting for journal text. Stored as plain text with markers (**bold**, *italic* / _italic_,
+// Light formatting for journal text. Stored as plain text with markers (**bold**, *italic* / _italic_, ==highlight==,
 // "- " list lines) and rendered from data only — never as HTML — so nothing in a note can run code.
 
-export interface Span { text: string; bold: boolean; italic: boolean }
+export interface Span { text: string; bold: boolean; italic: boolean; mark?: boolean }
 export type Block = { type: 'p'; lines: Span[][] } | { type: 'ul'; items: Span[][] };
-interface Edit { value: string; start: number; end: number }
 
-/** Wraps/unwraps the selection in a marker; an empty selection inserts a marker pair around the cursor. */
-export function toggleMark(v: string, s: number, e: number, m: '**' | '*'): Edit {
-  const n = m.length;
-  if (s === e) return { value: v.slice(0, s) + m + m + v.slice(e), start: s + n, end: s + n };
-  if (v.slice(s - n, s) === m && v.slice(e, e + n) === m) {
-    return { value: v.slice(0, s - n) + v.slice(s, e) + v.slice(e + n), start: s - n, end: e - n };
+// A marker right against a letter or another marker would stay literal, so half a word in bold is stored with this
+// invisible character in between ("**tra**·ding"); reading removes it.
+const GLUE = '\u200b';
+const wrap = (text: string, m: string) => {
+  const [, lead, core, trail] = /^(\s*)([^]*?)(\s*)$/.exec(text)!;
+  return m && core ? lead + m + core + m + trail : text; // "**word **" would not count: spaces go outside
+};
+const join = (parts: string[]) => parts.reduce((out, p) => out + ((/[\w*=]$/.test(out) && /^[*=]/.test(p)) || (/[*=]$/.test(out) && /^[\w*=]/.test(p)) ? GLUE : '') + p, '');
+
+/** One line of styled text → stored text with markers; the reverse of parseInline. */
+export function spansText(spans: Span[]): string {
+  const runs: Span[] = [];
+  for (const s of spans) {
+    const last = runs.at(-1);
+    if (last && last.bold === s.bold && last.italic === s.italic && !!last.mark === !!s.mark) last.text += s.text;
+    else runs.push({ ...s });
   }
-  return { value: v.slice(0, s) + m + v.slice(s, e) + m + v.slice(e), start: s + n, end: e + n };
-}
-
-/** Adds "- " to each selected line, or removes it when every selected line already has it. */
-export function toggleBullets(v: string, s: number, e: number): Edit {
-  const ls = v.lastIndexOf('\n', s - 1) + 1;
-  const found = v.indexOf('\n', e);
-  const le = found === -1 ? v.length : found;
-  const lines = v.slice(ls, le).split('\n');
-  const all = lines.every((l) => l.startsWith('- '));
-  const block = lines.map((l) => (all ? l.slice(2) : `- ${l}`)).join('\n');
-  return { value: v.slice(0, ls) + block + v.slice(le), start: ls, end: ls + block.length };
+  const parts: string[] = [];
+  for (let i = 0; i < runs.length;) {
+    let j = i;
+    while (j < runs.length && !!runs[j].mark === !!runs[i].mark) j++;
+    const text = join(runs.slice(i, j).map((r) => wrap(r.text, (r.bold ? '**' : '') + (r.italic ? '*' : ''))));
+    parts.push(runs[i].mark ? wrap(text, '==') : text);
+    i = j;
+  }
+  return join(parts);
 }
 
 // Markers only count when not glued to letters/digits/other markers (so "2*3" or "**open" stay literal).
 const INLINE = /(?<![\w*])\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*(?![\w*])|(?<![\w*])\*\*(?=\S)(.+?)(?<=\S)\*\*(?![\w*])|(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])|(?<![\w_])_(?=\S)(.+?)(?<=\S)_(?![\w_])/g;
 
-function parseInline(s: string): Span[] {
+const HIGHLIGHT = /(?<![\w=])==(?=[^\s=])(.+?)(?<=[^\s=])==(?![\w=])/g;
+
+/** One line of stored text → styled pieces. */
+export function parseInline(s: string): Span[] {
+  const out: Span[] = [];
+  let last = 0;
+  for (const m of s.matchAll(HIGHLIGHT)) {
+    if (m.index > last) out.push(...parseMarks(s.slice(last, m.index)));
+    out.push(...parseMarks(m[1]).map((x) => ({ ...x, mark: true })));
+    last = m.index + m[0].length;
+  }
+  if (last < s.length || out.length === 0) out.push(...parseMarks(s.slice(last)));
+  return out.map((x) => ({ ...x, text: x.text.replaceAll(GLUE, '') })).filter((x, _, all) => x.text || all.length === 1);
+}
+
+function parseMarks(s: string): Span[] {
   const out: Span[] = [];
   let last = 0;
   for (const m of s.matchAll(INLINE)) {

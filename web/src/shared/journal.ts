@@ -21,19 +21,12 @@ export interface WeekDoc {
   // Your description of each screenshot (image id → text), shown under it in the journal and the PDF. Optional so
   // weeks saved before 2026-12-12 stay valid.
   captions?: Record<string, string>;
-  // Optional per-screenshot title (shown above it) and when you took it (YYYY-MM-DD or YYYY-MM-DDTHH:MM, your local time).
+  // Optional per-screenshot title (shown above it). shotDates: no longer shown (user, 2026-12-28), kept so older weeks stay valid.
   titles?: Record<string, string>;
   shotDates?: Record<string, string>;
 }
 
 const SHOT_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
-/** "2026-12-08T14:30" → "Tue 8 Dec 2026, 14:30" (no time zone shift: it is the wall-clock time you picked). */
-export function fmtShotDate(s: string): string {
-  if (!SHOT_DATE.test(s)) return '';
-  const [d, t] = s.split('T');
-  const day = utc(d);
-  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}${t ? `, ${t}` : ''}`;
-}
 
 export interface Week {
   id: string;

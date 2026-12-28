@@ -5,16 +5,17 @@ import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
 import { addScreenshot, useImageUrl } from '../../lib/images';
 import { useLive } from '../../lib/live';
-import { parseBlocks, toggleBullets, toggleMark, type Span } from '../../lib/richtext';
+import { parseBlocks, type Span } from '../../lib/richtext';
 import { usePairs } from '../../lib/settings';
 import { saveWeek } from '../../lib/sync';
 import { downloadWeekPdf } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
-  defaultWeekStart, fmtShotDate, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
+  defaultWeekStart, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
 import { FixEnglish, useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
+import { RichText } from './RichText';
 import '../trades.css'; // .deleted list, shared with the trades page
 import './journal.css';
 
@@ -231,17 +232,14 @@ type Tab = 'analysis' | 'review';
 
 // Each screenshot's description, wherever the screenshot sits in the week (weekly/daily chart, scenario, 4hr review,
 // pre-entry / post-trade). Provided by WeekEditor so every Thumb reads and writes the week's `captions` map.
-// Also each screenshot's title and the date you took it (same map shape, keyed by field).
-type ShotField = 'captions' | 'titles' | 'shotDates';
+// Also each screenshot's title (same map shape, keyed by field).
+type ShotField = 'captions' | 'titles';
 const Captions = createContext<{ get: (id: string, f?: ShotField) => string; set: (id: string, text: string, f?: ShotField) => void }>({ get: () => '', set: () => {} });
 
-/** Title and date line shown above a screenshot (reader and full-size view); nothing when both are empty. */
+/** Title shown above a screenshot (reader and full-size view); nothing when empty. */
 function ShotHead({ id }: { id: string }) {
-  const c = useContext(Captions);
-  const title = c.get(id, 'titles').trim();
-  const date = fmtShotDate(c.get(id, 'shotDates'));
-  if (!title && !date) return null;
-  return <div className="shot-head">{title && <strong className="shot-title">{title}</strong>}{date && <span className="shot-date muted">{date}</span>}</div>;
+  const title = useContext(Captions).get(id, 'titles').trim();
+  return title ? <strong className="shot-title">{title}</strong> : null;
 }
 
 function WeekEditor({ stored, trades, weeks, pairs, onClose }: { stored: Week; trades: Trade[]; weeks: Week[]; pairs: string[]; onClose: () => void }) {
@@ -453,35 +451,12 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
   );
 }
 
-/** Journal text box, always ready to type in, with a B / I / list toolbar. The finished page shows it formatted. */
+/** Journal text box (always ready to type in) with its Fix English button. */
 function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write here…' }: { label: string; value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const apply = (fn: (v: string, s: number, e: number) => { value: string; start: number; end: number }) => {
-    const el = ref.current!;
-    const r = fn(el.value, el.selectionStart, el.selectionEnd);
-    onChange(r.value);
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.start, r.end); });
-  };
-  const tool = (lbl: string, title: string, fn: Parameters<typeof apply>[0], cls = '') => (
-    <button type="button" className={`rich-btn ${cls}`} title={title} aria-label={title}
-      onMouseDown={(e) => e.preventDefault() /* keep the textarea focused */} onClick={() => apply(fn)}>{lbl}</button>
-  );
-
   return (
     <div className="field jtext">
-      <div className="rich-bar" role="toolbar" aria-label={`Format ${label}`}>
-        {tool('B', 'Bold (Ctrl+B)', (v, s, e) => toggleMark(v, s, e, '**'), 'b')}
-        {tool('I', 'Italic (Ctrl+I)', (v, s, e) => toggleMark(v, s, e, '*'), 'i')}
-        {tool('•', 'Bullet list', toggleBullets)}
-        <FixEnglish value={value} onChange={onChange} />
-        <span className="rich-hint">**bold** · *italic* · - list</span>
-      </div>
-      <textarea ref={ref} aria-label={label} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (!(e.ctrlKey || e.metaKey)) return;
-          const k = e.key.toLowerCase();
-          if (k === 'b' || k === 'i') { e.preventDefault(); apply((v, s, en) => toggleMark(v, s, en, k === 'b' ? '**' : '*')); }
-        }} />
+      <RichText label={label} value={value} onChange={onChange} rows={rows} placeholder={placeholder} />
+      <FixEnglish value={value} onChange={onChange} />
     </div>
   );
 }
@@ -489,7 +464,8 @@ function AutoText({ label, value, onChange, rows = 3, placeholder = 'Write here�
 function Spans({ spans }: { spans: Span[] }) {
   return <>{spans.map((s, i) => {
     const t = s.italic ? <em>{s.text}</em> : s.text;
-    return <span key={i}>{s.bold ? <strong>{t}</strong> : t}</span>;
+    const b = s.bold ? <strong>{t}</strong> : t;
+    return s.mark ? <mark key={i}>{b}</mark> : <span key={i}>{b}</span>;
   })}</>;
 }
 
@@ -676,8 +652,6 @@ function Thumb({ id, picked, onOpen, onRemove }: { id: string; picked?: boolean;
         <div className="thumb-meta">
           <input className="thumb-title" value={caption.get(id, 'titles')} maxLength={120} placeholder="Title (optional)" aria-label="Screenshot title"
             onChange={(e) => caption.set(id, e.target.value, 'titles')} />
-          <input className="thumb-date" type="datetime-local" value={caption.get(id, 'shotDates')} aria-label="When you took this screenshot" title="When you took this screenshot"
-            onChange={(e) => caption.set(id, e.target.value, 'shotDates')} />
         </div>
         <AutoText label="Description of this screenshot" value={caption.get(id)} onChange={(v) => caption.set(id, v)} rows={2}
           placeholder="Describe your analysis or trade idea on this chart…" />
