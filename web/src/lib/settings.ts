@@ -9,16 +9,21 @@ import { db } from './db';
 /** A real API answer, not Cloudflare Access's login page (an expired login redirects to HTML). */
 export const isJson = (r: Response) => r.ok && (r.headers.get('content-type') ?? '').includes('json');
 
-/** A server setting cached in Dexie for offline use, refreshed from the server on mount. */
+/** A server setting cached in Dexie for offline use, refreshed from the server on mount and when the app comes back to view. */
 function useSetting<T>(key: string, parse: (v: unknown) => T, fallback: T): T {
   const [value, setValue] = useState<T>(fallback);
   useEffect(() => {
     const sub = liveQuery(() => db.meta.get(`settings:${key}`)).subscribe({ next: (row) => row && setValue(JSON.parse(row.value)) });
-    fetch(`/api/settings/${key}`, { redirect: 'manual' })
-      .then((r) => (isJson(r) ? r.json() : null))
-      .then((b) => b && db.meta.put({ key: `settings:${key}`, value: JSON.stringify(parse(b.value)) }))
-      .catch(() => {}); // offline: cached copy
-    return () => sub.unsubscribe();
+    const pull = () => {
+      fetch(`/api/settings/${key}`, { redirect: 'manual' })
+        .then((r) => (isJson(r) ? r.json() : null))
+        .then((b) => b && db.meta.put({ key: `settings:${key}`, value: JSON.stringify(parse(b.value)) }))
+        .catch(() => {}); // offline: cached copy
+    };
+    pull();
+    const onShow = () => { if (!document.hidden) pull(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { sub.unsubscribe(); document.removeEventListener('visibilitychange', onShow); };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return value;
 }

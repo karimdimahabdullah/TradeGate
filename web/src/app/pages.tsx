@@ -14,11 +14,12 @@ import { Shell } from './Shell';
 export function SettingsPage() {
   const pairs = usePairs();
   const theme = useTheme();
-  const [draft, setDraft] = useState<string[] | null>(null);
+  // Until your saved list has arrived, usePairs() shows the built-in one: saving that would replace yours everywhere.
+  const loaded = !!useLive(() => db.meta.get('settings:pairs'), []);
+  const [busy, setBusy] = useState(false);
   const [input, setInput] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [rules, setRules] = useState<RuleSet | null>(null);
-  const list = draft ?? pairs;
 
   useEffect(() => {
     fetch('/api/rules').then((r) => (r.ok ? r.json() : null)).then(setRules).catch(() => {});
@@ -27,17 +28,20 @@ export function SettingsPage() {
   const add = () => {
     const s = input.trim().toUpperCase();
     if (!s) return;
-    setDraft([...list.filter((p) => p !== s), s]);
-    setInput('');
-    setMsg(null);
+    if (pairs.includes(s)) return setMsg({ ok: false, text: `${s} is already in your list.` });
+    void save([...pairs, s], `${s} added. It is now in the overlay and your journal.`, () => setInput(''));
   };
-  const save = async () => {
+  const save = async (list: string[], done: string, after?: () => void) => {
+    setBusy(true);
+    setMsg(null);
     try {
       await savePairs(list);
-      setDraft(null);
-      setMsg({ ok: true, text: 'Saved. The overlay uses the new list on its next load.' });
+      after?.();
+      setMsg({ ok: true, text: done });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message.replace(/^pairs: /, '') });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -46,12 +50,12 @@ export function SettingsPage() {
       <div className="stack">
         <section className="card panel">
           <h2>Pairs</h2>
-          <p className="muted">Symbols shown in the overlay. Past trades keep their pair.</p>
+          <p className="muted">Shown in the overlay and in this week's and new journals. Changes save right away; past trades and journals keep their pairs.</p>
           <div className="chips" aria-label="Current pairs">
-            {list.map((p) => (
+            {pairs.map((p) => (
               <span key={p} className="chip">
                 {p}
-                <button aria-label={`Remove ${p}`} onClick={() => { setDraft(list.filter((x) => x !== p)); setMsg(null); }}>
+                <button aria-label={`Remove ${p}`} disabled={busy || !loaded} onClick={() => void save(pairs.filter((x) => x !== p), `${p} removed.`)}>
                   <X className="icon" aria-hidden />
                 </button>
               </span>
@@ -60,11 +64,11 @@ export function SettingsPage() {
           <div className="row" style={{ marginTop: 16 }}>
             <label className="field">
               <span>Add a pair</span>
-              <input value={input} placeholder="e.g. GBPUSD" autoCapitalize="characters" autoCorrect="off" spellCheck={false} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+              <input value={input} placeholder="e.g. GBPUSD" autoCapitalize="characters" autoCorrect="off" spellCheck={false} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && loaded && add()} />
             </label>
-            <button className="btn" onClick={add}>Add</button>
-            <button className="btn btn-primary" onClick={save} disabled={!draft}>Save pairs</button>
+            <button className="btn btn-primary" onClick={add} disabled={busy || !loaded}>Add</button>
           </div>
+          {!loaded && <p className="form-msg" role="status">Loading your pairs. The first time on a device this needs a connection.</p>}
           {msg && <p className={`form-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</p>}
         </section>
 

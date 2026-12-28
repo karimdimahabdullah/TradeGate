@@ -82,6 +82,8 @@ export function weekLabel(w: Pick<Week, 'number' | 'week_start'>): string {
 }
 
 const empty = (): Section => ({ text: '', images: [] });
+const newPairA = (pair: string) => ({ pair, weekly: empty(), daily: empty(), scenarios: [] as Scenario[] });
+const newPairR = (pair: string) => ({ pair, h4: empty() });
 
 // The week number continues from the previous week and its intro (your principles) is copied; everything else starts empty.
 export function newWeek(p: { id: string; weekStart: string; pairs: string[]; now: string; prev?: Week }): Week {
@@ -93,10 +95,10 @@ export function newWeek(p: { id: string; weekStart: string; pairs: string[]; now
       v: 1,
       analysis: {
         intro: p.prev?.doc.analysis.intro ?? '',
-        pairs: p.pairs.map((pair) => ({ pair, weekly: empty(), daily: empty(), scenarios: [] })),
+        pairs: p.pairs.map(newPairA),
         reflection: '',
       },
-      review: { pairs: p.pairs.map((pair) => ({ pair, h4: empty() })), trades: [], conclusion: '' },
+      review: { pairs: p.pairs.map(newPairR), trades: [], conclusion: '' },
     },
     created_at: p.now,
     updated_at: p.now,
@@ -120,6 +122,18 @@ export function tradesInWeek(trades: Trade[], weekStart: string): Trade[] {
     .filter((t) => t.mode === 'LIVE' && !t.deleted_at && t.opened_at && t.opened_at >= from && t.opened_at < to
       && (t.state === 'OPEN' || t.state === 'CLOSED' || t.state === 'LOGGED'))
     .sort((a, b) => a.opened_at!.localeCompare(b.opened_at!));
+}
+
+/** Follows the pair list in Settings: added pairs get empty sections, removed pairs go unless something was written in them. */
+export function syncPairs(doc: WeekDoc, pairs: string[]): WeekDoc {
+  const has = (s: Section) => !!(s.text.trim() || s.images.length);
+  const sync = <T extends { pair: string }>(list: T[], used: (p: T) => boolean, make: (pair: string) => T) =>
+    [...list.filter((p) => pairs.includes(p.pair) || used(p)), ...pairs.filter((x) => !list.some((p) => p.pair === x)).map(make)];
+  return {
+    ...doc,
+    analysis: { ...doc.analysis, pairs: sync(doc.analysis.pairs, (p) => has(p.weekly) || has(p.daily) || p.scenarios.length > 0, newPairA) },
+    review: { ...doc.review, pairs: sync(doc.review.pairs, (p) => has(p.h4), newPairR) },
+  };
 }
 
 /** Adds a review entry for each of the week's trades; existing entries (and their text) are never removed. */

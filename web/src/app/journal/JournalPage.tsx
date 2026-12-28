@@ -11,7 +11,7 @@ import { saveWeek } from '../../lib/sync';
 import { downloadWeekPdf } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
-  fmtShotDate, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
+  defaultWeekStart, fmtShotDate, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
 import { useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
@@ -69,7 +69,7 @@ export function JournalPage() {
 
   if (week && editing) return (
     <Shell title="Weekly journal" subtitle="Sunday analysis and scenarios · Saturday review and conclusion">
-      <WeekEditor key={week.id} stored={week} trades={trades} weeks={weeks!} onClose={() => doneEditing(week.id)} />
+      <WeekEditor key={week.id} stored={week} trades={trades} weeks={weeks!} pairs={pairs} onClose={() => doneEditing(week.id)} />
     </Shell>
   );
   if (week) return (
@@ -244,7 +244,7 @@ function ShotHead({ id }: { id: string }) {
   return <div className="shot-head">{title && <strong className="shot-title">{title}</strong>}{date && <span className="shot-date muted">{date}</span>}</div>;
 }
 
-function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: Trade[]; weeks: Week[]; onClose: () => void }) {
+function WeekEditor({ stored, trades, weeks, pairs, onClose }: { stored: Week; trades: Trade[]; weeks: Week[]; pairs: string[]; onClose: () => void }) {
   const [draft, setDraft] = useState(stored);
   const [tab, setTab] = useState<Tab>(() => (new Date().getUTCDay() === 0 ? 'analysis' : 'review'));
   const [status, setStatus] = useState<'saved' | 'saving'>('saved');
@@ -274,8 +274,11 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
     return () => { document.removeEventListener('visibilitychange', hide); void flush(); };
   }, [flush]);
 
+  // This week and later ones follow the pairs in Settings; past weeks keep the pairs they had. Applied to what is shown
+  // and to every edit, so just opening a week saves nothing.
+  const withPairs = (w: Week) => (w.week_start >= defaultWeekStart(new Date()) ? syncPairs(w.doc, pairs) : w.doc);
   const update = (fn: (doc: WeekDoc) => WeekDoc, meta: Partial<Week> = {}) => {
-    setDraft((w) => ({ ...w, ...meta, doc: fn(w.doc) }));
+    setDraft((w) => ({ ...w, ...meta, doc: fn(withPairs(w)) }));
     dirty.current = true;
     setStatus('saving');
     clearTimeout(timer.current);
@@ -328,8 +331,7 @@ function WeekEditor({ stored, trades, weeks, onClose }: { stored: Week; trades: 
     }), { week_start: start });
   };
 
-  const a = draft.doc.analysis;
-  const r = draft.doc.review;
+  const { analysis: a, review: r } = withPairs(draft);
   const setPair = (i: number, fn: (p: WeekDoc['analysis']['pairs'][number]) => WeekDoc['analysis']['pairs'][number]) =>
     update((d) => ({ ...d, analysis: { ...d.analysis, pairs: d.analysis.pairs.map((p, j) => (j === i ? fn(p) : p)) } }));
   const scenarios = a.pairs.flatMap((p) => p.scenarios.map((s) => ({ ...s, pair: p.pair })));

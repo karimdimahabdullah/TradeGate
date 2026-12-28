@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from '../lib/trade';
 import {
-  defaultWeekStart, fmtShotDate, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
+  defaultWeekStart, fmtShotDate, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
 } from './journal';
 
 describe('new journal week', () => {
@@ -56,6 +56,22 @@ describe('newWeek', () => {
     expect(next.number).toBe(27);
     expect(next.doc.analysis.intro).toBe('I trade only two pairs, USDJPY and XAUUSD…');
     expect(next.doc.analysis.reflection).toBe('');
+  });
+});
+
+describe('syncPairs (Settings pairs → an existing week)', () => {
+  const shown = (doc: Week['doc']) => [doc.analysis.pairs.map((p) => p.pair), doc.review.pairs.map((p) => p.pair)];
+  test('a pair added in Settings gets its sections; what you wrote stays', () => {
+    const w = week();
+    w.doc.analysis.pairs[0].weekly.text = 'Uptrend';
+    const doc = syncPairs(w.doc, ['USDJPY', 'XAUUSD', 'GBPUSD']);
+    expect(shown(doc)).toEqual([['USDJPY', 'XAUUSD', 'GBPUSD'], ['USDJPY', 'XAUUSD', 'GBPUSD']]);
+    expect(doc.analysis.pairs[0].weekly.text).toBe('Uptrend');
+  });
+  test('a removed pair goes only where nothing was written', () => {
+    const w = week();
+    w.doc.analysis.pairs[0].scenarios = [{ id: 's', name: 'n', direction: 'buy', text: '', images: [] }];
+    expect(shown(syncPairs(w.doc, ['XAUUSD']))).toEqual([['USDJPY', 'XAUUSD'], ['XAUUSD']]);
   });
 });
 
