@@ -49,19 +49,14 @@ class Pages {
   room(h: number) { if (this.y + h > H - M) this.newPage(); }
 }
 
-// Headings are plain black; `rule` draws a divider under part headings (Sunday / Saturday) so the levels read at a glance.
-function heading(p: Pages, text: string, size: number, gapAbove = 28, rule = false) {
+// Headings are plain black, without lines (user, 2026-12-28).
+function heading(p: Pages, text: string, size: number, gapAbove = 28) {
   p.y += gapAbove;
   p.room(size * 1.3 + 12);
   p.ctx.font = `700 ${size}px ${DISPLAY}`;
   p.ctx.fillStyle = BLACK;
   p.ctx.fillText(text, M, p.y);
   p.y += size * 1.3 + 8;
-  if (rule) {
-    p.ctx.fillStyle = BLACK;
-    p.ctx.fillRect(M, p.y - 4, W - 2 * M, 2); // text is drawn from its top edge, so p.y is already below it
-    p.y += 14;
-  }
 }
 
 // Body in Aptos Display Regular, bold in Aptos Bold: without Aptos Regular installed, Aptos 400 is Light (thin); see journal.css.
@@ -160,9 +155,6 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   const { analysis: a, review: r } = week.doc;
   const caps = week.doc;
 
-  p.ctx.fillStyle = BLACK;
-  p.ctx.fillRect(M, p.y, 64, 8);
-  p.y += 28;
   p.ctx.font = `700 52px ${DISPLAY}`;
   p.ctx.fillStyle = BLACK;
   p.ctx.fillText(label.split(' · ')[0], M, p.y);
@@ -173,7 +165,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   p.y += 40;
 
   const steps: (() => Promise<void> | void)[] = [
-    () => heading(p, 'Sunday · Analysis & scenarios', 36, 32, true),
+    () => heading(p, 'Sunday · Analysis & scenarios', 36, 32),
     () => { if (a.intro.trim()) { heading(p, 'Principles & context', 28); richText(p, a.intro); } },
     ...a.pairs.filter((pr) => [pr.weekly, pr.daily, ...pr.scenarios].some((x) => x.text.trim() || x.images.length)).flatMap((pr) => [
       () => { p.room(600); heading(p, pr.pair, 32); },
@@ -182,7 +174,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
       ...pr.scenarios.map((s) => () => section(p, `${s.name} (${s.direction})`, { text: s.text, images: s.images }, caps)),
     ]),
     () => { if (a.reflection.trim()) { heading(p, 'Reflection', 28); richText(p, a.reflection); } },
-    () => heading(p, 'Saturday · Review & conclusion', 36, 48, true),
+    () => heading(p, 'Saturday · Review & conclusion', 36, 48),
     ...r.pairs.map((pr) => () => section(p, `${pr.pair} 4hr review`, pr.h4, caps)),
     () => { if (r.trades.length) heading(p, 'Trades this week', 28); },
     ...r.trades.map((tr) => async () => {
