@@ -11,11 +11,13 @@ const fp = mk('FundingPips 5K Phase 1', LOGIN), other = mk('Other 10K', '9999999
 for (const c of [fp, other]) ok((await fetch(`${B}/api/challenges/${c.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(c) })).ok, `challenge ${c.name} saved`);
 
 const b = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true, args: ['--no-first-run'] });
+let down = false; // the MT5 status can't be reached
 async function overlay(latest) {
   const p = await b.newPage(); await p.setViewport({ width: 340, height: 700 });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.setRequestInterception(true);
   p.on('request', (r) => {
+    if (down && r.url().includes('/api/import/status')) return r.abort();
     if (r.url().includes('/api/import/status')) return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, last: null, positions: 0, accounts: [
       { login: latest, balance: 5000, equity: 5000, at: new Date().toISOString() }, { login: '99999999', balance: 10000, equity: null, at: '2026-12-01T00:00:00.000Z' }] }) });
     if (r.url().includes('/api/prices')) return r.respond({ status: 200, contentType: 'application/json', body: '{"quotes":{},"errors":{}}' });
@@ -44,6 +46,9 @@ t = await text(p);
 console.log('SEEN:', t.slice(0, 400).replaceAll(String.fromCharCode(10), ' | '));
 ok(t.includes(`From MT5 #${LOGIN}: FundingPips 5K Phase 1`), 'MT5 account on FundingPips → hint names the challenge');
 ok((await pressed(p)).includes('FundingPips 5K Phase 1'), 'FundingPips is preselected in Account');
+down = true; await p.reload({ waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.body.innerText.includes('From MT5'), { timeout: 10000 }).catch(() => {});
+ok((await pressed(p)).includes('FundingPips 5K Phase 1'), 'no connection: the last MT5 account is remembered, not Personal');
 await p.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Start checklist')).click());
 await p.waitForFunction(() => !document.body.innerText.includes('Start checklist'), { timeout: 10000 }).catch(() => {});
 const tr = await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('tradegate'); r.onsuccess = () => { const q = r.result.transaction('trades').objectStore('trades').getAll(); q.onsuccess = () => res(q.result); }; }));

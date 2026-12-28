@@ -48,8 +48,16 @@ export function useMt5Account(login: string | null | undefined) {
   return { live, pending };
 }
 
-/** The MT5 account you're trading on now: the one the EA reported last (null if none has, or not loaded yet). */
-export const useMt5Current = () => newestLogin(useMt5Accounts() ?? []);
+/**
+ * The MT5 account you're trading on now: the one the EA reported last (null if none ever has). Remembered on this device,
+ * so a trade started offline still goes to your prop account instead of Personal.
+ */
+export function useMt5Current() {
+  const now = newestLogin(useMt5Accounts() ?? []);
+  const last = useLive(() => db.meta.get('mt5Login'), [])?.value ?? null;
+  useEffect(() => { if (now) void db.meta.put({ key: 'mt5Login', value: now }); }, [now]);
+  return now ?? last;
+}
 
 /** Challenge id an MT5 account number belongs to (null = personal). */
 async function accountFor(login: string) {
