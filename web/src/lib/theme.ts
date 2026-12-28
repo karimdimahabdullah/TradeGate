@@ -17,7 +17,10 @@ function read(): Theme {
 let current: Theme = read();
 const chosen = () => { try { return localStorage.getItem(KEY) != null; } catch { return false; } };
 const docs = new Set<Document>([document]);
-const paint = () => docs.forEach((d) => (d.documentElement.dataset.theme = current)); // no theme-color: the browser bar keeps its default
+const paint = () => {
+  docs.forEach((d) => (d.documentElement.dataset.theme = current)); // no theme-color: the browser bar keeps its default
+  document.querySelector('link[rel="icon"]')?.setAttribute('href', current === 'dark' ? '/favicon-dark.svg' : '/favicon.svg');
+};
 paint();
 
 function apply(t: Theme) {

@@ -83,8 +83,8 @@ On desktop the menu is a slim icon rail so pages get the full width; hovering it
 
 Design, layout and type follow the original reference design (Funnel Display headings, Funnel Sans text, DM Mono
 numbers). Light mode keeps the original blue colours; dark mode uses "Ink & amber" (ink surfaces, one amber accent,
-green/red for results, rust for warnings, ink text on amber buttons). The logo stays blue and white everywhere (app,
-favicon, icons, desktop app). The browser bar keeps its default colour (no theme-color). Colour tokens live in
+green/red for results, rust for warnings, ink text on amber buttons). The logo is blue and white (app,
+favicon, icons, desktop app); in dark mode the app shows it as ink on amber and the browser tab as white on black. The browser bar keeps its default colour (no theme-color). Colour tokens live in
 `web/src/styles/tokens.css`. The journal PDF uses Aptos. The backup reminder shows for 8 s when the site opens (once
 per visit) and stays in the alerts bell's dropdown until a backup is downloaded. The app checks for a new version
 every time it opens.

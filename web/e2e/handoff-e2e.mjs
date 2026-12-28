@@ -45,6 +45,7 @@ try {
   await a.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   await wait(1500);
   ok(await a.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'existing dark-mode device stays dark after the update');
+  ok(await a.evaluate(() => document.querySelector('link[rel="icon"]').getAttribute('href')) === '/favicon-dark.svg', 'dark mode: black browser icon');
   ok(await setting('theme') === 'dark', 'its choice seeds the server (not overwritten with light)');
   await b.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   await until(b, () => document.documentElement.dataset.theme === 'dark').then(() => ok(true, 'device B opens in dark mode'), () => ok(false, 'device B opens in dark mode'));
@@ -52,6 +53,7 @@ try {
   await wait(1500);
   await a.reload({ waitUntil: 'networkidle0' });
   await until(a, () => document.documentElement.dataset.theme === 'light').then(() => ok(true, 'light picked on B → A light again'), () => ok(false, 'light picked on B → A light again'));
+  ok(await a.evaluate(() => document.querySelector('link[rel="icon"]').getAttribute('href')) === '/favicon.svg', 'light mode: blue browser icon');
   const bad = await fetch(`${B}/api/settings/theme`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: 'purple' }) });
   ok(bad.status === 400, 'server refuses an unknown theme (400)');
   // 2026-12-13 phone bug: an old offline pick (dark) was sent on open and overwrote the newer light chosen on another device.

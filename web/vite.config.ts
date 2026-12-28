@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.png', 'favicon.svg', 'maskable-512.png'],
+      includeAssets: ['icon.png', 'favicon.svg', 'favicon-dark.svg', 'maskable-512.png'],
       manifest: {
         name: 'TradeGate',
         short_name: 'TradeGate',
