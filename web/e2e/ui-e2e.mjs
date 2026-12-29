@@ -85,7 +85,7 @@ await step('trade 1 (keyboard, win)', async () => {
   const before = await top();
   await page.mouse.move(go.x + go.width / 2, go.y + go.height / 2);
   await page.mouse.down(); await wait(200);
-  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.btn.go')).scale) === '0.96', 'a pressed button gives a little');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.btn.go')).scale) === '0.97', 'a pressed button gives a little');
   await page.mouse.move(2, 2); await page.mouse.up(); await wait(200); // let go elsewhere: no click
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('.btn.go')).scale) === 'none', 'and springs back');
   await page.waitForFunction(() => !document.querySelector('.logged-flash'), { timeout: 4000 });

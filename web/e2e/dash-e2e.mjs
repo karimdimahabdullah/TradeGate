@@ -88,13 +88,8 @@ try {
   await p.mouse.move(firstTile.x + 200, firstTile.y + 60, { steps: 3 });
   await wait(400);
   ok(await p.evaluate(() => { const t = document.querySelector('.tile'); return t.style.getPropertyValue('--mx') === '200px' && getComputedStyle(t).getPropertyValue('--light') !== 'rgba(0, 0, 0, 0)'; }), 'the card under the mouse lights up where the mouse is');
-  // Segmented control: one piece of glass sits exactly behind the picked option and slides to the next one.
-  const glass = () => p.evaluate(() => { const g = getComputedStyle(document.querySelector('.filters .seg'), '::before'); const b = document.querySelector('.filters .seg [aria-checked="true"]'); return [parseFloat(g.left), b.offsetLeft, parseFloat(g.width), b.offsetWidth]; });
-  await p.click('.filters .seg button:nth-child(2)'); await wait(120);
-  const mid = await glass(); await wait(700); const end = await glass();
-  ok(Math.abs(end[0] - end[1]) < 1.5 && Math.abs(end[2] - end[3]) < 1.5, `the glass lands on the picked option (${end.map(Math.round)})`);
-  ok(Math.abs(mid[0] - end[0]) > 1, 'and slides there');
-  await p.click('.filters .seg button:nth-child(1)'); await wait(700);
+  // Buttons and button groups stay plain; only the side bar has the sliding glass.
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('.filters .seg'), '::before').content === 'none' && getComputedStyle(document.querySelector('.btn')).boxShadow === 'none'), 'buttons are plain');
   const menu = () => p.evaluate(() => { const g = getComputedStyle(document.querySelector('.side nav'), '::before'); return [parseFloat(g.top), ...[...document.querySelectorAll('.side nav > .nav-item')].map((n) => n.offsetTop)]; });
   let m = await menu();
   const closed = m.slice(1).join();

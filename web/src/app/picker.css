@@ -57,23 +57,23 @@
 .pick-pop::backdrop { background: none; backdrop-filter: none; }
 .pick-pop .pick-h { grid-template-columns: 64px minmax(0, 1fr) 64px; padding: 8px 10px; background: none; }
 .pick-pop .pick-h h2 { font-size: 14px; }
-.pick-pop .pick-h .pick-x { width: 32px; height: 32px; background: var(--clear); box-shadow: var(--rim); }
+.pick-pop .pick-h .pick-x { width: 32px; height: 32px; }
 .pick-pop .pick-x .icon { width: 16px; height: 16px; }
-.pick-pop .pick-h .btn-primary { min-height: 32px; padding: 0 14px; background: var(--sheen), var(--accent-fill); }
+.pick-pop .pick-h .btn-primary { min-height: 32px; padding: 0 14px; }
 .pick-pop .pick-card { margin: 0 8px 8px; padding: 2px 12px 8px; border-radius: 16px; background: var(--card); }
 .pick-pop :is(.pick-clear, .pick-pill) { min-height: 32px; border-radius: 10px; }
 .pick-pop .pick-month button { min-width: 34px; height: 34px; border-radius: 50%; }
 .pick-pop .pick-month .icon { width: 18px; height: 18px; }
 .pick-pop .pick-days button { width: 34px; font-size: 14px; }
 .pick-pop .pick-days span { font-size: 11px; }
-.pick-pop button:not(:disabled, .btn, [aria-pressed='true'], .pick-title, .pick-clear, [role='option']):hover { background: var(--track); }
+.pick-pop button:not(:disabled, .btn, [aria-pressed='true'], .pick-title, .pick-clear, [role='option']):hover { background: var(--surface-2); }
 /* dropdown: just the list, like a Mac menu */
 .pick-pop.pick-list { width: max-content; max-width: 380px; max-height: min(420px, calc(100dvh - 16px)); border-radius: 16px; }
 .pick-pop.pick-list .pick-h { display: none; }
 .pick-pop.pick-list .pick-card { margin: 0; padding: 5px; background: none; }
 .pick-pop .pick-opts li + li { border-top: 0; }
 .pick-pop .pick-opts button { min-height: 34px; padding: 6px 12px; border-radius: 11px; }
-.pick-pop .pick-opts button:focus-visible { outline: none; background: var(--track); }
+.pick-pop .pick-opts button:focus-visible { outline: none; background: var(--surface-2); }
 @media (prefers-reduced-motion: no-preference) {
   .pick-pop { animation: pick-pop 160ms ease-out; }
   @keyframes pick-pop { from { transform: scale(0.96) translateY(-6px); opacity: 0; } }
