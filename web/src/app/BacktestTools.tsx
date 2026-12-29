@@ -83,8 +83,8 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
       <Seg label="Pair" options={pairs} value={pair} onPick={set('pair')} />
       <Seg label="Direction" options={['long', 'short'] as const} value={f.direction} onPick={(d) => setF((x) => ({ ...x, direction: d }))} />
       <div className="grid2">
-        <label className="field"><span>Opened (Accra time)</span><input ref={first} type="datetime-local" value={f.opened} onChange={(e) => set('opened')(e.target.value)} /></label>
-        <label className="field"><span>Closed</span><input type="datetime-local" value={f.closed} onChange={(e) => set('closed')(e.target.value)} /></label>
+        <label className="field"><span>Opened (Accra time)</span><input ref={first} type="datetime-local" data-utc value={f.opened} onChange={(e) => set('opened')(e.target.value)} /></label>
+        <label className="field"><span>Closed</span><input type="datetime-local" data-utc value={f.closed} onChange={(e) => set('closed')(e.target.value)} /></label>
         <Field label="Entry" value={f.entry} onChange={set('entry')} />
         <Field label="Stop loss" value={f.sl} onChange={set('sl')} />
         <Field label="Take profit (optional)" value={f.tp} onChange={set('tp')} />

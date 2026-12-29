@@ -46,6 +46,12 @@ try {
   await shot('calendar');
   await tap('.pick-h .btn-primary');
   ok((await p.$eval(from, (i) => i.value)) === '2027-12-15', 'Done fills the date in');
+  await tap(from);
+  const cardBox = await (await p.$('.pick-card')).boundingBox();
+  await p.touchscreen.tap(cardBox.x - 6, cardBox.y + 200); await wait(300);
+  ok(await open(), 'a tap in the margin inside the sheet does not close it');
+  await tap('.pick-title'); await wheel('Month', 'February'); await tap('.pick-h .btn-primary'); await wait(400);
+  ok((await p.$eval(from, (i) => i.value)) === '2027-02-15', 'month wheel + Done saves the new month, not the old date');
   await tap(from); await tap('.pick-clear');
   ok((await p.$eval(from, (i) => i.value)) === '', 'Clear empties it');
 
@@ -71,6 +77,11 @@ try {
   const v = await p.$eval(opened, (i) => i.value);
   ok(/-03T14:45$/.test(v), `date and time land in the form (${v})`);
   ok(await p.$('.drawer') != null, 'the form behind it stays open');
+  // Done right after a row is tapped, while the wheel still rolls: the tapped row is saved, not one it passes.
+  await tap(opened); await tap('.pick-pill:last-child');
+  await p.evaluate(() => { [...document.querySelectorAll('[aria-label="Minute"] button')].find((b) => b.textContent === '10').click(); document.querySelector('.pick-h .btn-primary').click(); });
+  await wait(1500);
+  ok((await p.$eval(opened, (i) => i.value)).endsWith('T14:10'), `Done while a wheel rolls saves the tapped minute (${await p.$eval(opened, (i) => i.value)})`);
   await tap(opened);
   await p.setViewport({ width: 280, height: 653, isMobile: true, hasTouch: true }); await wait(300);
   const fits = () => p.evaluate(() => { const d = document.querySelector('.pick'), r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth; });
@@ -95,6 +106,7 @@ try {
   await d.screenshot({ path: `${OUT}/pc-options.png` });
   await d.keyboard.press('ArrowDown'); await d.keyboard.press('Enter'); await wait(300);
   ok((await d.$eval('.filters select', (x) => x.selectedIndex)) === 1 && !(await d.$('.pick')), 'computer: arrow keys and Enter choose an option');
+  ok((await d.evaluate(() => document.activeElement.tagName)) === 'SELECT', 'computer: after choosing, the focus is back on the field');
   await d.focus('.filters select'); await d.keyboard.press('Space'); await wait(300);
   ok(!!(await d.$('.pick-pop')), 'computer: Space opens it from the keyboard');
   await d.keyboard.press('Escape'); await wait(300);

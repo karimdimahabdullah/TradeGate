@@ -24,7 +24,8 @@ function write(el: Control, value: string) {
   const w = el.ownerDocument.defaultView as Window & typeof globalThis;
   // React ignores a plain el.value = …; the browser's own setter plus an event counts as your input.
   Object.getOwnPropertyDescriptor((isSelect(el) ? w.HTMLSelectElement : w.HTMLInputElement).prototype, 'value')!.set!.call(el, value);
-  el.dispatchEvent(new w.Event(isSelect(el) ? 'change' : 'input', { bubbles: true }));
+  el.dispatchEvent(new w.Event('input', { bubbles: true })); // main.tsx also listens: a page you changed is never reloaded by an update
+  if (isSelect(el)) el.dispatchEvent(new w.Event('change', { bubbles: true }));
   setTimeout(() => el.dispatchEvent(new w.FocusEvent('focusout', { bubbles: true }))); // fields that save when you leave them
 }
 
@@ -43,6 +44,7 @@ export function Picker({ win = window }: { win?: Window }) {
       if (!c) return;
       e.preventDefault(); // keeps the browser's own picker shut
       if (e.type === 'touchend') (doc.activeElement as HTMLElement | null)?.blur(); // puts the phone's keyboard away
+      else c.focus({ preventScroll: true }); // where the browser returns to when the dialog closes
       setEl(c);
     };
     const end = (e: TouchEvent) => {
@@ -91,14 +93,21 @@ function Sheet({ el, win, onClose }: { el: Control; win: Window; onClose: () => 
     size.observe(d);
     return () => size.disconnect();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const done = (v: string) => { if (v !== el.value) write(el, v); onClose(); };
+  const close = () => dialog.current?.close(); // not onClose: only close() gives the focus back to the field
+  const done = (v: string) => { if (v !== el.value) write(el, v); close(); };
+  const outside = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.target === e.currentTarget && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  const pressedOutside = useRef(false);
   const title = labelOf(el);
   return (
-    <dialog ref={dialog} className={`pick${beside ? ' pick-pop' : ''}${isSelect(el) ? ' pick-list' : ''}`} tabIndex={-1} aria-label={title} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}
+    <dialog ref={dialog} className={`pick${beside ? ' pick-pop' : ''}${isSelect(el) ? ' pick-list' : ''}`} tabIndex={-1} aria-label={title} onClose={onClose}
+      onPointerDown={(e) => { pressedOutside.current = outside(e); }} onClick={(e) => { if (pressedOutside.current && outside(e)) close(); }}
       onKeyDown={(e) => e.stopPropagation() /* the overlay's number keys and Enter stay out of it */}>
       {isSelect(el)
-        ? <Options el={el} title={title} onDone={done} onClose={onClose} />
-        : <DatePick el={el} title={title} onDone={done} onClose={onClose} />}
+        ? <Options el={el} title={title} onDone={done} onClose={close} />
+        : <DatePick el={el} title={title} onDone={done} onClose={close} />}
     </dialog>
   );
 }
@@ -144,27 +153,49 @@ const MINUTES = Array.from({ length: 60 }, (_, m) => two(m));
 
 function DatePick({ el, title, onDone, onClose }: { el: HTMLInputElement; title: string; onDone: (v: string) => void; onClose: () => void }) {
   const withTime = el.type === 'datetime-local';
-  const [init] = useState(() => { const n = new Date(); return el.value || `${iso(n)}T${two(n.getHours())}:${two(n.getMinutes())}`; }); // empty field: now
+  const [now] = useState(() => { const n = new Date(); return 'utc' in el.dataset ? n.toISOString() : `${iso(n)}T${two(n.getHours())}:${two(n.getMinutes())}`; }); // data-utc: the field is read as UTC
+  const [init] = useState(() => el.value || now); // empty field: now
   const [day, setDay] = useState(init.slice(0, 10));
   const [h, setH] = useState(Number(init.slice(11, 13)));
   const [min, setMin] = useState(Number(init.slice(14, 16)));
   const [y, setY] = useState(Number(init.slice(0, 4)));
   const [m, setM] = useState(Number(init.slice(5, 7)) - 1);
   const [view, setView] = useState<'day' | 'month' | 'time'>('day');
+  // The month and year wheels move the date too (31 May → 28 Feb); the arrows only look around.
+  const turn = (year: number, month: number) => {
+    const d = `${year}-${two(month + 1)}-${two(Math.min(Number(day.slice(8)), new Date(year, month + 1, 0).getDate()))}`;
+    setY(year); setM(month);
+    setDay(first && d < first ? first : last && d > last ? last : d);
+  };
+  // Done, or another view, while a wheel still rolls: wait until it stops, or a passing row would be saved.
+  const card = useRef<HTMLDivElement>(null);
+  const value = useRef('');
+  value.current = withTime ? `${day}T${two(h)}:${two(min)}` : day;
+  const settled = async (then: () => void) => {
+    const at = () => [...card.current?.querySelectorAll('.pick-wheel') ?? []].map((w) => w.scrollTop).join();
+    for (let was = at(), still = 0; still < 4; ) {
+      await new Promise((r) => setTimeout(r, 30));
+      const is = at();
+      still = is === was ? still + 1 : 0;
+      was = is;
+    }
+    then();
+  };
+  const show = (v: typeof view) => (view === 'day' ? setView(v) : void settled(() => setView(v)));
   const move = (by: number) => { const d = new Date(y, m + by, 1); setY(d.getFullYear()); setM(d.getMonth()); };
   const [years] = useState(() => { const now = new Date().getFullYear(); return Array.from({ length: 31 }, (_, i) => String(Math.min(now, y) - 20 + i)); });
-  const first = el.min.slice(0, 10), last = el.max.slice(0, 10), today = iso(new Date());
+  const first = el.min.slice(0, 10), last = el.max.slice(0, 10), today = now.slice(0, 10);
   const nice = new Date(`${day}T00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   return (
     <>
       <Head title={title} onClose={onClose}>
-        <button type="button" className="btn btn-primary" onClick={() => onDone(withTime ? `${day}T${two(h)}:${two(min)}` : day)}>Done</button>
+        <button type="button" className="btn btn-primary" onClick={() => (view === 'day' ? onDone(value.current) : void settled(() => onDone(value.current)))}>Done</button>
       </Head>
-      <div className="pick-card">
+      <div className="pick-card" ref={card}>
         <div className="pick-row">
           {!el.required && el.value ? <button type="button" className="pick-clear" onClick={() => onDone('')}>Clear</button> : <span>{withTime ? 'When' : 'Date'}</span>}
-          <button type="button" className="pick-pill" aria-pressed={view !== 'time'} onClick={() => setView('day')}>{nice}</button>
-          {withTime && <button type="button" className="pick-pill" aria-pressed={view === 'time'} onClick={() => setView('time')}>{h % 12 || 12}:{two(min)} {h < 12 ? 'AM' : 'PM'}</button>}
+          <button type="button" className="pick-pill" aria-pressed={view !== 'time'} onClick={() => show('day')}>{nice}</button>
+          {withTime && <button type="button" className="pick-pill" aria-pressed={view === 'time'} onClick={() => show('time')}>{h % 12 || 12}:{two(min)} {h < 12 ? 'AM' : 'PM'}</button>}
         </div>
         {view === 'time' ? (
           <div className="pick-wheels">
@@ -175,7 +206,7 @@ function DatePick({ el, title, onDone, onClose }: { el: HTMLInputElement; title:
         ) : (
           <>
             <div className="pick-month">
-              <button type="button" className="pick-title" aria-expanded={view === 'month'} onClick={() => setView(view === 'month' ? 'day' : 'month')}>
+              <button type="button" className="pick-title" aria-expanded={view === 'month'} onClick={() => show(view === 'month' ? 'day' : 'month')}>
                 {MONTHS[m]} {y}<ChevronRight className="icon" aria-hidden />
               </button>
               {view === 'day' && <>
@@ -185,8 +216,8 @@ function DatePick({ el, title, onDone, onClose }: { el: HTMLInputElement; title:
             </div>
             {view === 'month' ? (
               <div className="pick-wheels">
-                <Wheel label="Month" items={MONTHS} value={m} onChange={setM} />
-                <Wheel label="Year" items={years} value={years.indexOf(String(y))} onChange={(i) => setY(Number(years[i]))} />
+                <Wheel label="Month" items={MONTHS} value={m} onChange={(i) => turn(y, i)} />
+                <Wheel label="Year" items={years} value={years.indexOf(String(y))} onChange={(i) => turn(Number(years[i]), m)} />
               </div>
             ) : (
               <div className="pick-days">
@@ -213,12 +244,13 @@ const ROW = 40; // px, same as .pick-wheel button
 /** iPhone wheel: the row that stops in the middle is the choice; tapping a row rolls to it. */
 function Wheel({ label, items, value, onChange }: { label: string; items: string[]; value: number; onChange: (i: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const goal = useRef<number | null>(null); // a tapped row counts at once; the rows rolling past on the way do not
   useLayoutEffect(() => { box.current!.scrollTop = value * ROW; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={box} className="pick-wheel" role="listbox" aria-label={label}
-      onScroll={(e) => { const i = Math.min(items.length - 1, Math.max(0, Math.round(e.currentTarget.scrollTop / ROW))); if (i !== value) onChange(i); }}>
+    <div ref={box} className="pick-wheel" role="listbox" aria-label={label} onPointerDown={() => { goal.current = null; }} onWheel={() => { goal.current = null; }}
+      onScroll={(e) => { const i = Math.min(items.length - 1, Math.max(0, Math.round(e.currentTarget.scrollTop / ROW))); if (goal.current === null ? i !== value : i === goal.current) { goal.current = null; if (i !== value) onChange(i); } }}>
       {items.map((t, i) => (
-        <button key={t} type="button" role="option" aria-selected={i === value} onClick={() => box.current!.scrollTo({ top: i * ROW, behavior: 'smooth' })}>{t}</button>
+        <button key={t} type="button" role="option" aria-selected={i === value} onClick={() => { goal.current = i; onChange(i); box.current!.scrollTo({ top: i * ROW, behavior: 'smooth' }); }}>{t}</button>
       ))}
     </div>
   );

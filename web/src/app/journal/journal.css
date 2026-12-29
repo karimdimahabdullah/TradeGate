@@ -71,7 +71,7 @@
 
 .lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgb(2 6 23 / 0.85); cursor: zoom-out; }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: var(--radius); box-shadow: var(--shadow-md); }
-.lightbox-x { position: absolute; top: 16px; right: 16px; }
+.lightbox-x { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); }
 
 @media (max-width: 900px) {
   .scen-sel { margin-left: 0; width: 100%; }
