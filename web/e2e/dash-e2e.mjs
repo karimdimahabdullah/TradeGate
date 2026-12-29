@@ -88,16 +88,17 @@ try {
   await p.mouse.move(firstTile.x + 200, firstTile.y + 60, { steps: 3 });
   await wait(400);
   ok(await p.evaluate(() => { const t = document.querySelector('.tile'); return t.style.getPropertyValue('--mx') === '200px' && getComputedStyle(t).getPropertyValue('--light') !== 'rgba(0, 0, 0, 0)'; }), 'the card under the mouse lights up where the mouse is');
-  // Buttons and button groups stay plain; only the side bar has the sliding glass.
-  ok(await p.evaluate(() => getComputedStyle(document.querySelector('.filters .seg'), '::before').content === 'none' && getComputedStyle(document.querySelector('.btn')).boxShadow === 'none'), 'buttons are plain');
-  const menu = () => p.evaluate(() => { const g = getComputedStyle(document.querySelector('.side nav'), '::before'); return [parseFloat(g.top), ...[...document.querySelectorAll('.side nav > .nav-item')].map((n) => n.offsetTop)]; });
-  let m = await menu();
-  const closed = m.slice(1).join();
-  ok(Math.abs(m[0] - m[1]) < 1.5, 'menu glass rests on the page you are on');
-  await p.hover('.side nav > .nav-item:nth-of-type(4)'); await wait(800); m = await menu();
-  ok(Math.abs(m[0] - m[4]) < 1.5, 'and slides to the icon you point at');
-  ok(m.slice(1).join() === closed, 'icons stay put when the menu opens');
-  await p.screenshot({ path: `${OUT}/menu-glass.png`, clip: { x: 0, y: 0, width: 700, height: 800 } });
+  // Glass only on Mode, Unit and Period; buttons and the side bar stay plain.
+  const glass = () => p.evaluate(() => { const s = document.querySelector('.field[aria-label="Mode"] .seg'), g = getComputedStyle(s, '::before'), b = s.querySelector('[aria-checked="true"]'); return [parseFloat(g.left), b.offsetLeft, parseFloat(g.width), b.offsetWidth]; });
+  await p.click('.field[aria-label="Mode"] button:nth-child(2)'); await wait(120);
+  const mid = await glass(); await wait(700); const end = await glass();
+  ok(Math.abs(end[0] - end[1]) < 1.5 && Math.abs(end[2] - end[3]) < 1.5 && Math.abs(mid[0] - end[0]) > 1, `the glass slides to the picked tab (${end.map(Math.round)})`);
+  await p.click('.field[aria-label="Mode"] button:nth-child(1)'); await wait(700);
+  ok(await p.evaluate(() => ['Mode', 'Unit', 'Period'].every((l) => getComputedStyle(document.querySelector(`.field[aria-label="${l}"] .seg`), '::before').content !== 'none')
+    && getComputedStyle(document.querySelector('.side nav'), '::before').content === 'none' && getComputedStyle(document.querySelector('.btn')).boxShadow === 'none'), 'glass on Mode, Unit and Period; side bar and buttons plain');
+  const icons = () => p.evaluate(() => [...document.querySelectorAll('.side nav > .nav-item')].map((n) => n.offsetTop).join());
+  const closed = await icons(); await p.hover('.side nav > .nav-item:nth-of-type(4)'); await wait(400);
+  ok(await icons() === closed, 'menu icons stay put when the menu opens');
   await p.mouse.move(firstTile.x + 200, firstTile.y + 60); await wait(600);
   await p.screenshot({ path: `${OUT}/card-light.png`, clip: { x: 0, y: 0, width: 1200, height: 800 } });
   await p.screenshot({ path: `${OUT}/dash-dark.png`, fullPage: true });

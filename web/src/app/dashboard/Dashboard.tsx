@@ -58,7 +58,7 @@ export function DashboardPage() {
       <Select label="Direction" value={f.direction ?? ''} onChange={(v) => set({ direction: (v || undefined) as Filters['direction'] })} options={['long', 'short']} />
       <Select label="Rules" value={f.rules ?? ''} onChange={(v) => set({ rules: (v || undefined) as Filters['rules'] })} options={['followed', 'violated']} />
       <Select label="Session" value={f.session ?? ''} onChange={(v) => set({ session: (v || undefined) as Filters['session'] })} options={['Asia', 'London', 'New York']} />
-      <div className="field">
+      <div className="field" role="radiogroup" aria-label="Period">
         <span>Period</span>
         <div className="seg">
           {([['All', undefined], ['30D', 30], ['90D', 90], ['YTD', 'ytd']] as const).map(([l, v]) => {

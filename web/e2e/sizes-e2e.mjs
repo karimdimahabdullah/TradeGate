@@ -35,7 +35,7 @@ await Promise.all(Object.entries(PAGES).map(async ([name, ready]) => {
   }
   const small = await p.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=file]), select, textarea')].filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).length);
   ok(small === 0, `${name}: no field smaller than 16 px (an iPhone would zoom in) (${small})`);
-  if (name === 'dashboard') ok(await p.evaluate(() => getComputedStyle(document.querySelector('.side nav'), '::before').content === 'none'), 'the phone menu is plain, without glass');
+  if (name === 'dashboard') ok(await p.evaluate(() => [...document.querySelectorAll('.side nav, .seg')].every((e) => getComputedStyle(e, '::before').content === 'none')), 'phone: menu and tabs are plain, without glass');
   if (name === 'overlay') ok(await p.evaluate(() => getComputedStyle(document.querySelector('.ov-h')).backdropFilter.includes('blur')), 'the glass bar really blurs what is behind it');
   ok(!errors.length, `${name}: no page errors ${errors[0] ?? ''}`);
 }));
