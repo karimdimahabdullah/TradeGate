@@ -62,6 +62,9 @@
 .result .bad, .result .ok { font-family: var(--font-sans); font-size: 14px; }
 .result > span:first-child { font-family: var(--font-mono); font-size: 18px; }
 
+/* Floats like the Undo bar (which covers it if both show): the checklist never moves and clicks pass through. */
+.logged-flash { z-index: 59; margin: 0; padding: 10px 16px; gap: 8px; font-weight: 600; pointer-events: none; }
+
 .go { width: 100%; min-height: 44px; }
 .btn-warn { background: var(--warn-fill); border-color: var(--warn-fill); color: #fff; }
 .btn-warn:hover:not(:disabled) { background: var(--warn-fill-hover); }
@@ -73,8 +76,10 @@
 .override .row .go { flex: 1; width: auto; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rule, .box, .tri button, .seg button, .sq, .sec { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
+  .rule, .box, .sq, .sec { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
   .rule[aria-checked='true'] .box .icon { transition: stroke-dashoffset 220ms ease-out, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); } /* the tick draws itself with a small pop; unticking is instant */
+  .logged-flash .icon { stroke-dasharray: 23; animation: tick-draw 300ms ease-out 60ms both; }
+  @keyframes tick-draw { from { stroke-dashoffset: 23; } }
   .badge.just-met { animation: just-met 900ms ease-out; }
   @keyframes just-met { from { box-shadow: 0 0 0 0 var(--gain); } to { box-shadow: 0 0 0 12px transparent; } }
 }

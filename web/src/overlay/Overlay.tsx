@@ -272,6 +272,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     const t = setTimeout(() => setArmedReset(false), 3000);
     return () => clearTimeout(t);
   }, [armedReset]);
+  const [loggedAt, setLoggedAt] = useState(0); // brief "Trade logged" confirmation after Log
+  useEffect(() => {
+    if (!loggedAt) return;
+    const t = setTimeout(() => setLoggedAt(0), 2600);
+    return () => clearTimeout(t);
+  }, [loggedAt]);
 
   // Entry rules stay open until Enter, so number keys never land in a price field by surprise.
   const defaultStep: Step = !trade ? 'setup' : trade.state === 'DRAFT' || trade.state === 'TRADEABLE' ? 'entry' : trade.state === 'OPEN' ? 'exit' : 'log';
@@ -353,6 +359,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       }, rs), now());
     });
     setSelId(null);
+    setLoggedAt(Date.now());
   });
   const stepBack = (to: 'entry' | 'exit') => run(async () => {
     if (!trade || !rs) return;
@@ -506,6 +513,11 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       </header>
 
       <ConflictBanner />
+      {loggedAt > 0 && (
+        <p className="undo-bar logged-flash" role="status" key={loggedAt}>
+          <Check className="icon" strokeWidth={3} aria-hidden />Trade logged
+        </p>
+      )}
 
       <Strip trades={logged} mode={mode} />
       {account && accountEval && (

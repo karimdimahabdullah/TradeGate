@@ -77,6 +77,19 @@ await step('trade 1 (keyboard, win)', async () => {
   await page.waitForFunction(() => document.body.innerText.includes('Start checklist'));
   ok((await text()).includes('1/20'), 'logged → strip shows 1/20');
   ok(await page.$('.sq.win') != null, 'strip box is green (followed + win)');
+  ok(await page.$('.logged-flash') != null, '"Trade logged" shows after logging');
+  await wait(300);
+  await page.screenshot({ path: `${SHOTS}/5b-logged.png` });
+  const go = await (await page.$('.btn.go')).boundingBox();
+  const top = () => page.evaluate(() => document.querySelector('.btn.go').offsetTop);
+  const before = await top();
+  await page.mouse.move(go.x + go.width / 2, go.y + go.height / 2);
+  await page.mouse.down(); await wait(200);
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.btn.go')).scale) === '0.97', 'a pressed button gives a little');
+  await page.mouse.move(2, 2); await page.mouse.up(); await wait(200); // let go elsewhere: no click
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.btn.go')).scale) === 'none', 'and springs back');
+  await page.waitForFunction(() => !document.querySelector('.logged-flash'), { timeout: 4000 });
+  ok(await top() === before, '"Trade logged" goes away by itself and moves nothing');
 });
 
 await step('trade 2 (override, violation)', async () => {

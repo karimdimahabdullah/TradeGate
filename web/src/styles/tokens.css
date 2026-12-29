@@ -150,7 +150,8 @@ button.sq { padding: 0; cursor: pointer; }
 button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .badge, .field input { transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
+  .btn, .badge, .field input, .tri button, .seg button { transition: background-color 120ms, border-color 120ms, box-shadow 120ms, scale 120ms; }
+  :is(.btn, .tri button, .seg button):active:not(:disabled) { scale: 0.97; } /* a button gives a little when pressed */
 }
 
 /* Undo bar after a delete (app pages + overlay) */
