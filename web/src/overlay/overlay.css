@@ -1,11 +1,11 @@
 /* Compact checklist overlay (~320×480, min 260×300). Uses the shared tokens in styles/tokens.css. */
-.ov { min-width: 260px; max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.ov { min-width: 260px; max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .ov-away { align-items: center; justify-content: center; gap: var(--space-3); text-align: center; color: var(--text-2); }
 .ov-away > .icon { width: 28px; height: 28px; color: var(--accent); }
 .ov-away p { margin: 0; }
 
 .ov-h { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
-  padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--glass); backdrop-filter: blur(20px) saturate(180%); border-bottom: 1px solid var(--card-line); }
 .ov-brand { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font: 600 15px/1 var(--font-display); letter-spacing: -0.02em; color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
 .ov-brand:hover { color: var(--accent); }
 .ov-brand:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -30,8 +30,8 @@
 
 .ov-b { padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 8px; }
 .ov-b[hidden] { display: none; }
-.sec { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
-.sec.is-open { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+.sec { border: 1px solid var(--card-line); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shine), var(--shadow-sm); }
+.sec.is-open { border-color: var(--border-strong); box-shadow: var(--shine), var(--shadow-md); }
 .sec-h { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 14px; background: none; border: 0; text-align: left; }
 .sec-h:disabled { opacity: 0.55; }
 .sec-t { font: 600 14px/1.2 var(--font-display); letter-spacing: -0.01em; }
@@ -96,7 +96,7 @@
 .rules > li { position: relative; }
 .rule-tip { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 30; display: block;
   padding: 10px 12px 11px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius);
-  background: var(--surface); box-shadow: var(--shadow-md); color: var(--text); font-size: 13px; line-height: 1.55;
+  background: var(--glass); backdrop-filter: blur(20px) saturate(180%); box-shadow: var(--shadow-md); color: var(--text); font-size: 13px; line-height: 1.55;
   opacity: 0; visibility: hidden; transform: translateY(-4px); pointer-events: none;
   transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 140ms; }
 .rule-tip-h { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }

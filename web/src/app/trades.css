@@ -4,7 +4,7 @@
 
 .blocks { display: flex; flex-direction: column; gap: var(--space-3); }
 .block { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: var(--space-4); align-items: center;
-  padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--card-line); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shine); }
 .block header { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .block header strong { font: 600 15px/1.2 var(--font-display); letter-spacing: -0.01em; }
 .block header .muted { font-size: 12px; }
@@ -30,13 +30,13 @@
 .deleted li:last-child { border-bottom: 0; }
 .deleted .btn { margin-left: auto; }
 
-.drawer-backdrop { position: fixed; inset: 0; z-index: 50; background: rgb(20 22 28 / 0.35); display: flex; justify-content: flex-end; }
-.drawer { width: min(460px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-md); }
+.drawer-backdrop { position: fixed; inset: 0; z-index: 50; background: rgb(20 22 28 / 0.35); backdrop-filter: blur(6px); display: flex; justify-content: flex-end; }
+.drawer { width: min(460px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--card-line); border-radius: var(--radius-lg) 0 0 var(--radius-lg); box-shadow: var(--shadow-md); }
 .drawer-h { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-5); border-bottom: 1px solid var(--border); }
 .drawer-h h2 { font-size: 20px; }
 .drawer-h p { margin: 4px 0 0; font-size: 13px; }
 .drawer-b { flex: 1; overflow-y: auto; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
-.drawer-f { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border); }
+.drawer-f { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-4) var(--space-5) calc(var(--space-4) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 .marks { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .marks h3 { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
 .marks ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
@@ -90,6 +90,7 @@
   .log td:is(:nth-child(2), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(10)) { display: none; }
   .log td .badge { white-space: normal; }
   /* 20-trade boxes need ≥ 24 px each: give the cards a little less padding on phones */
+  .drawer { border-radius: 0; border-left: 0; } /* full width here */
   .panel { padding-inline: var(--space-4); }
   .block { padding-inline: var(--space-2); }
   .strip-boxes, .block .strip-boxes { gap: 3px; }

@@ -25,8 +25,8 @@ try {
   const t = await pipText();
   ok(t != null && t.includes('Pair / Mode'), 'overlay renders inside the PiP window');
   ok((await page.evaluate(() => document.body.innerText)).includes('Bring back'), 'tab shows "popped out" placeholder with Bring back');
-  const bg = await page.evaluate(() => getComputedStyle(documentPictureInPicture.window.document.body).backgroundColor);
-  ok(bg === 'rgb(248, 250, 252)', `styles copied into PiP (body bg ${bg})`);
+  const bg = await page.evaluate(() => getComputedStyle(documentPictureInPicture.window.document.documentElement).backgroundColor);
+  ok(bg === 'rgb(248, 250, 252)', `styles copied into PiP (page bg ${bg})`);
   if ((await pipText()).includes('Start checklist')) { await pipKey('Enter'); await wait(400); }
   console.log('PIP TEXT:', (await pipText()).slice(0, 300).replace(/\n/g, ' | '));
   const n0 = await ticked();

@@ -84,7 +84,8 @@ On desktop the menu is a slim icon rail so pages get the full width; hovering it
 Design, layout and type follow the original reference design (Funnel Display headings, Funnel Sans text, DM Mono
 numbers). Light mode keeps the original blue colours; dark mode uses "Ink & amber" (ink surfaces, one amber accent,
 green/red for results, rust for warnings, ink text on amber buttons). The logo is blue and white (app,
-favicon, icons, desktop app); in dark mode the app and the browser tab show it as ink on amber. The browser bar keeps its default colour (no theme-color). Colour tokens live in
+favicon, icons, desktop app); in dark mode the app and the browser tab show it as ink on amber. The finish is Apple-like: frosted cards over a soft glow, glass (blurred) menus and pop-ups, round buttons; the
+font stays Funnel because Apple's licence does not allow San Francisco on websites. The browser bar keeps its default colour (no theme-color). Colour tokens live in
 `web/src/styles/tokens.css`. The journal PDF uses Aptos. The backup reminder shows for 8 s when the site opens (once
 per visit) and stays in the alerts bell's dropdown until a backup is downloaded. The app checks for a new version
 every time it opens.
@@ -103,7 +104,7 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
-npm run build; powershell -File e2e\run.ps1   # browser tests (25 suites, ~15 min), each on a throwaway local database
+npm run build; powershell -File e2e\run.ps1   # browser tests (26 suites, ~15 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
 

@@ -1,6 +1,6 @@
-.shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
+.shell { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
 .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: var(--space-5);
-  padding: var(--space-5) var(--space-4); background: var(--surface); border-right: 1px solid var(--border); }
+  padding: var(--space-5) var(--space-4); background: var(--glass); backdrop-filter: blur(20px) saturate(180%); border-right: 1px solid var(--card-line); }
 .logo { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none;
   font: 600 18px/1 var(--font-display); letter-spacing: -0.02em; padding: 0 var(--space-2); }
 .logo-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #2563eb; color: #fff; } /* the official logo: blue and white */
@@ -11,17 +11,17 @@
   color: var(--text-2); text-decoration: none; font-weight: 500; background: none; border: 0; width: 100%; text-align: left; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); }
-.btn.theme-btn { border-color: transparent; background: none; }
-.nav-item.theme-btn { padding-inline: 3px; } /* the switch is wider than an icon: this keeps it inside the closed menu */
-.theme-sw { display: block; flex: none; width: 34px; height: 20px; padding: 1px; border-radius: 999px; border: 1px solid var(--text-3); background: var(--surface-2); }
-.theme-sw i { display: block; width: 16px; height: 16px; padding: 2px; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); }
-.theme-sw .icon { display: block; width: 12px; height: 12px; }
-[data-theme='dark'] .theme-sw i { transform: translateX(14px); }
+.btn.theme-btn { width: 50px; border-color: transparent; background: none; }
+.nav-item.theme-btn { width: calc(100% + 6px); margin-inline: -3px; padding: 0; } /* centres the wide switch in the closed menu */
+.theme-sw { display: block; flex: none; width: 46px; height: 26px; padding: 1px; border-radius: 999px; border: 1px solid var(--text-3); background: var(--surface-2); }
+.theme-sw i { display: block; width: 22px; height: 22px; padding: 4px; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); }
+.theme-sw .icon { display: block; width: 14px; height: 14px; }
+[data-theme='dark'] .theme-sw i { transform: translateX(20px); }
 @media (prefers-reduced-motion: no-preference) { .theme-sw i { transition: transform 180ms ease; } }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .side-foot .pill { align-self: flex-start; margin-left: var(--space-3); }
 
-.page { padding: var(--space-6); max-width: 1600px; width: 100%; }
+.page { padding: var(--space-6) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom)); max-width: 1600px; width: 100%; }
 .page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
 .page-h h1 { font-size: 30px; line-height: 1.15; }
 .page-h p { margin: 6px 0 0; }
@@ -59,18 +59,20 @@
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-right: 0; border-bottom: 1px solid var(--border); }
+  .side { position: static; height: auto; margin-inline: calc(-1 * env(safe-area-inset-left)) calc(-1 * env(safe-area-inset-right)); flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+    padding: calc(var(--space-3) + env(safe-area-inset-top)) calc(var(--space-4) + env(safe-area-inset-right)) var(--space-3) calc(var(--space-4) + env(safe-area-inset-left)); border-right: 0; border-bottom: 1px solid var(--border); }
   .side nav { flex-direction: row; overflow-x: auto; flex: 1 1 100%; min-width: 0; order: 3; }
   .nav-label { display: none; }
   .nav-item { width: auto; white-space: nowrap; }
   .side-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; padding: 0; border: 0; }
   .side-foot .nav-item span { display: none; }
-  .page { padding: var(--space-4); }
+  .side-foot .nav-item.theme-btn { width: 46px; margin: 0; }
+  .page { padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
   .page-h h1 { font-size: 24px; }
 }
 /* Phone: the whole menu fits in one row, icon over label, instead of scrolling half of it out of sight. */
-@media (max-width: 600px) {
-  .side { padding: var(--space-2) var(--space-3); row-gap: 6px; flex-wrap: wrap; }
+@media (max-width: 800px) {
+  .side { padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-3) var(--space-2); row-gap: 6px; flex-wrap: wrap; }
   .side .logo { padding: 0; gap: 8px; }
   .side nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; overflow: visible; }
   .side nav .nav-item { flex-direction: column; justify-content: flex-start; gap: 3px; min-height: 52px; padding: 6px 1px 4px; font-size: 10.5px; line-height: 1.15; text-align: center; white-space: normal; }
@@ -78,13 +80,21 @@
   .side-foot .nav-item { width: 44px; min-height: 44px; }
   .side-foot .pill { margin-left: 0; padding: 2px 6px; font-size: 11px; white-space: nowrap; } /* "Saving · 1 queued" must not push the page down */
 }
+/* Very narrow (closed foldables, small phones): the menu takes two rows of three, and everything gives up some padding. */
+@media (max-width: 340px) {
+  .side nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .side nav .nav-item { min-height: 44px; }
+  .page { padding-inline: 10px; }
+  :root .panel { padding-inline: 10px; }
+  :root :is(.bd, .rules-table) :is(th, td) { padding-inline: 2px; }
+}
 .backup-nudge { margin: 0 0 var(--space-4); padding: 10px 12px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn-text); border: 1px solid var(--warn); font-size: 13px; }
 .backup-nudge a { color: inherit; font-weight: 600; }
 
 /* Desktop: the menu is a slim icon rail so every page gets the width; hovering it (or tabbing into it) slides it open
    over the page with the labels. Phones and narrow windows keep the top bar (max-width 900px above). */
 @media (min-width: 901px) {
-  .shell { display: block; padding-left: 64px; }
+  .shell { display: block; padding-left: calc(64px + env(safe-area-inset-left)); }
   .side { position: fixed; left: 0; top: 0; bottom: 0; z-index: 45; width: 64px; height: auto; overflow: hidden;
     padding: var(--space-5) var(--space-3); }
   .side:hover, .side:focus-within { width: 240px; box-shadow: var(--shadow-md); }
