@@ -1,0 +1,59 @@
+/* iPhone-style picker sheet (PhonePicker.tsx), touch screens only. */
+.pick { width: min(440px, calc(100% - 16px)); max-width: none; max-height: calc(100dvh - 16px - env(safe-area-inset-top)); margin: auto auto calc(8px + env(safe-area-inset-bottom)); padding: 0;
+  overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--card-line); border-radius: 32px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-md); font-size: 17px; }
+.pick:focus { outline: none; }
+.pick::backdrop { background: rgb(20 22 28 / 0.35); backdrop-filter: blur(6px); }
+.pick button { font: inherit; color: inherit; border: 0; background: none; touch-action: manipulation; }
+.pick button:disabled { opacity: 0.35; }
+.pick-h { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; align-items: center; padding: 12px; background: var(--bg); }
+.pick-h h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font: 600 17px/1.3 var(--font-sans); letter-spacing: 0; }
+.pick-h .pick-x { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-sm); }
+.pick-x .icon { width: 20px; height: 20px; }
+.pick .pick-h .btn-primary { justify-self: end; background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.pick-card { margin: 0 12px 12px; padding: 4px 16px 12px; border-radius: 24px; background: var(--surface); }
+
+.pick-opts { list-style: none; padding-block: 4px; }
+.pick-opts li + li { border-top: 1px solid var(--border); }
+.pick-opts button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; padding: 8px 0; text-align: left; overflow-wrap: anywhere; }
+.pick-opts [aria-pressed='true'] { color: var(--accent-text); font-weight: 600; }
+
+.pick-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.pick-row > :first-child { margin-right: auto; }
+.pick .pick-clear { min-height: 44px; padding: 0; color: var(--loss-text); }
+.pick .pick-pill { min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); white-space: nowrap; }
+.pick .pick-pill[aria-pressed='true'] { color: var(--accent-text); }
+
+.pick-month { display: flex; align-items: center; padding-top: 6px; }
+.pick-month button { display: grid; place-items: center; min-width: 44px; height: 44px; color: var(--accent-text); }
+.pick-month .icon { width: 24px; height: 24px; }
+.pick .pick-title { display: flex; align-items: center; gap: 4px; margin-right: auto; color: var(--text); font-weight: 600; }
+.pick-title .icon { width: 18px; height: 18px; color: var(--accent-text); }
+.pick-title[aria-expanded='true'] .icon { rotate: 90deg; }
+
+.pick-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; row-gap: 2px; }
+.pick-days span { padding: 6px 0; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--text-3); }
+.pick-days button { width: min(44px, 100%); aspect-ratio: 1; padding: 0; border-radius: 50%; font-size: 19px; }
+.pick-days [aria-current] { color: var(--accent-text); font-weight: 600; }
+.pick-days [aria-pressed='true'] { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+
+/* 5 rows of 40 px; the middle one is the choice */
+.pick-wheels { position: relative; display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.pick-wheels::before { content: ''; position: absolute; inset: 80px 0 auto; height: 40px; border-radius: 12px; background: var(--surface-2); }
+.pick-wheel { position: relative; flex: 0 1 130px; height: 200px; padding-block: 80px; overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent); }
+.pick-wheel::-webkit-scrollbar { display: none; }
+.pick-wheel button { display: block; width: 100%; height: 40px; padding: 0; scroll-snap-align: center; font-size: 20px; color: var(--text-3); }
+.pick-wheel [aria-selected='true'] { color: var(--text); font-weight: 500; }
+
+@media (max-width: 340px) { .pick-card { margin-inline: 8px; padding-inline: 10px; } .pick { font-size: 16px; } }
+@media (max-height: 480px) { .pick-days button { aspect-ratio: auto; height: 36px; border-radius: 18px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .pick { animation: pick-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+  @keyframes pick-in { from { transform: translateY(60%); opacity: 0; } }
+}
+
+/* Dropdowns on touch screens show the iPhone's up-and-down arrows. */
+@media (pointer: coarse) {
+  :root:root select { appearance: none; padding-right: 32px; background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858b96' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E"); }
+}

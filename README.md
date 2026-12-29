@@ -104,7 +104,7 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
-npm run build; powershell -File e2e\run.ps1   # browser tests (26 suites, ~15 min), each on a throwaway local database
+npm run build; powershell -File e2e\run.ps1   # browser tests (27 suites, ~15 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
 
