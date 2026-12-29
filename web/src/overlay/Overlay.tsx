@@ -11,6 +11,7 @@ import { challengeFor, guessExitReason } from '../shared/mt5';
 import { fmtPrice } from '../shared/prices';
 import { parseOverlayDraft, type OverlayDraft } from '../shared/settings';
 import { trackDocument } from '../lib/theme';
+import { Picker } from '../app/Picker';
 import { LogoMark, ThemeToggle } from '../app/Shell';
 import { SyncPill } from './SyncPill';
 import {
@@ -87,7 +88,7 @@ export function Overlay() {
           <p>The checklist is in the pop-out window.</p>
           <button className="btn btn-primary" onClick={() => pipWin.close()}>Bring back</button>
         </div>
-        {createPortal(<OverlayPanel win={pipWin} pip={{ label: 'Back', onClick: () => pipWin.close() }} />, pipWin.document.body)}
+        {createPortal(<><OverlayPanel win={pipWin} pip={{ label: 'Back', onClick: () => pipWin.close() }} /><Picker win={pipWin} /></>, pipWin.document.body)}
       </>
     );
   }

@@ -9,6 +9,7 @@
 .week-card-t strong { font: 600 18px/1.2 var(--font-display); letter-spacing: -0.01em; }
 .week-card:hover { border-color: var(--accent); }
 .week-card-open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+:root .week-card-pdf, .lightbox .btn { background: var(--surface); } /* over a picture: solid, so it stays readable */
 .week-card-pdf { position: absolute; top: 8px; right: 8px; }
 .new-journal { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
 .new-journal p { margin: 0 0 8px; flex: 1 1 200px; }
@@ -30,9 +31,9 @@
 .week-num input { width: 72px; font: inherit; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 0 4px; background: none; }
 .week-num input:hover, .week-num input:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
 
-.tabs-row { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius); background: var(--surface-2); align-self: flex-start; flex-wrap: wrap; }
-.tabs-row button { min-height: 36px; padding: 0 14px; border-radius: 9px; border: 0; background: none; font-weight: 500; color: var(--text-2); }
-.tabs-row button[aria-selected='true'] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow-sm); }
+.tabs-row { display: flex; gap: 4px; padding: 4px; border-radius: 26px; background: var(--track); box-shadow: var(--track-in); align-self: flex-start; flex-wrap: wrap; }
+.tabs-row button { min-height: 36px; padding: 0 14px; border-radius: 22px; border: 0; background: none; font-weight: 500; color: var(--text-2); }
+.tabs-row button[aria-selected='true'] { background: var(--clear); color: var(--accent-text); box-shadow: var(--rim); }
 
 .jcard h2 { font-size: 19px; }
 .jcard > p { margin: 4px 0 0; }

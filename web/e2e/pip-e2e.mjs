@@ -33,6 +33,17 @@ try {
   await pipKey('1'); await wait(400);
   const n1 = await ticked();
   ok(Math.abs(n1 - n0) === 1, `number key inside PiP toggles a rule (${n0} → ${n1})`);
+  // The pickers work in that window too (its elements belong to another window's classes).
+  const picked = await page.evaluate(async () => {
+    const doc = documentPictureInPicture.window.document, later = () => new Promise((r) => setTimeout(r, 300));
+    const i = Object.assign(doc.createElement('input'), { type: 'datetime-local' });
+    doc.body.append(i); i.click(); await later();
+    const shown = !!doc.querySelector('dialog.pick[open]') && !document.querySelector('dialog.pick');
+    doc.querySelector('.pick .btn-primary')?.click(); await later();
+    const v = i.value; i.remove();
+    return [shown, v];
+  });
+  ok(picked[0] && /T\d\d:\d\d$/.test(picked[1]), `date and time picker opens inside the PiP window and fills the field (${picked})`);
   await page.evaluate(() => [...documentPictureInPicture.window.document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Back')).click());
   await wait(600);
   ok(await page.evaluate(() => documentPictureInPicture.window == null), 'Back closes the PiP window');

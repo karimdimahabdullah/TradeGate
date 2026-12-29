@@ -10,14 +10,19 @@
 .nav-item { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 var(--space-3); border-radius: var(--radius);
   color: var(--text-2); text-decoration: none; font-weight: 500; background: none; border: 0; width: 100%; text-align: left; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
-.nav-item[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); }
-.btn.theme-btn { width: 50px; border-color: transparent; background: none; }
+.nav-item[aria-current='page'] { background: var(--accent-soft); box-shadow: var(--rim); color: var(--accent-text); }
+.btn.theme-btn, .btn.theme-btn:hover:not(:disabled) { width: 50px; border-color: transparent; background: none; box-shadow: none; }
 .nav-item.theme-btn { width: calc(100% + 6px); margin-inline: -3px; padding: 0; } /* centres the wide switch in the closed menu */
-.theme-sw { display: block; flex: none; width: 46px; height: 26px; padding: 1px; border-radius: 999px; border: 1px solid var(--text-3); background: var(--surface-2); }
-.theme-sw i { display: block; width: 22px; height: 22px; padding: 4px; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); }
+.theme-sw { display: block; flex: none; width: 46px; height: 26px; padding: 1px; border-radius: 999px; border: 1px solid var(--text-3); background: var(--track); box-shadow: var(--track-in); }
+.theme-sw i { display: block; width: 22px; height: 22px; padding: 4px; border-radius: 999px; background: linear-gradient(#ffffff, rgb(255 255 255 / 0.82)); box-shadow: inset 0 -1px 1px rgb(15 23 42 / 0.08), 0 1px 5px rgb(15 23 42 / 0.3); color: #1d4ed8; }
+[data-theme='dark'] .theme-sw { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 82%, transparent); } /* on, like an iPhone switch */
 .theme-sw .icon { display: block; width: 14px; height: 14px; }
-[data-theme='dark'] .theme-sw i { transform: translateX(20px); }
-@media (prefers-reduced-motion: no-preference) { .theme-sw i { transition: transform 180ms ease; } }
+[data-theme='dark'] .theme-sw i { transform: translateX(20px); color: #14161c; }
+@media (prefers-reduced-motion: no-preference) {
+  .theme-sw i { transition: transform 420ms cubic-bezier(0.3, 1.35, 0.5, 1), width 180ms ease; }
+  .theme-btn:active .theme-sw i { width: 28px; } /* stretches while you press, like an iPhone switch */
+  [data-theme='dark'] .theme-btn:active .theme-sw i { transform: translateX(14px); }
+}
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .side-foot .pill { align-self: flex-start; margin-left: var(--space-3); }
 
@@ -99,10 +104,11 @@
     padding: var(--space-5) var(--space-3); }
   .side:hover, .side:focus-within { width: 240px; box-shadow: var(--shadow-md); }
   /* Closed rail: labels are visually hidden but still read by screen readers (each icon keeps its name). */
-  .side:not(:hover):not(:focus-within) :is(.logo > span:not(.logo-mark), .nav-item span, .nav-label) {
+  .side:not(:hover):not(:focus-within) :is(.logo > span:not(.logo-mark), .nav-item span) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .side:not(:hover):not(:focus-within) .side-foot .pill { margin-left: var(--space-2); padding: 4px; font-size: 0; gap: 0; } /* sync state stays as its icon */
-  .side .nav-item, .side .logo { white-space: nowrap; }
+  .side:not(:hover):not(:focus-within) .nav-label { opacity: 0; } /* keeps its height: icons must not move under the mouse as the menu opens */
+  .side .nav-item, .side .logo, .nav-label { white-space: nowrap; }
   @media (prefers-reduced-motion: no-preference) { .side { transition: width 160ms ease, box-shadow 160ms ease; } }
 }
 .backup-hint { opacity: 0.8; }

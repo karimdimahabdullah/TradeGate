@@ -1,6 +1,7 @@
-// iPhone-style pickers on touch screens. Every date, time and dropdown keeps its normal field; a tap opens this sheet instead
-// of the phone's own picker, and the choice is written back into the field as if typed, so no form knows about it.
-// Mouse and keyboard computers keep the browser's own controls.
+// iPhone-style pickers. Every date, time and dropdown keeps its normal field; a tap or click opens this instead of the
+// browser's own picker, and the choice is written back into the field as if typed, so no form knows about it.
+// Phones (and the small pop-out window) get a sheet from the bottom, computers a pop-up beside the field. Dates can still be
+// typed: Tab into the field.
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './picker.css';
@@ -8,66 +9,94 @@ import './picker.css';
 type Control = HTMLInputElement | HTMLSelectElement;
 const SEL = "select, input[type='date'], input[type='datetime-local']";
 
+// No instanceof here: fields in the pop-out window belong to that window's own classes.
+const isSelect = (el: Control): el is HTMLSelectElement => el.tagName === 'SELECT';
+
 /** The date field or dropdown under a tap, also when its label was tapped. */
 function controlAt(t: EventTarget | null): Control | null {
-  if (!(t instanceof Element)) return null;
-  const c = t.closest(SEL) ?? (t.closest('button, a') ? null : t.closest('label')?.control);
+  const e = t as Element | null;
+  if (!e?.closest) return null;
+  const c = e.closest(SEL) ?? (e.closest('button, a') ? null : e.closest('label')?.control);
   return c?.matches(SEL) && !(c as Control).disabled ? (c as Control) : null;
 }
 
 function write(el: Control, value: string) {
-  const isSelect = el instanceof HTMLSelectElement;
+  const w = el.ownerDocument.defaultView as Window & typeof globalThis;
   // React ignores a plain el.value = …; the browser's own setter plus an event counts as your input.
-  Object.getOwnPropertyDescriptor(isSelect ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(el, value);
-  el.dispatchEvent(new Event(isSelect ? 'change' : 'input', { bubbles: true }));
-  setTimeout(() => el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))); // fields that save when you leave them
+  Object.getOwnPropertyDescriptor((isSelect(el) ? w.HTMLSelectElement : w.HTMLInputElement).prototype, 'value')!.set!.call(el, value);
+  el.dispatchEvent(new w.Event(isSelect(el) ? 'change' : 'input', { bubbles: true }));
+  setTimeout(() => el.dispatchEvent(new w.FocusEvent('focusout', { bubbles: true }))); // fields that save when you leave them
 }
 
 const labelOf = (el: Control) =>
   el.getAttribute('aria-label') ?? el.labels?.[0]?.querySelector('span')?.firstChild?.textContent?.trim() ?? 'Choose';
 
-export function PhonePicker() {
+/** Mounted once per window: the page, and the pop-out overlay. */
+export function Picker({ win = window }: { win?: Window }) {
   const [el, setEl] = useState<Control | null>(null);
   useEffect(() => {
-    const touch = matchMedia('(pointer: coarse)');
+    const doc = win.document;
     let x = 0, y = 0;
     const start = (e: TouchEvent) => { x = e.touches[0].clientX; y = e.touches[0].clientY; };
     const open = (e: Event) => {
-      const c = touch.matches && controlAt(e.target);
+      const c = controlAt(e.target);
       if (!c) return;
-      e.preventDefault(); // keeps the phone's own picker shut
-      (document.activeElement as HTMLElement | null)?.blur(); // puts the keyboard away
+      e.preventDefault(); // keeps the browser's own picker shut
+      if (e.type === 'touchend') (doc.activeElement as HTMLElement | null)?.blur(); // puts the phone's keyboard away
       setEl(c);
     };
     const end = (e: TouchEvent) => {
       const p = e.changedTouches[0];
       if (Math.hypot(p.clientX - x, p.clientY - y) < 10) open(e); // further than that was a scroll
     };
-    const down = (e: Event) => { if (touch.matches && controlAt(e.target)) e.preventDefault(); };
-    const opt = { capture: true, passive: false };
-    document.addEventListener('touchstart', start, { capture: true, passive: true });
-    document.addEventListener('touchend', end, opt);
-    document.addEventListener('mousedown', down, opt);
-    document.addEventListener('click', open, opt);
-    return () => {
-      document.removeEventListener('touchstart', start, opt);
-      document.removeEventListener('touchend', end, opt);
-      document.removeEventListener('mousedown', down, opt);
-      document.removeEventListener('click', open, opt);
+    const down = (e: MouseEvent) => { if (e.button === 0 && controlAt(e.target)) e.preventDefault(); };
+    const key = (e: KeyboardEvent) => { // the keys that open the browser's own picker
+      if (e.key === ' ' || e.key === 'F4' || (e.altKey && e.key === 'ArrowDown') || (e.key === 'Enter' && (e.target as Element).tagName === 'SELECT')) open(e);
     };
-  }, []);
-  return el && <Sheet el={el} onClose={() => setEl(null)} />;
+    const opt = { capture: true, passive: false };
+    doc.addEventListener('touchstart', start, { capture: true, passive: true });
+    doc.addEventListener('touchend', end, opt);
+    doc.addEventListener('mousedown', down, opt);
+    doc.addEventListener('click', open, opt);
+    doc.addEventListener('keydown', key, opt);
+    return () => {
+      doc.removeEventListener('touchstart', start, opt);
+      doc.removeEventListener('touchend', end, opt);
+      doc.removeEventListener('mousedown', down, opt);
+      doc.removeEventListener('click', open, opt);
+      doc.removeEventListener('keydown', key, opt);
+    };
+  }, [win]);
+  return el && <Sheet el={el} win={win} onClose={() => setEl(null)} />;
 }
 
-function Sheet({ el, onClose }: { el: Control; onClose: () => void }) {
+function Sheet({ el, win, onClose }: { el: Control; win: Window; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // A modal <dialog>: the phone's Back button, focus and screen readers are handled by the browser.
-  useLayoutEffect(() => { const d = dialog.current!; if (!d.open) d.showModal(); d.focus(); /* not the X: no ring around it */ }, []);
+  const [beside] = useState(() => win.matchMedia('(min-width: 600px) and (pointer: fine)').matches);
+  // A modal <dialog>: Escape, the phone's Back button, focus and screen readers are handled by the browser.
+  useLayoutEffect(() => {
+    const d = dialog.current!;
+    if (!d.open) d.showModal();
+    (d.querySelector<HTMLElement>('.pick-opts [aria-pressed="true"]') ?? d).focus(); // not the X: no ring around it
+    if (!beside) return;
+    const place = () => { // under the field; above it, or as low as fits, when there is no room
+      const f = el.getBoundingClientRect(), h = d.offsetHeight, below = f.bottom + 6;
+      const top = below + h <= win.innerHeight - 8 ? below : f.top - 6 - h >= 8 ? f.top - 6 - h : win.innerHeight - 8 - h;
+      d.style.top = `${Math.max(8, top)}px`;
+      d.style.left = `${Math.max(8, Math.min(f.left, win.innerWidth - 8 - d.offsetWidth))}px`;
+    };
+    if (isSelect(el)) d.style.minWidth = `${el.offsetWidth}px`;
+    place();
+    const size = new ResizeObserver(place); // months have 4 to 6 rows
+    size.observe(d);
+    return () => size.disconnect();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const done = (v: string) => { if (v !== el.value) write(el, v); onClose(); };
   const title = labelOf(el);
   return (
-    <dialog ref={dialog} className="pick" tabIndex={-1} aria-label={title} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      {el instanceof HTMLSelectElement
+    <dialog ref={dialog} className={`pick${beside ? ' pick-pop' : ''}${isSelect(el) ? ' pick-list' : ''}`} tabIndex={-1} aria-label={title} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => e.stopPropagation() /* the overlay's number keys and Enter stay out of it */}>
+      {isSelect(el)
         ? <Options el={el} title={title} onDone={done} onClose={onClose} />
         : <DatePick el={el} title={title} onDone={done} onClose={onClose} />}
     </dialog>
@@ -88,7 +117,13 @@ function Options({ el, title, onDone, onClose }: { el: HTMLSelectElement; title:
   return (
     <>
       <Head title={title} onClose={onClose} />
-      <ul className="pick-opts pick-card">
+      <ul className="pick-opts pick-card" onKeyDown={(e) => {
+        const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+        if (!by) return;
+        e.preventDefault();
+        const all = [...e.currentTarget.querySelectorAll('button')];
+        all[all.indexOf(e.target as HTMLButtonElement) + by]?.focus();
+      }}>
         {[...el.options].map((o) => (
           <li key={o.index}>
             <button type="button" aria-pressed={o.selected} disabled={o.disabled} onClick={() => onDone(o.value)}>

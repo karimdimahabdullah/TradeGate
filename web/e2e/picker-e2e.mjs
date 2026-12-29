@@ -1,4 +1,4 @@
-// iPhone-style picker on touch screens: dropdowns, dates and times. A mouse keeps the browser's own controls. Seed: seed100.
+// iPhone-style pickers for dropdowns, dates and times: a sheet on phones, a pop-up beside the field on computers. Seed: seed100.
 import puppeteer from 'puppeteer-core';
 const B = 'http://127.0.0.1:8788';
 const OUT = process.argv[2];
@@ -84,8 +84,29 @@ try {
   const d = await browser.newPage();
   await d.setViewport({ width: 1280, height: 800 });
   await d.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
-  await (await d.waitForSelector(from)).click(); await wait(300);
-  ok(!(await d.$('.pick')), 'on a computer the browser keeps its own calendar');
+  d.on('pageerror', (e) => errors.push(e.message));
+  await (await d.waitForSelector(from)).click(); await wait(400);
+  const gap = await d.evaluate((f) => { const a = document.querySelector(f).getBoundingClientRect(), b = document.querySelector('.pick-pop').getBoundingClientRect(); return [b.top - a.bottom, b.left - a.left, b.bottom <= innerHeight]; }, from);
+  ok(Math.abs(gap[0] - 6) < 2 && Math.abs(gap[1]) < 2 && gap[2], `computer: the calendar opens right under the field (${gap})`);
+  await d.screenshot({ path: `${OUT}/pc-calendar.png` });
+  await d.click('.pick-days button:nth-of-type(9)'); await d.click('.pick-h .btn-primary'); await wait(300);
+  ok((await d.$eval(from, (i) => i.value)).endsWith('-09'), 'computer: picking a day and Done fills it in');
+  await d.click('.filters select'); await wait(400);
+  await d.screenshot({ path: `${OUT}/pc-options.png` });
+  await d.keyboard.press('ArrowDown'); await d.keyboard.press('Enter'); await wait(300);
+  ok((await d.$eval('.filters select', (x) => x.selectedIndex)) === 1 && !(await d.$('.pick')), 'computer: arrow keys and Enter choose an option');
+  await d.focus('.filters select'); await d.keyboard.press('Space'); await wait(300);
+  ok(!!(await d.$('.pick-pop')), 'computer: Space opens it from the keyboard');
+  await d.keyboard.press('Escape'); await wait(300);
+  ok(!(await d.$('.pick')) && (await d.evaluate(() => document.activeElement.tagName)) === 'SELECT', 'computer: Escape closes it and returns to the field');
+  await d.goto(`${B}/trades`, { waitUntil: 'networkidle0' });
+  await d.click('[role="radio"]::-p-text(BACKTEST)'); await d.click('::-p-text(Add backtest trade)');
+  await (await d.waitForSelector(opened)).click(); await wait(400);
+  const inside = await d.evaluate(() => { const r = document.querySelector('.pick').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; });
+  ok(inside, 'computer: stays on the screen beside a field at the right edge');
+  await d.click('.pick-pill:last-child'); await wait(300); await d.screenshot({ path: `${OUT}/pc-time.png` });
+  await d.keyboard.press('Escape'); await wait(300);
+  ok(!(await d.$('.pick')) && !!(await d.$('.drawer')), 'computer: Escape closes only the picker, not the form');
   ok(!errors.length, `no page errors ${errors[0] ?? ''}`);
 } catch (e) { ok(false, e.message); await shot('fail'); }
 await browser.close();

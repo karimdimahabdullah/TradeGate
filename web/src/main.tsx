@@ -3,7 +3,7 @@ import './lib/theme'; // applies the saved theme before first paint
 import { Component, lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { PhonePicker } from './app/PhonePicker';
+import { Picker } from './app/Picker';
 import { refreshAlerts } from './lib/alerts';
 import { purgeLocal } from './lib/backup';
 import { startSync } from './lib/sync';
@@ -83,7 +83,7 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={null}>
         <View />
       </Suspense>
-      <PhonePicker />
+      <Picker />
     </Crash>
   </StrictMode>,
 );
