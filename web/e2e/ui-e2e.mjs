@@ -27,6 +27,7 @@ await step('setup', async () => {
   ok((await text()).includes('Delete this trade?'), 'delete of an OPEN trade needs a second click');
   await click('Delete this trade?');
   await page.waitForFunction(() => document.body.innerText.includes('Start checklist'));
+  ok(await page.evaluate(() => [...document.querySelectorAll('.ov .seg')].every((s) => getComputedStyle(s, '::before').content === 'none')), 'overlay tabs are plain, without glass');
   await shot('1-setup');
 });
 

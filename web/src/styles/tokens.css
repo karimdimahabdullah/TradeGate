@@ -171,10 +171,10 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .tri button:hover, .seg button:hover { color: var(--text); }
 .seg button[aria-checked='true'], .tri .t-na[aria-checked='true'] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow-sm); }
 .seg button { font-family: var(--font-mono); }
-/* Glass tabs: LIVE / BACKTEST, R / $ / % and Period, on computers only (the user's pick, 2026-12-29; everything else stays plain).
+/* Glass tabs: LIVE / BACKTEST, R / $ / % and Period, on the pages (.page, not the overlay), computers only (the user's pick, 2026-12-29; everything else stays plain).
    One piece of glass sits behind the picked option and slides when you pick another: CSS anchor positioning, no script. */
 @media (hover: hover) and (pointer: fine) {
-  .field:is([aria-label='Mode'], [aria-label='Unit'], [aria-label='Period']) > .seg { border-radius: 999px; background: var(--track); box-shadow: var(--track-in);
+  .page .field:is([aria-label='Mode'], [aria-label='Unit'], [aria-label='Period']) > .seg { border-radius: 999px; /* the plain light track stays: only the moving piece is glass */
     & button { padding-inline: 10px; border-radius: 999px; }
     & button[aria-checked='true'] { background: var(--clear); box-shadow: var(--rim); color: var(--accent-text); }
     @supports (anchor-scope: --pick) {
