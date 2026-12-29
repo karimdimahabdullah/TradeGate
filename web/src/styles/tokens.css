@@ -50,8 +50,8 @@
   --card: rgb(255 255 255 / 0.76); /* frosted card over the glow */
   --card-line: rgb(15 23 42 / 0.08);
   /* Glass tabs (Mode, Unit, Period on computers; see .seg) and the theme switch's track */
-  --clear: linear-gradient(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.62));
-  --rim: inset 0 1px 1px #ffffff, inset 0 -1px 1px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.08), 0 4px 12px rgb(15 23 42 / 0.1);
+  --clear: linear-gradient(rgb(15 23 42 / 0.04), rgb(15 23 42 / 0.1)); /* see-through smoke, not white: white on the light track looks like plastic */
+  --rim: inset 0 0 0 1px rgb(255 255 255 / 0.75), inset 0 2px 2px rgb(255 255 255 / 0.9), inset 0 -3px 5px rgb(255 255 255 / 0.55), 0 0 0 1px rgb(15 23 42 / 0.1), 0 2px 6px rgb(15 23 42 / 0.1);
   --track: rgb(15 23 42 / 0.07); --track-in: inset 0 1px 3px rgb(15 23 42 / 0.1);
   --seg-on: #ffffff; /* the picked option in a segmented control: always lighter than its track */
   --glass: rgb(255 255 255 / 0.72); /* menus and pop-ups, always with blur behind; write only the standard backdrop-filter (the build adds the prefix, and drops the standard one if both are there) and no var() (old iPhones ignore it) */
@@ -101,7 +101,7 @@
   --ring: #e3a23b;
   --card: rgb(28 33 42 / 0.66);
   --card-line: rgb(255 255 255 / 0.09);
-  --clear: linear-gradient(rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.08));
+  --clear: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.04));
   --rim: inset 0 1px 1px rgb(255 255 255 / 0.38), inset 0 -1px 1px rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 14px rgb(0 0 0 / 0.3);
   --track: rgb(255 255 255 / 0.06); --track-in: inset 0 1px 3px rgb(0 0 0 / 0.45);
   --seg-on: #3a4250;
