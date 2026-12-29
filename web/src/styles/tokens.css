@@ -221,7 +221,7 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
 @media (pointer: coarse) {
   .btn, .btn-sm { min-height: 44px; }
   .btn-icon { min-height: 44px; width: 44px; }
-  .tri button, .seg button { min-height: 44px; }
+  .tri button, .seg button { min-height: 44px; min-width: 44px; } /* never narrower than tall: the glass must fit the rounded track */
   .chip { height: 44px; }
   .chips .chip button { width: 40px; height: 40px; }
   /* :root wins over the pages' own styles, which load later */
