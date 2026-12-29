@@ -51,7 +51,7 @@ for r in range(2, N + 1):
     ws.cell(row=r, column=12).alignment = Alignment(wrap_text=False)
 
 reasons = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'Friday close']
-pairs = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY']
+pairs = ['XAUUSD']
 def dv(formula, rng, title, msg, strict=True):
     d = DataValidation(type='list', formula1=formula, allow_blank=True, showErrorMessage=strict,
                        errorTitle=title, error=msg, errorStyle='stop' if strict else 'warning')
@@ -86,7 +86,7 @@ for step in [
   '6. The preview shows each row as valid or lists what to fix (by its row number here); Import adds the valid ones as BACKTEST trades.',
   '   Having an AI fill the log? Give it this file and point it to the "AI instructions" sheet.',
   '7. Do not change the heading names in row 1, and do not add rows above them.',
-  '8. Importing the same rows twice adds them twice. After an import, start a new copy of this file or clear the rows you imported.',
+  '8. You can import the same file again: a trade already in TradeGate (same pair, direction, times and prices) is skipped. If you change one of those values after importing, the row counts as a new trade.',
 ]:
     put(r, step); g.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3); g.row_dimensions[r].height = 28; r += 1
 r += 1
@@ -132,7 +132,7 @@ r += 1
 r = line(r, 'B', 'COLUMNS (exact format per column)', bold=True, fill=sec)
 r = line(r, '', 'Column', 'Rule', bold=True)
 spec = [
-  ('A  pair', 'REQUIRED. Instrument symbol in CAPITALS with no spaces or slashes: XAUUSD, BTCUSD, EURUSD, USDJPY (gold = XAUUSD). 3 to 12 letters/digits.'),
+  ('A  pair', 'REQUIRED. Instrument symbol in CAPITALS with no spaces or slashes. Normally XAUUSD (gold); use another symbol only when the user says the trade was on it. 3 to 12 letters/digits.'),
   ('B  direction', 'REQUIRED. Exactly "long" (buy) or "short" (sell), lower case.'),
   ('C  opened_at', 'REQUIRED. Entry date and time as a real Excel date-time, or text in the exact form YYYY-MM-DD HH:MM (24-hour), e.g. 2026-12-14 23:31. Time zone: Accra time = UTC (GMT+0). If the source shows another time zone (e.g. broker server time GMT+2), convert it to UTC first. No seconds needed.'),
   ('D  entry', 'REQUIRED. Entry price as a plain number, dot as the decimal point, no thousands separators, no currency sign: 3656.51'),
