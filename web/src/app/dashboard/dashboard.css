@@ -10,8 +10,6 @@
 .filters .field { gap: 4px; font-size: 12px; }
 .filters select, .filters input[type='date'] { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius);
   background: var(--surface); color: var(--text); font-size: 13px; }
-.banner-combined { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--space-4); padding: 10px 12px; border-radius: var(--radius);
-  background: var(--warn-soft); color: var(--warn-text); border: 1px solid var(--warn); font-weight: 500; }
 
 .sample { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 13px; color: var(--text-2); }
 .sample .icon { color: var(--text-3); }

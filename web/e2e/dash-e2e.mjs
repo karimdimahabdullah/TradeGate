@@ -1,4 +1,4 @@
-// Phase 5 dashboard: hand-computed KPIs, calendar, filters, units, combined label, mode compare, hover, 35 s refresh, phone.
+// Phase 5 dashboard: hand-computed KPIs, calendar, filters, units, combined figures, mode compare, hover, 35 s refresh, phone.
 import puppeteer from 'puppeteer-core';
 const B = 'http://127.0.0.1:8788';
 const OUT = process.argv[2];
@@ -72,7 +72,7 @@ try {
   await p.select('select', '');
   await p.click('.filters [role="radio"]::-p-text(ALL)');
   await wait(200);
-  ok((await text()).includes('Combined LIVE + BACKTEST'), 'Mode ALL shows the visible "Combined" label');
+  ok(!(await text()).includes('Combined LIVE + BACKTEST'), 'Mode ALL shows no notice (removed on request)');
   ok((await tile('Net result')).includes('+31.00R'), `combined net = 27 + 2 + 2 → ${await tile('Net result')}`);
   await p.click('.filters [role="radio"]::-p-text(LIVE)');
 

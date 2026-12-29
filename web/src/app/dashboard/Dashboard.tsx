@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Info, LayoutDashboard, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, LayoutDashboard } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { db } from '../../lib/db';
 import { fmtR } from '../../lib/format';
@@ -78,9 +78,6 @@ export function DashboardPage() {
       actions={<Seg label="Unit" options={['R', '$', '%'] as const} value={unit} onPick={setUnit} />}>
       <IdleTimers />
       {filters}
-      {f.mode === 'ALL' && (
-        <p className="banner-combined" role="note"><TriangleAlert className="icon" aria-hidden /> Combined LIVE + BACKTEST figures. Switch Mode to see them separately.</p>
-      )}
       {all && trades.length === 0 ? (
         <Placeholder icon={LayoutDashboard} title="No trades match these filters" text="Log trades in the checklist overlay, or widen the filters above." />
       ) : all && (
