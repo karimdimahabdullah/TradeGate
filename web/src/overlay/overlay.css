@@ -109,19 +109,3 @@
   .rule:hover + .rule-tip, .xrule .rule-l:hover + .rule-tip { opacity: 1; visibility: visible; transform: none; transition-delay: 250ms, 250ms, 0s; }
 }
 @media (prefers-reduced-motion: reduce) { .rule-tip { transition: none; transform: none !important; } }
-
-/* Wide window (the desktop app maximized): fill the screen instead of a narrow column, with short fields and rules side by side. */
-@media (min-width: 900px) {
-  .ov { max-width: none; }
-  .ov-h, .strip, .tabs, .ov-b { padding-inline: 24px; }
-  .banner, .ov-prop { margin-inline: 24px; }
-  .banner.err, .sec-b .banner { margin-inline: 0; }
-  .strip .strip-boxes { max-width: 560px; } /* else each box grows to 70 px */
-  .sec-b { flex-flow: row wrap; justify-content: center; }
-  .sec-b > * { flex: 1 1 100%; min-width: 0; }
-  .sec-b > .field { flex-basis: 300px; }
-  .rules { display: grid; grid-template-columns: 1fr 1fr; }
-  .rules > li { display: grid; }
-  .sec-b .grid2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-  .sec-b > .go { margin-inline: calc(50% - 210px); } /* its own row, 420 px wide */
-}

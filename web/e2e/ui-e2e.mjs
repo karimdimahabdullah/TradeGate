@@ -57,8 +57,6 @@ await step('trade 1 (keyboard, win)', async () => {
   ok(await noOverflow(), 'details form fits 340px (no horizontal overflow)');
   await page.setViewport({ width: 260, height: 300 });
   ok(await noOverflow(), 'details form fits 260px min window');
-  await page.setViewport({ width: 1536, height: 713 });
-  ok(await page.evaluate(() => document.querySelector('.ov').offsetWidth === document.documentElement.clientWidth) && await noOverflow(), 'a maximized window is filled edge to edge');
   await page.setViewport({ width: 340, height: 520 });
   await shot('3-details');
   await key('Enter');
