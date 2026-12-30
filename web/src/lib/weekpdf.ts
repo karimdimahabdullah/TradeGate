@@ -171,9 +171,9 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
       ...pr.scenarios.map((s) => () => section(p, `${s.name} (${s.direction})`, { text: s.text, images: s.images }, caps)),
     ]),
     () => { if (a.reflection.trim()) { heading(p, 'Reflection', 28); richText(p, a.reflection); } },
-    () => heading(p, 'Saturday · Review & conclusion', 36, 48),
+    () => { p.room(700); heading(p, 'Saturday · Review & conclusion', 36, 48); }, // never alone at the bottom of a page
     ...r.pairs.map((pr) => () => section(p, `${pr.pair} 4hr review`, pr.h4, caps)),
-    () => { if (r.trades.length) heading(p, 'Trades this week', 28); },
+    () => { if (r.trades.length) { p.room(600); heading(p, 'Trades this week', 28); } },
     ...r.trades.map((tr) => async () => {
       p.y += 12;
       tradeLine(p, trades.find((t) => t.id === tr.tradeId));

@@ -86,9 +86,9 @@ for step in [
   '6. The preview shows each row as valid or lists what to fix (by its row number here); Import adds the valid ones as BACKTEST trades.',
   '   Having an AI fill the log? Give it this file and point it to the "AI instructions" sheet.',
   '7. Do not change the heading names in row 1, and do not add rows above them.',
-  '8. You can import the same file again: a trade already in TradeGate (same pair, direction, times and prices) is skipped. If you change one of those values after importing, the row counts as a new trade.',
+  '8. You can import the same file again: a trade already in TradeGate (same pair, direction, times and prices) is skipped, so a later change to its sl, tp, risk_pct, exit_reason, broken_rules or notes is NOT imported. To correct a trade you already imported, delete it in TradeGate first, then import again; otherwise the old trade stays, and a row with a changed price or time is added as a second trade.',
 ]:
-    put(r, step); g.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3); g.row_dimensions[r].height = 28; r += 1
+    put(r, step); g.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3); g.row_dimensions[r].height = 14 * max(2, -(-len(step) // 140)); r += 1
 r += 1
 put(r, 'Example row (format only, not on the Trades sheet so it is never imported)', bold=True, size=12); r += 1
 ex = ['XAUUSD', 'short', '2026-12-14 23:31', '3656.51', '3667.84', '', '1', '2026-12-15 00:13', '3667.84', 'SL hit', 'X6 followed: leave empty', 'Stopped at the initial stop before trailing', '-1.00R']
@@ -132,7 +132,7 @@ r += 1
 r = line(r, 'B', 'COLUMNS (exact format per column)', bold=True, fill=sec)
 r = line(r, '', 'Column', 'Rule', bold=True)
 spec = [
-  ('A  pair', 'REQUIRED. Instrument symbol in CAPITALS with no spaces or slashes. Normally XAUUSD (gold); use another symbol only when the user says the trade was on it. 3 to 12 letters/digits.'),
+  ('A  pair', 'REQUIRED. Instrument symbol in CAPITALS with no spaces or slashes. Use the symbol shown in the source or given by the user, even when it is not gold. Write XAUUSD (gold) only when neither names a symbol. 3 to 12 letters/digits.'),
   ('B  direction', 'REQUIRED. Exactly "long" (buy) or "short" (sell), lower case.'),
   ('C  opened_at', 'REQUIRED. Entry date and time as a real Excel date-time, or text in the exact form YYYY-MM-DD HH:MM (24-hour), e.g. 2026-12-14 23:31. Time zone: Accra time = UTC (GMT+0). If the source shows another time zone (e.g. broker server time GMT+2), convert it to UTC first. No seconds needed.'),
   ('D  entry', 'REQUIRED. Entry price as a plain number, dot as the decimal point, no thousands separators, no currency sign: 3656.51'),

@@ -1,12 +1,12 @@
 /* Compact checklist overlay (~320×480, min 260×300). Uses the shared tokens in styles/tokens.css. */
-.ov { min-width: 260px; max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.ov { min-width: 260px; min-height: 100dvh; display: flex; flex-direction: column; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .ov-away { align-items: center; justify-content: center; gap: var(--space-3); text-align: center; color: var(--text-2); }
 .ov-away > .icon { width: 28px; height: 28px; color: var(--accent); }
 .ov-away p { margin: 0; }
 
 .ov-h { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
   padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--glass); backdrop-filter: blur(20px) saturate(180%); border-bottom: 1px solid var(--card-line); }
-.ov-brand { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font: 600 15px/1 var(--font-display); letter-spacing: -0.02em; color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
+.ov-brand { display: inline-flex; min-height: 24px; align-items: center; gap: 8px; margin-right: auto; font: 600 15px/1 var(--font-display); letter-spacing: -0.02em; color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
 .ov-brand:hover { color: var(--accent); }
 .ov-brand:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .stepback { display: grid; gap: 8px; justify-items: start; }
@@ -109,3 +109,17 @@
   .rule:hover + .rule-tip, .xrule .rule-l:hover + .rule-tip { opacity: 1; visibility: visible; transform: none; transition-delay: 250ms, 250ms, 0s; }
 }
 @media (prefers-reduced-motion: reduce) { .rule-tip { transition: none; transform: none !important; } }
+
+/* Bigger window (up to the desktop app maximized): fields and rules move side by side as soon as they fit. */
+@media (min-width: 640px) {
+  .ov-h, .strip, .tabs, .ov-b { padding-inline: 24px; }
+  .banner, .ov-prop { margin-inline: 24px; }
+  .banner.err, .sec-b .banner { margin-inline: 0; }
+  .sec-b { flex-flow: row wrap; justify-content: center; }
+  .sec-b > * { flex: 1 1 100%; min-width: 0; }
+  .sec-b > .field { flex-basis: 300px; }
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(340px, 40%), 1fr)); } /* 40%: never more than two */
+  .rules > li:not(.xrule) { display: grid; } /* neighbours equally tall */
+  .sec-b .grid2 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .sec-b > .go { margin-inline: calc(50% - 210px); } /* its own row, 420 px wide */
+}

@@ -57,6 +57,16 @@ await step('trade 1 (keyboard, win)', async () => {
   ok(await noOverflow(), 'details form fits 340px (no horizontal overflow)');
   await page.setViewport({ width: 260, height: 300 });
   ok(await noOverflow(), 'details form fits 260px min window');
+  // The window and its 20 boxes fill any width: one row of 20 when wide, two rows of 10 when small.
+  const fits = () => page.evaluate(() => {
+    const strip = document.querySelector('.strip'), cs = getComputedStyle(strip), b = [...strip.querySelectorAll('.sq')].map((x) => x.getBoundingClientRect());
+    const inner = strip.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return { fill: b.length === 20 && Math.abs(Math.max(...b.map((r) => r.right)) - b[0].left - inner) < 2, rows: new Set(b.map((r) => Math.round(r.top))).size, box: Math.round(b[0].width) };
+  });
+  const sizes = [];
+  for (const width of [260, 340, 560, 750, 1000, 1536]) { await page.setViewport({ width, height: 713 }); sizes.push({ width, ...(await fits()), over: !(await noOverflow()) }); }
+  ok(sizes.every((s) => s.fill && !s.over && s.rows === (s.width > 600 ? 1 : 2)), `the 20 boxes fill every window size (${sizes.map((s) => `${s.width}: ${s.box}px`).join(', ')})`);
+  ok(await page.evaluate(() => document.querySelector('.ov').offsetWidth === document.documentElement.clientWidth) && await noOverflow(), 'a maximized window is filled edge to edge');
   await page.setViewport({ width: 340, height: 520 });
   await shot('3-details');
   await key('Enter');
