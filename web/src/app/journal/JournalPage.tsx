@@ -162,7 +162,7 @@ function WeekCard({ week, trades, onOpen }: { week: Week; trades: Trade[]; onOpe
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-/** A saved week as one readable page (same order as the PDF, without the trades list); empty parts are left out. Edit opens the form. */
+/** A saved week as one readable page (same order as the PDF); empty parts and trades without a write-up are left out. Edit opens the form. */
 function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Trade[]; onEdit: () => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const { analysis: a, review: r } = week.doc;
@@ -170,8 +170,10 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
   const has = (sec: Section) => !!(sec.text.trim() || sec.images.length);
   const pairsA = a.pairs.filter((p) => has(p.weekly) || has(p.daily) || p.scenarios.some(has));
   const pairsR = r.pairs.filter((p) => has(p.h4));
-  // The week's trades are left out of this page (user, 2026-12-15); their write-ups stay in the form and the PDF.
-  const empty = !a.intro.trim() && !pairsA.length && !a.reflection.trim() && !pairsR.length && !r.conclusion.trim();
+  // Only trades you wrote about or added screenshots to (user, 2026-12-30), not the week's whole trade list.
+  const tradesR = r.trades.filter((t) => t.text.trim() || t.preImages.length || t.postImages.length);
+  const scenarios = a.pairs.flatMap((p) => p.scenarios);
+  const empty = !a.intro.trim() && !pairsA.length && !a.reflection.trim() && !pairsR.length && !tradesR.length && !r.conclusion.trim();
   const pdf = async () => { setBusy(true); try { await downloadWeekPdf(week, trades); } finally { setBusy(false); } };
   const Shots = ({ ids }: { ids: string[] }) => <>{ids.map((id) => <ReadShot key={id} id={id} caption={caps[id] ?? ''} />)}</>;
   const Part = ({ title, sec }: { title: string; sec: Section }) => (has(sec) ? (
@@ -204,8 +206,22 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
             </section>
           ))}
           {a.reflection.trim() && <section className="read-part"><h3>Reflection</h3><Formatted text={a.reflection} /></section>}
-          {(pairsR.length > 0 || r.conclusion.trim()) && <h2>Saturday · Review &amp; conclusion</h2>}
+          {(pairsR.length > 0 || tradesR.length > 0 || r.conclusion.trim()) && <h2>Saturday · Review &amp; conclusion</h2>}
           {pairsR.map((p) => <Part key={p.pair} title={`${p.pair} 4hr review`} sec={p.h4} />)}
+          {tradesR.length > 0 && <h3>Trades this week</h3>}
+          {groupByDay(tradesR, trades).map(([day, items]) => items.map(({ review, trade }) => {
+            const scenario = scenarios.find((s) => s.id === review.scenarioId);
+            return (
+              <section key={review.tradeId} className="read-part">
+                <h4>{day}</h4>
+                <div className="treview-h"><TradeSummary trade={trade} /></div>
+                {scenario && <p className="muted">Scenario: {scenario.name}</p>}
+                <Shots ids={review.preImages} />
+                {review.text.trim() && <Formatted text={review.text} />}
+                <Shots ids={review.postImages} />
+              </section>
+            );
+          }))}
           {r.conclusion.trim() && <section className="read-part"><h3>Conclusion</h3><Formatted text={r.conclusion} /></section>}
         </div>
       )}
@@ -474,6 +490,19 @@ function ScenarioCard({ s, weekId, onChange, onRemove }: { s: Scenario; weekId: 
   );
 }
 
+/** Pair, prices, result and rules of a reviewed trade (form and finished page). */
+function TradeSummary({ trade }: { trade?: Trade }) {
+  if (!trade) return <span className="muted">This trade was deleted from the log; your write-up is kept.</span>;
+  return (
+    <>
+      <strong className="pair">{trade.direction === 'long' ? <ArrowUpRight className="icon ok" aria-label="long" /> : <ArrowDownRight className="icon bad" aria-label="short" />}{trade.pair}</strong>
+      <span className="muted num">{trade.entry_price} → {trade.exit_price ?? 'open'}</span>
+      <span className={`num ${(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{trade.result_r == null ? trade.state.toLowerCase() : fmtR(trade.result_r)}</span>
+      {isViolation(trade) ? <span className="badge bad">Broke {trade.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}
+    </>
+  );
+}
+
 function TradeReviewCard({ trade, review, scenarios, weekId, onChange }: {
   trade?: Trade; review: WeekDoc['review']['trades'][number]; scenarios: (Scenario & { pair: string })[]; weekId: string;
   onChange: (r: WeekDoc['review']['trades'][number]) => void;
@@ -482,14 +511,7 @@ function TradeReviewCard({ trade, review, scenarios, weekId, onChange }: {
   return (
     <div className="treview">
       <div className="treview-h">
-        {trade ? (
-          <>
-            <strong className="pair">{trade.direction === 'long' ? <ArrowUpRight className="icon ok" aria-label="long" /> : <ArrowDownRight className="icon bad" aria-label="short" />}{trade.pair}</strong>
-            <span className="muted num">{trade.entry_price} → {trade.exit_price ?? 'open'}</span>
-            <span className={`num ${(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{trade.result_r == null ? trade.state.toLowerCase() : fmtR(trade.result_r)}</span>
-            {isViolation(trade) ? <span className="badge bad">Broke {trade.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}
-          </>
-        ) : <span className="muted">This trade was deleted from the log; your write-up is kept.</span>}
+        <TradeSummary trade={trade} />
         <label className="field scen-sel">
           <span>Scenario</span>
           <select value={review.scenarioId ?? ''} onChange={(e) => onChange({ ...review, scenarioId: e.target.value || null })}>

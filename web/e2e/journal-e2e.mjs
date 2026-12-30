@@ -204,6 +204,8 @@ try {
   ok(await p.evaluate(() => !document.querySelector('.read-doc .rich-out b') && document.querySelector('.read-doc .rich-out').textContent.includes('<b onclick=x>tag</b>')), 'typed HTML stays harmless text');
   ok(await p.evaluate(() => document.querySelector('.read-shot figcaption')?.textContent.includes('Weekly support held') && !!document.querySelector('.read-shot img')),
     'the finished page shows each screenshot with its description');
+  ok(page1.includes('Trades this week') && page1.includes('Written offline.') && page1.includes('Scenario: XAUUSD 4hr buy scenario 1') && await p.evaluate(() => document.querySelectorAll('.read-shot img').length === 2),
+    'the finished page shows a written-up trade with its scenario and screenshot');
   ok(await p.evaluate(() => getComputedStyle(document.querySelector('.read-shot .thumb-img')).borderTopWidth === '0px' && getComputedStyle(document.querySelector('.read-doc h2')).borderBottomWidth === '0px'), 'pictures sit on the page without a frame, headings without a line');
   await p.click('[aria-label="All weeks"]');
   await p.waitForSelector('.week-card');
