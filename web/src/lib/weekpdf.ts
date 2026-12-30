@@ -136,7 +136,7 @@ function tradeLine(p: Pages, t: Trade | undefined) {
   const parts: [string, string][] = [
     [`${t.pair} ${t.direction === 'long' ? 'buy' : 'sell'}  `, INK],
     [`${t.entry_price} → ${t.exit_price ?? 'open'}  `, MUTED],
-    [`${t.result_r == null ? t.state.toLowerCase() : fmtR(t.result_r)}  `, (t.result_r ?? 0) >= 0 ? GAIN : LOSS],
+    [t.result_r != null ? `${fmtR(t.result_r)}  ` : t.exit_price != null ? `${t.state.toLowerCase()}  ` : '', (t.result_r ?? 0) >= 0 ? GAIN : LOSS],
     [isViolation(t) ? `Broke ${t.broken_rules.join(', ')}` : 'Rules followed', isViolation(t) ? LOSS : GAIN],
   ];
   let x = M;

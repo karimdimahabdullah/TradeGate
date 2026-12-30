@@ -215,7 +215,7 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
               <section key={review.tradeId} className="read-part">
                 <h4>{day}</h4>
                 <div className="treview-h"><TradeSummary trade={trade} /></div>
-                {scenario && <p className="muted">Scenario: {scenario.name}</p>}
+                {scenario && <p className="muted read-scen">Scenario: {scenario.name}</p>}
                 <Shots ids={review.preImages} />
                 {review.text.trim() && <Formatted text={review.text} />}
                 <Shots ids={review.postImages} />
@@ -497,7 +497,7 @@ function TradeSummary({ trade }: { trade?: Trade }) {
     <>
       <strong className="pair">{trade.direction === 'long' ? <ArrowUpRight className="icon ok" aria-label="long" /> : <ArrowDownRight className="icon bad" aria-label="short" />}{trade.pair}</strong>
       <span className="muted num">{trade.entry_price} → {trade.exit_price ?? 'open'}</span>
-      <span className={`num ${(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{trade.result_r == null ? trade.state.toLowerCase() : fmtR(trade.result_r)}</span>
+      {(trade.result_r != null || trade.exit_price != null) && <span className={`num ${(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{trade.result_r == null ? trade.state.toLowerCase() : fmtR(trade.result_r)}</span>}
       {isViolation(trade) ? <span className="badge bad">Broke {trade.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}
     </>
   );
