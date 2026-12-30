@@ -215,7 +215,7 @@ function WeekReader({ week, trades, onEdit, onClose }: { week: Week; trades: Tra
               <section key={review.tradeId} className="read-part">
                 <h4>{day}</h4>
                 <div className="treview-h"><TradeSummary trade={trade} /></div>
-                {scenario && <p className="muted read-scen">Scenario: {scenario.name}</p>}
+                {scenario && <p className="read-scen">Scenario: {scenario.name}</p>}
                 <Shots ids={review.preImages} />
                 {review.text.trim() && <Formatted text={review.text} />}
                 <Shots ids={review.postImages} />

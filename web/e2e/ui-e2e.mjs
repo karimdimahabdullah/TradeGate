@@ -27,7 +27,7 @@ await step('setup', async () => {
   ok((await text()).includes('Delete this trade?'), 'delete of an OPEN trade needs a second click');
   await click('Delete this trade?');
   await page.waitForFunction(() => document.body.innerText.includes('Start checklist'));
-  ok(await page.evaluate(() => [...document.querySelectorAll('.ov .seg')].every((s) => getComputedStyle(s, '::before').content === 'none')), 'overlay tabs are plain, without glass');
+  ok(await page.evaluate(() => [...document.querySelectorAll('.ov .field:has(> .seg)')].every((f) => (getComputedStyle(f.querySelector('.seg'), '::before').content !== 'none') === (f.getAttribute('aria-label') === 'Mode'))), 'overlay: glass on Mode only, the other tabs plain');
   await shot('1-setup');
 });
 
@@ -57,6 +57,8 @@ await step('trade 1 (keyboard, win)', async () => {
   ok(await noOverflow(), 'details form fits 340px (no horizontal overflow)');
   await page.setViewport({ width: 260, height: 300 });
   ok(await noOverflow(), 'details form fits 260px min window');
+  await page.setViewport({ width: 1536, height: 713 });
+  ok(await page.evaluate(() => document.querySelector('.ov').offsetWidth === document.documentElement.clientWidth) && await noOverflow(), 'a maximized window is filled edge to edge');
   await page.setViewport({ width: 340, height: 520 });
   await shot('3-details');
   await key('Enter');

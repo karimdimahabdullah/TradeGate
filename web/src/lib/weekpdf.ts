@@ -29,7 +29,7 @@ class Pages {
   canvases: HTMLCanvasElement[] = [];
   ctx!: CanvasRenderingContext2D;
   y = M;
-  constructor(private max: number, private footer: string) { this.newPage(); }
+  constructor(private max: number) { this.newPage(); }
   // One page past the limit means stop: the extra page is cut off in renderWeek's final slice.
   get full() { return this.canvases.length > this.max; }
   newPage() {
@@ -43,7 +43,7 @@ class Pages {
     this.y = M;
     this.ctx.font = `400 18px ${BODY}`;
     this.ctx.fillStyle = MUTED;
-    this.ctx.fillText(`${this.footer} · page ${this.canvases.length}`, M, H - M / 2);
+    this.ctx.fillText(`Page ${this.canvases.length}`, M, H - M / 2);
   }
   /** Ensures `h` px fit on this page; starts a new page otherwise. */
   room(h: number) { if (this.y + h > H - M) this.newPage(); }
@@ -149,7 +149,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   // Wait for the web fonts, or the first render would measure and draw text in the fallback font.
   await Promise.all([`700 20px ${DISPLAY}`, `400 20px ${BODY}`, `700 20px ${SANS}`].map((f) => document.fonts.load(f).catch(() => null)));
   const label = weekLabel(week);
-  const p = new Pages(maxPages, `TradeGate · ${label}`);
+  const p = new Pages(maxPages);
   const { analysis: a, review: r } = week.doc;
   const caps = week.doc;
 
@@ -157,8 +157,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
   p.ctx.fillStyle = BLACK;
   p.ctx.fillText(label.split(' · ')[0], M, p.y);
   p.y += 66;
-  p.ctx.font = `400 26px ${BODY}`;
-  p.ctx.fillStyle = MUTED;
+  p.ctx.font = `700 26px ${SANS}`;
   p.ctx.fillText(label.split(' · ')[1], M, p.y);
   p.y += 40;
 
@@ -179,7 +178,7 @@ export async function renderWeek(week: Week, trades: Trade[], maxPages = Infinit
       p.y += 12;
       tradeLine(p, trades.find((t) => t.id === tr.tradeId));
       const scen = a.pairs.flatMap((x) => x.scenarios).find((s) => s.id === tr.scenarioId);
-      if (scen) spansLine(p, [{ text: `Scenario: ${scen.name}`, bold: false, italic: true }], 20, M, MUTED);
+      if (scen) spansLine(p, [{ text: `Scenario: ${scen.name}`, bold: true, italic: true }], 20, M, BLACK);
       await images(p, tr.preImages, caps);
       richText(p, tr.text);
       await images(p, tr.postImages, caps);
