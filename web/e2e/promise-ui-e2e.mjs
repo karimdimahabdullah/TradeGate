@@ -115,6 +115,8 @@ try {
   await press('Mon'); await press('Check it'); await until("This can't be undone");
   const about = await p.$eval('.pd', (d) => d.innerText);
   ok(about.includes('pending order') && about.includes('Trade only XAUUSD, until'), 'the check screen warns about pending orders and lists what is already locked');
+  const y = await p.evaluate(() => ['.pd-promise', '.pd .banner.warn', '.pd-sure', '.pd-lock'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+  ok(y.every((v, i) => !i || v > y[i - 1]), `phone: the promise, then the warning, then the tick, then Lock (${y})`);
   await p.screenshot({ path: `${OUT}/check-280.png` });
 
   // looks: dark, with motion

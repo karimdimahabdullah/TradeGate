@@ -30,7 +30,7 @@
 .page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
 .page-h > :first-child { flex: 1 1 340px; min-width: 0; } /* title, subtitle, promise badge: its bottom edge lines up with the controls on the right */
 .page-h h1 { font-size: 30px; line-height: 1.15; }
-.page-h p { margin: 6px 0 0; }
+.page-h > :first-child > p { margin: 6px 0 0; } /* > only: the promise badge and its dialog live in here too */
 .page-actions { display: flex; align-items: flex-end; gap: var(--space-2); } /* bell lines up with labelled controls (Unit) */
 
 .empty-state { padding: var(--space-6); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
@@ -61,7 +61,7 @@
   .page-actions { flex: 1 1 100%; } .page-actions .bell { margin-left: auto; }
   /* Title, subtitle and promise badge each get a full row; the bell alone sits beside the title, other controls go last. */
   .page-h { gap: 0 var(--space-3); } .page-h > :first-child { display: contents; }
-  .page-h h1 { flex: 1 1 60%; min-width: 0; } .page-h :is(p, .pb) { flex: 1 1 100%; min-width: 0; order: 2; }
+  .page-h h1 { flex: 1 1 60%; min-width: 0; } .page-h > :first-child > :is(p, .pb) { flex: 1 1 100%; min-width: 0; order: 2; }
   .page-actions { order: 3; margin-top: var(--space-3); }
   .page-actions:has(> :only-child) { flex: none; order: 1; margin-top: 0; }
 }

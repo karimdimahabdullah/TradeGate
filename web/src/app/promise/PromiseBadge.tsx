@@ -70,7 +70,7 @@ export function PromiseBadge() {
     <div className="pb">
       {open || flash ? (
         <div onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHeld(true); }} onPointerDown={(e) => { if (e.pointerType !== 'mouse') setUntil(Date.now() + OPEN_MS); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHeld(false); }}
-          onFocus={() => setHeld(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false); }}>
+          onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); /* keyboard only: a tapped dot keeps the focus on a phone */ }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false); }}>
           <Card list={list} now={now} flash={flash} auto={!held && !adding && !flash} focusFold={byKey} onFold={(key) => show(false, key)} onAdd={list.filter((p) => isActive(p, new Date(now).toISOString())).length < MAX_ACTIVE ? () => setAdding(true) : undefined} />
         </div>
       ) : (
