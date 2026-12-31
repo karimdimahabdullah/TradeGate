@@ -2,6 +2,10 @@
 .page-actions > .field > span { display: none; } /* direct children only: the backtest form opens inside this row */
 .page-actions > .field > .seg { min-width: 220px; }
 
+/* Phones: the trade log's filters open from a button, so the trades stay near the top */
+.log-filter-btn { display: none; }
+@media (max-width: 700px) { .log-filter-btn { display: inline-flex; margin: var(--space-3) 0; } .log-filters:not(.is-open) { display: none; } }
+
 .blocks { display: flex; flex-direction: column; gap: var(--space-3); }
 .block { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: var(--space-4); align-items: center;
   padding: var(--space-3) var(--space-4); border: 1px solid var(--card-line); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shine); }

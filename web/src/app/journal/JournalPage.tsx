@@ -83,19 +83,19 @@ export function JournalPage() {
   return (
     <Shell title="Weekly journal" subtitle="Your saved weeks. Open one to complete or edit it."
       actions={<>
-        {!!weeks?.length && <SearchBox label="Search your journals" placeholder="Week 26, Dec 2026, 8 Dec…" value={query} onChange={setQuery} />}
+        {!!weeks?.length && <SearchBox label="Search your journals" placeholder="Week 26, 8 Dec…" value={query} onChange={setQuery} />}
         <button className="btn btn-primary" onClick={() => setPicking(true)}><Plus className="icon" aria-hidden />New journal</button>
       </>}>
       {picking && weeks && <NewJournal suggested={nextWeekStart(weeks, new Date())} taken={weeks.map((w) => w.week_start)}
         onCreate={(s) => void create(s)} onCancel={() => setPicking(false)} />}
       {weeks && weeks.length === 0 ? (
         <Placeholder icon={BookOpenText} title="No journal weeks yet" text="Start a week to write your analysis and scenarios. Your principles carry forward to every new week." />
-      ) : weeks && (
+      ) : weeks && <>
+        <p className="muted week-found" role="status">{query.trim() && (found!.length ? `${found!.length} of ${weeks.length} weeks` : 'No journal matches. Try a week number, a date, a month, a year or a word you wrote.')}</p>
         <div className="week-cards">
-          {query.trim() && <p className="muted week-found" role="status">{found!.length ? `${found!.length} of ${weeks.length} weeks` : 'No journal matches. Try a week number, a date, a month, a year or a word you wrote.'}</p>}
           {found!.map((w) => <WeekCard key={w.id} week={w} trades={trades} onOpen={() => open(w.id)} />)}
         </div>
-      )}
+      </>}
       {deleted.length > 0 && (
         <section className="card panel" style={{ marginTop: 16 }} aria-labelledby="wdel-h">
           <h2 id="wdel-h">Recently deleted</h2>

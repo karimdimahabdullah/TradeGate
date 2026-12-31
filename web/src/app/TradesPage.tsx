@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Eye, RotateCcw, Table2, Trash2, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Eye, ListFilter, RotateCcw, Table2, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
 import { fmtR } from '../lib/format';
@@ -8,7 +8,7 @@ import { deleteTrade, saveTrade } from '../lib/sync';
 import { Mt5Inbox, useMt5For } from './mt5/Mt5';
 import { TagPicker, type TagPatch } from './Tags';
 import { SeenMark, useUnseen } from './alerts/Alerts';
-import { enabledRules, EXIT_REASONS, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
+import { enabledRules, entryRulesFor, EXIT_REASONS, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
@@ -31,6 +31,7 @@ export function TradesPage() {
   const [editing, setEditing] = useState<Trade | null>(null);
   const [shown, setShown] = useState(PAGE);
   const [f, setF] = useState<Partial<Filters>>({}); // trade log only: the sample grid always shows every trade
+  const [showFilters, setShowFilters] = useState(false); // phones only: the filters fill half the screen
   const filter = (p: Partial<Filters>) => { setF((x) => ({ ...x, ...p })); setShown(PAGE); };
   const pickMode = (m: Mode) => { setMode(m); setF({}); setShown(PAGE); };
   const logged = loggedInOrder(all);
@@ -88,7 +89,8 @@ export function TradesPage() {
           <section className="card panel" aria-labelledby="log-h">
             <h2 id="log-h">Trade log</h2>
             <p className="muted" role="status">{filtering ? `${log.length} of ${logged.length}` : logged.length} {mode.toLowerCase()} trade{logged.length === 1 ? '' : 's'}, newest first.</p>
-            <div className="filters" role="group" aria-label="Filter the trade log">
+            <button className="btn btn-sm log-filter-btn" aria-expanded={showFilters} aria-controls="log-filters" onClick={() => setShowFilters(!showFilters)}><ListFilter className="icon" aria-hidden />{filtering ? 'Filters on' : 'Filter'}</button>
+            <div className={`filters log-filters${showFilters ? ' is-open' : ''}`} id="log-filters" role="group" aria-label="Filter the trade log">
               <FilterSelects f={{ ...f, mode }} set={filter} pairs={[...new Set(logged.map((t) => t.pair))].sort()} />
               <Select label="Result" value={Object.entries(RESULTS).find(([, v]) => v === f.result)?.[0] ?? ''} onChange={(v) => filter({ result: RESULTS[v as keyof typeof RESULTS] })} options={Object.keys(RESULTS)} />
               <Select label="Exit reason" value={f.reason ?? ''} onChange={(v) => filter({ reason: v || undefined })} options={[...EXIT_REASONS]} />
@@ -171,8 +173,8 @@ function Stats({ s }: { s: Summary }) {
 /** Logged trades are a record, not a draft: read-only (user decision 2026-12-06). Only Delete (restorable for RESTORE_DAYS),
  *  and tags once, for a trade logged without any (e.g. straight from the MT5 Inbox). */
 function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onClose: () => void }) {
-  const exitRules = enabledRules(rs, 'exit');
-  const entryRules = enabledRules(rs, 'entry');
+  const exitRules = enabledRules(rs, 'exit').filter((r) => r.version <= t.rules_version || t.exit_ticked.includes(r.id) || t.broken_rules.includes(r.id));
+  const entryRules = entryRulesFor(t, rs); // rules added after this trade are not listed as missed
   const [armDelete, setArmDelete] = useState(false);
   const [tags, setTags] = useState<TagPatch>({});
   const points = excursion(t, useMt5For(t.id));

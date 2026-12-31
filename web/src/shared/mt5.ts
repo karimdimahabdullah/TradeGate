@@ -140,7 +140,8 @@ export function normalizeSymbol(symbol: string, pairs: string[]): string {
 const MIN = 60_000;
 /**
  * The checklist trade an MT5 position belongs to: same pair, direction and account (LIVE, not deleted, not linked yet).
- * A checklist still before entry matches if started up to 7 days before (or 15 min after) the MT5 entry; an open trade matches if
+ * A checklist still before entry matches if started up to 4 h before (or 15 min after) the MT5 entry, or up to 7 days before when
+ * every required rule is ticked and the MT5 position is still open (a half-filled plan never swallows an unplanned trade); an open trade matches if
  * its open time is within 15 min, or if you opened it by hand later, while the MT5 position was running, at about its price. A finished (closed/logged) trade only matches a finished MT5 position whose open AND close
  * are within 15 min of it (history backfill), so a new entry never attaches to a trade already logged. The closest wins.
  */
@@ -153,12 +154,13 @@ export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'clos
     let d: number;
     if (t.state === 'DRAFT' || t.state === 'TRADEABLE') {
       const c = Date.parse(t.created_at);
-      if (c < open - 7 * 1440 * MIN || c > open + 15 * MIN) continue;
+      const ready = t.state === 'TRADEABLE' && !p.closed_at;
+      if (c < open - (ready ? 7 * 24 : 4) * 60 * MIN || c > open + 15 * MIN) continue;
       d = Math.abs(open - c);
     } else {
       if (!t.opened_at) continue;
       d = Math.abs(open - Date.parse(t.opened_at));
-      const byHand = t.state === 'OPEN' && t.entry_price != null && Math.abs(t.entry_price - p.open_price) <= p.open_price * 0.001 // about $3.50 on gold at 3500
+      const byHand = t.state === 'OPEN' && t.entry_price != null && Math.abs(t.entry_price - p.open_price) <= p.open_price * 0.0002 // about $0.70 on gold at 3500, so another position nearby isn't taken for it
         && t.opened_at > p.opened_at && (!p.closed_at || t.opened_at < p.closed_at);
       if (d > 15 * MIN && !byHand) continue;
       if (t.state === 'CLOSED' || t.state === 'LOGGED') {
@@ -177,8 +179,10 @@ export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'clos
  */
 export function applyEntry(t: Trade, p: Mt5Position, rs: RuleSet, firstLink = true): Trade | null {
   if (t.state === 'OPEN') {
-    // R uses the initial stop: MT5's stop is taken on first link only (a trailed stop would flip a win negative).
-    const next = { ...t, entry_price: p.open_price, lots: p.lots, opened_at: p.opened_at, sl: firstLink ? p.sl ?? t.sl : t.sl, tp: p.tp ?? t.tp };
+    // R uses the initial stop: MT5's stop is taken on first link only (a trailed stop would flip a win negative), and not when
+    // you opened the trade by hand much later than MT5 did: its stop may be trailed by then, yours is the one you typed.
+    const takeSl = firstLink && !!t.opened_at && Math.abs(Date.parse(t.opened_at) - Date.parse(p.opened_at)) <= 15 * MIN;
+    const next = { ...t, entry_price: p.open_price, lots: p.lots, opened_at: p.opened_at, sl: takeSl ? p.sl ?? t.sl : t.sl, tp: p.tp ?? t.tp };
     const same = next.entry_price === t.entry_price && next.lots === t.lots && next.opened_at === t.opened_at && next.sl === t.sl && next.tp === t.tp;
     return same ? null : next; // nothing changed → no write, no re-sync on every EA resend
   }

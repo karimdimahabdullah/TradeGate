@@ -9,15 +9,25 @@ const GAPS = /(\n(?:[^\S\n]*\n)*)/; // a line break with any blank lines after i
 function keepLayout(original: string, fixed: string): string {
   const from = original.trim().replace(/\r\n?/g, '\n').split(GAPS), to = fixed.replace(/\r\n?/g, '\n').split(GAPS); // line, gap, line, gap…
   const mine = from.filter((_, i) => i % 2 === 0), lines = to.filter((_, i) => i % 2 === 0);
-  // Which of your lines each corrected line came from: the same place when the counts agree, else by how far into the text it sits.
-  const size = (a: string[]) => a.reduce((n, s) => n + s.length, 0);
-  const ends = mine.map((_, i) => size(mine.slice(0, i + 1)) / size(mine));
-  const home = (i: number) => (lines.length === mine.length ? i
-    : ends.findIndex((e) => (size(lines.slice(0, i)) + lines[i].length / 2) / size(lines) <= e));
+  // Which of your lines each corrected line came from: the same place when the counts agree, else the in-order match that
+  // shares the most words (a short heading stays a line of its own).
+  const words = (t: string): string[] => t.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  const like = (x: string, y: string) => { const [p, q] = [words(x), words(y)], n = p.filter((w) => q.includes(w)).length; return n && n / p.length + n / q.length; };
+  let best = mine.map(() => ({ score: 0, home: [] as number[] })); // best[j] = the best way to place the lines so far, the last one at j or before
+  for (const [i, line] of lines.entries()) {
+    const next: typeof best = [];
+    for (const [j, own] of mine.entries()) {
+      const here = { score: best[j].score + (lines.length === mine.length ? Number(i === j) : like(line, own)), home: [...best[j].home, j] };
+      next.push(j && next[j - 1].score >= here.score ? next[j - 1] : here);
+    }
+    best = next;
+  }
+  const home = best[mine.length - 1].home;
   return lines.reduce((out, line, i) => {
     if (!i) return line;
-    const a = home(i - 1), b = home(i);
-    if (a === b) return out + (/^(?:- |\d+\. )/.test(line) ? '\n' : ' ') + line;
+    const [a, b] = [home[i - 1], home[i]];
+    // Joined only when both clearly come from the same line of yours; otherwise the AI's line break stays.
+    if (a === b) return out + (/^(?:- |\d+\. )/.test(line) || !like(line, mine[b]) ? '\n' : ' ') + line;
     const gaps = from.slice(2 * a + 1, 2 * b).filter((_, k) => k % 2 === 0);
     return out + gaps.reduce((x, y) => (y.length > x.length ? y : x)) + line;
   }, '');

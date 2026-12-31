@@ -59,6 +59,11 @@ try {
   ok((await text()).includes('No trades match these filters'), 'no match says so');
   await p.click('.filters ::-p-text(Clear)'); await wait(200);
   ok((await rowsShown()).length === 21, 'Clear brings every trade back');
+  await p.setViewport({ width: 360, height: 740 }); await wait(200);
+  const filtersShown = () => p.evaluate(() => getComputedStyle(document.querySelector('.log-filters')).display !== 'none');
+  const hidden = !(await filtersShown()); await p.click('.log-filter-btn'); await wait(200);
+  ok(hidden && await filtersShown(), 'phone: the filters open from a Filter button');
+  await p.setViewport({ width: 1366, height: 900 }); await wait(200);
 
   // View: logged trades are read-only (phase 8): the drawer shows the facts, with no editable fields.
   await p.click('[aria-label="View XAUUSD trade #21"]');

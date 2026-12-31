@@ -11,6 +11,10 @@ test('your layout is kept when the AI puts sentences in separate paragraphs', ()
   expect(checkFixed('i sell gold. price drop.\n\nnext day i wait. nothing come', 'I sold gold.\n\nPrice dropped.\n\nThe next day I waited.\n\nNothing came.'))
     .toBe('I sold gold. Price dropped.\n\nThe next day I waited. Nothing came.');
   expect(checkFixed('- i wait\n- i enter\ni close', '- I waited\n\n- I entered\n\nI closed')).toBe('- I waited\n- I entered\nI closed');
+  // a short line between two paragraphs is not glued to its neighbour
+  expect(checkFixed('i was very very patient today and wait for price. it come to the level\nBuy\nthen price go up to target and i close the trade by hand',
+    'I was patient today and waited for price.\n\nIt came to the level.\n\nBuy\n\nThen price went up to the target and I closed the trade by hand.'))
+    .toBe('I was patient today and waited for price. It came to the level.\nBuy\nThen price went up to the target and I closed the trade by hand.');
   expect(checkFixed('i wait\n\ni enter', 'I waited\n\nI entered')).toBe('I waited\n\nI entered');
 });
 test.each([

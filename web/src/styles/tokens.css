@@ -130,6 +130,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; margin: 0; }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-3); }
+::placeholder { color: var(--text-3); opacity: 1; } /* the browser's own grey is too faint in dark mode */
 .ok { color: var(--gain-text); }
 .bad { color: var(--loss-text); }
 svg.icon { width: 16px; height: 16px; flex: none; }

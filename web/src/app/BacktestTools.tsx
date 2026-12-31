@@ -160,6 +160,7 @@ function CsvImport({ rs }: { rs: RuleSet }) {
       {done && <p className="form-msg ok" role="status">{done}</p>}
       {rows && (
         <>
+          {rows.some((r) => /E\d/i.test(r.raw.broken_rules ?? '')) && <p className="banner warn" role="note">Entry rules were renumbered on 31 Dec 2026. If this file was filled in before that, add 1 to every E number first (old E7 = E8 now); X numbers are the same.</p>}
           <p><strong>{valid.length}</strong> of {rows.length} rows are ready to import{dups ? ` (${dups} already imported, skipped)` : ''}{rows.length - dups > valid.length ? '; fix the others in your file and import again' : ''}.</p>
           <div className="table-wrap">
             <table className="log preview">

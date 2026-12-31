@@ -1,5 +1,6 @@
 // Weekly journal model, shared by the client and Pages Functions (validation at the trust boundary).
 // Structure mirrors the user's Word journal: Sunday analysis & scenarios, Saturday review & conclusion.
+import { plainText } from '../lib/richtext';
 import type { Trade } from '../lib/trade';
 
 export interface Section { text: string; images: string[] } // images = screenshot ids (UUID)
@@ -71,14 +72,19 @@ export function weekMatches(w: Week, query: string): boolean {
   const no = /\bweek\s*(\d+)/.exec(q);
   if (no && Number(no[1]) !== w.number) return false;
   if (no) q = q.replace(no[0], ' ');
+  // "8 dec" and "dec 8" are one date, not two separate words
+  const month = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+  const date = new RegExp(`\\b0?(\\d{1,2})\\s+${month}`).exec(q) ?? new RegExp(`\\b${month}\\s+0?(\\d{1,2})\\b`).exec(q);
+  if (date) q = q.replace(date[0], ' ');
   const sunday = utc(weekSunday(w.week_start)).getTime();
   const dates = ` week ${w.number} ${Array.from({ length: 7 }, (_, i) => {
     const day = ymd(new Date(sunday + i * DAY)), [y, m, d] = day.split('-');
     return `${day} ${+d} ${new Date(sunday + i * DAY).toLocaleDateString('en', { month: 'long', timeZone: 'UTC' })} ${+d}/${+m}/${y} ${d}/${m}/${y} ${y}`;
   }).join(' ')} `.toLowerCase();
   const { analysis: a, review: r, captions, titles } = w.doc;
-  const text = [a.intro, a.reflection, r.conclusion, ...a.pairs.flatMap((p) => [p.pair, p.weekly.text, p.daily.text, ...p.scenarios.flatMap((s) => [s.name, s.text])]),
-    ...r.pairs.map((p) => p.h4.text), ...r.trades.map((t) => t.text), ...Object.values(captions ?? {}), ...Object.values(titles ?? {})].join(' ').toLowerCase();
+  if (date && !dates.includes(` ${/^\d/.test(date[1]) ? `${date[1]} ${date[2]}` : `${date[2]} ${date[1]}`}`)) return false;
+  const text = plainText([a.intro, a.reflection, r.conclusion, ...a.pairs.flatMap((p) => [p.pair, p.weekly.text, p.daily.text, ...p.scenarios.flatMap((s) => [s.name, s.text])]),
+    ...r.pairs.map((p) => p.h4.text), ...r.trades.map((t) => t.text), ...Object.values(captions ?? {}), ...Object.values(titles ?? {})].join('\n')).toLowerCase();
   // A bare 1–2 digit number is a day or week number: it must match whole, and never a "1" somewhere in your notes.
   return q.split(/[\s,]+/).filter(Boolean).every((t) => (/^\d{1,2}$/.test(t) ? dates.includes(` ${+t} `) : dates.includes(` ${t}`) || text.includes(t)));
 }

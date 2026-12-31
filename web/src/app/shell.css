@@ -124,10 +124,12 @@
 }
 
 /* Search that rests as an icon and opens on hover, focus or while it holds text (SearchBox in controls.tsx) */
-.search { display: flex; align-items: center; height: 40px; width: 40px; overflow: hidden; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); cursor: pointer; }
-.search:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) { width: min(280px, 60vw); } /* never a %: the row would wrap and slide the box from under the mouse */
+.search { position: relative; flex: none; display: flex; align-items: center; height: 40px; width: 40px; overflow: hidden; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); cursor: pointer; }
+.search:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) { --open: min(280px, 60vw); width: var(--open); margin-left: calc(40px - var(--open)); z-index: 5; } /* opens over the title: it keeps its 40 px place, so the row never wraps and the box stays under the mouse */
 .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .search .icon { flex: none; margin: 0 11px; }
 .search input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; }
-@media (pointer: coarse) { .search { height: 44px; width: 44px; } .search .icon { margin: 0 13px; } }
-@media (prefers-reduced-motion: no-preference) { .search { transition: width 260ms cubic-bezier(0.3, 1, 0.4, 1); } }
+@media (pointer: coarse) { .search { height: 44px; width: 44px; } .search:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) { margin-left: calc(44px - var(--open)); } .search .icon { margin: 0 13px; } }
+@media (prefers-reduced-motion: no-preference) { .search { transition: width 260ms cubic-bezier(0.3, 1, 0.4, 1), margin 260ms cubic-bezier(0.3, 1, 0.4, 1); } }
+/* Phones: the icon sits at the left edge, so it opens to the right, over the New journal button */
+@media (max-width: 600px) { .search.search:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) { margin: 0 calc(44px - var(--open)) 0 0; } }

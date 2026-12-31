@@ -45,7 +45,10 @@ describe('findMatch', () => {
     expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { direction: 'short' })], null, new Set())).toBeUndefined();
     expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { account_id: 'c1' })], null, new Set())).toBeUndefined();
     expect(findMatch(p, [draft('2026-12-01T04:00:00.000Z')], null, new Set())).toBeUndefined();
-    expect(findMatch(p, [draft('2026-12-07T11:00:00.000Z')], null, new Set())).toBeDefined(); // a checklist made the day before
+    const early = (o = {}) => [draft('2026-12-07T11:00:00.000Z', { state: 'TRADEABLE', ...o })]; // a checklist made the day before
+    expect(findMatch(p, early(), null, new Set())).toBeDefined();
+    expect(findMatch(p, early({ state: 'DRAFT' }), null, new Set())).toBeUndefined(); // still waiting for its rules
+    expect(findMatch({ ...p, closed_at: '2026-12-08T12:00:00.000Z' }, early(), null, new Set())).toBeUndefined();
     const linked = draft('2026-12-08T09:40:00.000Z');
     expect(findMatch(p, [linked], null, new Set([linked.id]))).toBeUndefined();
     expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { mode: 'BACKTEST' })], null, new Set())).toBeUndefined();
@@ -61,7 +64,7 @@ describe('findMatch', () => {
     const hand = (entry_price: number) => draft('2026-12-07T11:00:00.000Z', { state: 'OPEN', opened_at: '2026-12-08T10:35:00.000Z', entry_price });
     const near = hand(p.open_price + 0.11);
     expect(findMatch(p, [near], null, new Set())?.id).toBe(near.id);
-    expect(findMatch(p, [hand(p.open_price * 1.01)], null, new Set())).toBeUndefined();
+    expect(findMatch(p, [hand(p.open_price * 1.0006)], null, new Set())).toBeUndefined();
     expect(findMatch({ ...p, closed_at: '2026-12-08T10:20:00.000Z' }, [near], null, new Set())).toBeUndefined(); // MT5 was already out
   });
   test('a still-open MT5 position never matches a finished (closed/logged) trade', () => {
@@ -92,6 +95,10 @@ describe('applyEntry', () => {
     const t = applyEntry(draft('2026-12-08T09:40:00.000Z'), pos(), rs)!;
     expect(t).toMatchObject({ state: 'OPEN', override: true });
     expect(t.broken_rules).toEqual(ALL);
+  });
+  test('linked long after you opened it by hand → your typed stop stays (MT5 may already have trailed it)', () => {
+    const hand = openTrade(ticked(), { entry_price: 2000, sl: 1990, tp: null, risk_pct: 1 }, rs, '2026-12-08T11:00:00.000Z');
+    expect(applyEntry(hand, pos({ sl: 2005 }), rs)).toMatchObject({ sl: 1990, lots: 0.5, opened_at: '2026-12-08T10:00:00.000Z' });
   });
   test('no SL in MT5 → left for the user (R needs a stop)', () => expect(applyEntry(ticked(), pos({ sl: null }), rs)).toBeNull());
   test('already OPEN → exact entry, lots and time from MT5', () => {

@@ -254,6 +254,14 @@ try {
   ok((await text()).includes('No journal matches'), 'no match says so');
   await p.evaluate(() => document.querySelector('.search input').select()); await p.keyboard.press('Backspace'); await p.mouse.move(700, 700); await wait(400);
   ok(await boxW() === 40 && await p.evaluate(() => document.querySelectorAll('.week-card').length === 2), 'emptied and left: closed again, every week back');
+  for (const width of [650, 820, 960, 360]) { // half-screen windows and a phone: the box must stay under the mouse
+    await p.setViewport({ width, height: 900 }); await wait(200);
+    const top = () => p.$eval('.search', (e) => e.getBoundingClientRect().top);
+    const t0 = await top(); await p.hover('.search'); await wait(500);
+    ok(await boxW() > 200 && await top() === t0 && await p.evaluate(() => { const r = document.querySelector('.search').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `search opens in place at ${width} px`);
+    await p.mouse.move(width / 2, 800); await wait(400);
+  }
+  await p.setViewport({ width: 1366, height: 900 });
   await p.waitForFunction(() => document.body.innerText.includes('Synced'), { timeout: 20000 });
   const weeksNow = (await (await fetch(`${B}/api/journal?since=`)).json()).weeks.filter((w) => !w.deleted_at);
   ok(weeksNow.length === 2 && weeksNow.some((w) => w.week_start === '2026-12-14'), 'both journals are stored on the server');
