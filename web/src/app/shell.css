@@ -112,3 +112,22 @@
   @media (prefers-reduced-motion: no-preference) { .side { transition: width 160ms ease, box-shadow 160ms ease; } }
 }
 .backup-hint { opacity: 0.8; }
+
+/* Trade filters (dashboard, trade log) */
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-4); }
+.filters .field { gap: 4px; font-size: 12px; }
+.filters select, .filters input[type='date'] { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font-size: 13px; }
+@media (max-width: 700px) {
+  .filters .field { flex: 1 1 140px; }
+  .filters .field:has(> .seg) { flex-basis: 100%; } /* Mode and Period: all choices on one line */
+}
+
+/* Search that rests as an icon and opens on hover, focus or while it holds text (SearchBox in controls.tsx) */
+.search { display: flex; align-items: center; height: 40px; width: 40px; overflow: hidden; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); cursor: pointer; }
+.search:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) { width: min(280px, 60vw); } /* never a %: the row would wrap and slide the box from under the mouse */
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search .icon { flex: none; margin: 0 11px; }
+.search input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; }
+@media (pointer: coarse) { .search { height: 44px; width: 44px; } .search .icon { margin: 0 13px; } }
+@media (prefers-reduced-motion: no-preference) { .search { transition: width 260ms cubic-bezier(0.3, 1, 0.4, 1); } }

@@ -46,6 +46,20 @@ try {
   ok((await text()).includes('21 live trades'), 'trade log lists 21 live trades');
   await p.screenshot({ path: `${OUT}/trades-light.png`, fullPage: true });
 
+  // Filters: by pair, direction, rules, result…; each trade keeps its own number
+  const pick = (label, v) => p.evaluate((label, v) => { const s = [...document.querySelectorAll('.filters .field')].find((x) => x.querySelector('span').textContent === label).querySelector('select');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })); }, label, v);
+  const rowsShown = () => p.evaluate(() => [...document.querySelectorAll('.log tbody tr')].map((r) => r.innerText));
+  await pick('Pair', 'USDJPY'); await wait(200);
+  ok((await rowsShown()).every((r) => r.includes('USDJPY')) && (await text()).includes(' of 21 live trades'), 'the Pair filter shows only that pair');
+  await pick('Pair', ''); await pick('Rules', 'violated'); await wait(200);
+  ok((await rowsShown()).length === 4 && (await rowsShown()).every((r) => r.includes('Broke E9')), 'the Rules filter shows the 4 violations, with the new rule number');
+  await p.screenshot({ path: `${OUT}/trades-filters.png`, fullPage: true });
+  await pick('Direction', 'short'); await wait(200);
+  ok((await text()).includes('No trades match these filters'), 'no match says so');
+  await p.click('.filters ::-p-text(Clear)'); await wait(200);
+  ok((await rowsShown()).length === 21, 'Clear brings every trade back');
+
   // View: logged trades are read-only (phase 8): the drawer shows the facts, with no editable fields.
   await p.click('[aria-label="View XAUUSD trade #21"]');
   await p.waitForSelector('.drawer');

@@ -45,7 +45,7 @@ try {
   await radio('Direction', 'long'); await until(() => document.body.innerText.includes('XAUUSD · long'));
   await sec('Entry rules');
   await until(() => document.querySelector('.rules'));
-  for (let i = 1; i <= 9; i++) { await p.keyboard.press(String(i)); await wait(120); }
+  for (let i = 1; i <= 10; i++) { await p.keyboard.press(String(i % 10)); await wait(120); }
   await p.keyboard.press('Enter');
   await until(() => document.querySelector('.hint.market strong'));
   const mkt = Number(await p.$eval('.hint.market strong', (e) => e.textContent));
@@ -115,7 +115,7 @@ try {
   await radio('Mode', 'BACKTEST');
   await btn('Start checklist');
   await until(() => document.querySelector('.rules'));
-  for (let i = 1; i <= 9; i++) { await p.keyboard.press(String(i)); await wait(120); }
+  for (let i = 1; i <= 10; i++) { await p.keyboard.press(String(i % 10)); await wait(120); }
   await p.keyboard.press('Enter');
   await until(() => document.querySelector('.grid2 input'));
   ok(!(await p.$('.hint.market')), 'BACKTEST: no market line');

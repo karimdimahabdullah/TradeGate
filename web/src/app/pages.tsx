@@ -6,7 +6,7 @@ import { db } from '../lib/db';
 import { useLive } from '../lib/live';
 import { savePairs, saveTags, usePairs, useTags } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
-import type { RuleSet } from '../shared/ruleset';
+import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { Mt5Panel } from './mt5/Mt5';
 import { AlertsPanel } from './alerts/Alerts';
 import { Shell } from './Shell';
@@ -99,7 +99,7 @@ export function SettingsPage() {
               <tbody>
                 {rules.rules.map((r) => (
                   <tr key={r.id}>
-                    <td className="num">{r.id}</td>
+                    <td className="num">{ruleNo(r.id)}</td>
                     <td title={r.text}>{r.label}</td>
                     <td>{r.category === 'entry' ? 'Entry' : 'Exit'}</td>
                     <td>{r.required ? <span className="badge ok">Required</span> : <span className="badge">Situational</span>}</td>

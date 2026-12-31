@@ -2,6 +2,7 @@
 // Each page is drawn top to bottom; `p.y` is the current pen height and room() starts a new page when
 // the next item won't fit. Pages are turned into JPEGs and packed into a PDF by pdf.ts.
 import { weekLabel, type Section, type Week, type WeekDoc } from '../shared/journal';
+import { ruleNo } from '../shared/ruleset';
 import { db } from './db';
 import { fmtR } from './format';
 import { jpegPdf } from './pdf';
@@ -137,7 +138,7 @@ function tradeLine(p: Pages, t: Trade | undefined) {
     [`${t.pair} ${t.direction === 'long' ? 'buy' : 'sell'}  `, INK],
     [`${t.entry_price} → ${t.exit_price ?? 'open'}  `, MUTED],
     [t.result_r != null ? `${fmtR(t.result_r)}  ` : t.exit_price != null ? `${t.state.toLowerCase()}  ` : '', (t.result_r ?? 0) >= 0 ? GAIN : LOSS],
-    [isViolation(t) ? `Broke ${t.broken_rules.join(', ')}` : 'Rules followed', isViolation(t) ? LOSS : GAIN],
+    [isViolation(t) ? `Broke ${t.broken_rules.map(ruleNo).join(', ')}` : 'Rules followed', isViolation(t) ? LOSS : GAIN],
   ];
   let x = M;
   for (const [s, c] of parts) { p.ctx.fillStyle = c; p.ctx.fillText(s, x, p.y); x += p.ctx.measureText(s).width; }

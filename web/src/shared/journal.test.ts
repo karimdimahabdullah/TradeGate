@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTrade, type Trade } from '../lib/trade';
 import {
-  defaultWeekStart, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Week,
+  defaultWeekStart, imageIdsOf, newWeek, nextWeekStart, parseWeek, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekMatches, weekStartOf, type Week,
 } from './journal';
 
 describe('new journal week', () => {
@@ -158,6 +158,12 @@ describe('screenshot descriptions (captions)', () => {
     expect(() => parseWeek({ ...week(), doc: { ...week().doc, captions: { 'not-an-id': 'x' } } }, ID)).toThrow(/image ids/);
     expect(() => parseWeek({ ...week(), doc: { ...week().doc, captions: { [IMG]: 'x'.repeat(10_001) } } }, ID)).toThrow(/doc\.captions/);
   });
+});
+
+describe('weekMatches (journal search)', () => {
+  const w = week({ number: 26, week_start: '2026-12-07', doc: { ...week().doc, review: { ...week().doc.review, conclusion: 'Patience paid. 1 loss.' } } }); // Sun 6 – Sat 12 Dec
+  test.each(['', 'week', 'week 26', '26', '2026', 'dec', 'December 2026', '8 dec', '08/12/2026', '2026-12-12', 'patience', 'week 26 paid'])('"%s" finds it', (q) => expect(weekMatches(w, q)).toBe(true));
+  test.each(['week 2', 'week 27', '2025', 'nov', '13 dec', '1 dec', '2026-12-13', 'revenge'])('"%s" does not', (q) => expect(weekMatches(w, q)).toBe(false));
 });
 
 describe('screenshot titles and dates', () => {

@@ -7,7 +7,7 @@ import { fmtR, num } from '../lib/format';
 import { usePairs } from '../lib/settings';
 import { saveTrade } from '../lib/sync';
 import { EXIT_REASONS, type Direction } from '../lib/trade';
-import type { RuleSet } from '../shared/ruleset';
+import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { RichText } from './RichText';
 import { Field, FixEnglish, Seg, useBackCloses } from './controls';
 
@@ -68,7 +68,7 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
       };
       if (q.closed_at < q.opened_at) throw new Error('Closed time is before opened time');
       const t = await saveTrade(quickTrade(q, rs, crypto.randomUUID(), new Date().toISOString()));
-      setMsg({ ok: true, text: `Saved ${t.pair} ${t.direction} ${fmtR(t.result_r)}${t.broken_rules.length ? ` · broke ${t.broken_rules.join(', ')}` : ' · rules followed'}. Add the next one.` });
+      setMsg({ ok: true, text: `Saved ${t.pair} ${t.direction} ${fmtR(t.result_r)}${t.broken_rules.length ? ` · broke ${t.broken_rules.map(ruleNo).join(', ')}` : ' · rules followed'}. Add the next one.` });
       // Keep pair, direction and risk for fast entry; clear the trade-specific fields.
       setF((x) => ({ ...x, opened: '', entry: '', sl: '', tp: '', closed: '', exit: '', reason: '', notes: '' }));
       setBroken([]);
@@ -97,10 +97,10 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
         <div className="chips">
           {rs.rules.filter((r) => r.enabled).map((r) => (
             <button key={r.id} type="button" className={`chip-toggle${broken.includes(r.id) ? ' on' : ''}`} aria-pressed={broken.includes(r.id)} title={r.label}
-              onClick={() => setBroken((b) => (b.includes(r.id) ? b.filter((x) => x !== r.id) : [...b, r.id]))}>{r.id}</button>
+              onClick={() => setBroken((b) => (b.includes(r.id) ? b.filter((x) => x !== r.id) : [...b, r.id]))}>{ruleNo(r.id)}</button>
           ))}
         </div>
-        <p className="muted small">RR below 2:1 breaks E7 and holding past Friday 22:00 UTC breaks X5 automatically, same as the overlay.</p>
+        <p className="muted small">RR below 2:1 breaks E8 and holding past Friday 22:00 UTC breaks X5 automatically, same as the overlay.</p>
       </fieldset>
       <div className="field"><span>Notes</span><RichText label="Notes" rows={2} value={f.notes} onChange={set('notes')} placeholder="Why you took it, how it went…" /></div>
       <FixEnglish value={f.notes} onChange={set('notes')} />

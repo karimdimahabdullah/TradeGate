@@ -242,6 +242,18 @@ try {
   await p.waitForSelector('.week-read');
   await p.click('[aria-label="All weeks"]');
   await p.waitForFunction(() => document.querySelectorAll('.week-card').length === 2);
+  // Search: an icon that opens on hover, ready to type
+  const boxW = () => p.$eval('.search', (e) => Math.round(e.getBoundingClientRect().width));
+  ok(await boxW() === 40, 'journal search rests as an icon');
+  await p.hover('.search'); await wait(400);
+  ok(await boxW() > 200 && await p.evaluate(() => document.activeElement.matches('.search input')), 'hovering opens it, ready to type');
+  await p.keyboard.type('week 1'); await wait(150);
+  ok(await p.evaluate(() => document.querySelectorAll('.week-card').length === 1), 'searching "week 1" leaves that week only');
+  await p.screenshot({ path: `${OUT}/journal-search.png` });
+  await p.evaluate(() => document.querySelector('.search input').select()); await p.keyboard.type('zzz'); await wait(150);
+  ok((await text()).includes('No journal matches'), 'no match says so');
+  await p.evaluate(() => document.querySelector('.search input').select()); await p.keyboard.press('Backspace'); await p.mouse.move(700, 700); await wait(400);
+  ok(await boxW() === 40 && await p.evaluate(() => document.querySelectorAll('.week-card').length === 2), 'emptied and left: closed again, every week back');
   await p.waitForFunction(() => document.body.innerText.includes('Synced'), { timeout: 20000 });
   const weeksNow = (await (await fetch(`${B}/api/journal?since=`)).json()).weeks.filter((w) => !w.deleted_at);
   ok(weeksNow.length === 2 && weeksNow.some((w) => w.week_start === '2026-12-14'), 'both journals are stored on the server');

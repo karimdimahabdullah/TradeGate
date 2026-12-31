@@ -36,7 +36,7 @@ try {
   if (await p.$('[aria-label="Account"]')) await radio('Account', 'Personal');
   await btn('Start checklist');
   await until(() => document.querySelector('.rules'));
-  for (let i = 1; i <= 9; i++) { await p.keyboard.press(String(i)); await wait(120); }
+  for (let i = 1; i <= 10; i++) { await p.keyboard.press(String(i % 10)); await wait(120); }
   await wait(2500);
   const T0 = nowS() - 60;
   const pos = { position_id: '9001', symbol: 'XAUUSD.m', direction: 'buy', opened_at: T0, open_price: 2000.5, sl: 1990.5, tp: 2030.5, lots: 0.4, closed_at: null, close_price: null, profit: null };
@@ -81,7 +81,7 @@ try {
   await until(() => ![...document.querySelectorAll('.mt5-row')].some((r) => r.textContent.includes('#8001')));
   await wait(2500);
   const jpy = (await trades()).find((t) => t.notes?.includes('position 8001'));
-  ok(jpy && jpy.state === 'LOGGED' && jpy.result_r === 2 && jpy.broken_rules.length === 9 && jpy.pnl === 990, 'logged as no checklist: +2R, $990, all 9 entry rules broken');
+  ok(jpy && jpy.state === 'LOGGED' && jpy.result_r === 2 && jpy.broken_rules.length === 10 && jpy.pnl === 990, 'logged as no checklist: +2R, $990, all 10 entry rules broken');
   await rowClick('8002', 'Log as no checklist');
   await until(() => document.body.innerText.includes('Enter your initial stop loss'));
   ok(true, 'no SL in MT5 → asks for the SL before logging');

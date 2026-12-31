@@ -2,14 +2,14 @@
 // States: DRAFT (checklist incomplete) → TRADEABLE (all required entry rules ticked) → OPEN (entry, SL set)
 //   → CLOSED (exit price, exit rules marked) → LOGGED (final, read-only). reopen() steps back before LOGGED.
 // Each function returns a new Trade and throws a readable error if the step isn't allowed; callers save the result.
-import type { RuleSet } from '../shared/ruleset';
+import { ruleNo, type RuleSet } from '../shared/ruleset';
 
 export type Mode = 'LIVE' | 'BACKTEST';
 export type Direction = 'long' | 'short';
 export type TradeState = 'DRAFT' | 'TRADEABLE' | 'OPEN' | 'CLOSED' | 'LOGGED';
 export type ExitMark = 'followed' | 'broken' | 'na';
 
-export const EXIT_REASONS = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'Friday close'] as const;
+export const EXIT_REASONS = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'economic event', 'Friday close'] as const;
 
 /** Mirrors the D1 `trades` row (JSON columns as arrays, override as boolean). */
 export interface Trade {
@@ -62,8 +62,11 @@ export function newTrade(p: { id: string; mode: Mode; pair: string; direction: D
 export const enabledRules = (rs: RuleSet, cat: 'entry' | 'exit') =>
   rs.rules.filter((r) => r.category === cat && r.enabled).sort((a, b) => a.order - b.order);
 
+/** The entry rules a trade is checked against: a rule added after its checklist was started never counts against it. */
+export const entryRulesFor = (t: Pick<Trade, 'rules_version'>, rs: RuleSet) => enabledRules(rs, 'entry').filter((r) => r.version <= t.rules_version);
+
 export const missingEntry = (t: Trade, rs: RuleSet): string[] =>
-  enabledRules(rs, 'entry').filter((r) => r.required && !t.entry_ticked.includes(r.id)).map((r) => r.id);
+  entryRulesFor(t, rs).filter((r) => r.required && !t.entry_ticked.includes(r.id)).map((r) => r.id);
 
 export const isTradeable = (t: Trade, rs: RuleSet) => missingEntry(t, rs).length === 0;
 
@@ -85,7 +88,7 @@ export function rr(entry: number, sl: number, tp: number | null): number | null 
   return Math.abs(tp - entry) / Math.abs(entry - sl);
 }
 
-export const RR_RULE = 'E7'; // rules v1: "Not near a significant level; RR ≥ 2:1" — auto-unticked when RR < 2
+export const RR_RULE = 'E7'; // stored id, shown as E8 (see ruleNo): "Not near a significant level; RR ≥ 2:1" — auto-unticked when RR < 2
 
 export function openTrade(
   t: Trade,
@@ -103,7 +106,7 @@ export function openTrade(
   const ratio = rr(d.entry_price, d.sl, d.tp);
   const entry_ticked = ratio != null && ratio < 2 ? t.entry_ticked.filter((id) => id !== RR_RULE) : t.entry_ticked;
   const missing = missingEntry({ ...t, entry_ticked }, rs);
-  if (missing.length && !opts.override) throw new Error(`not tradeable (${missing.join(', ')}): confirm override`);
+  if (missing.length && !opts.override) throw new Error(`not tradeable (${missing.map(ruleNo).join(', ')}): confirm override`);
   // Re-opening after a step back keeps the original open time.
   return { ...t, ...d, entry_ticked, state: 'OPEN', opened_at: t.opened_at ?? now, override: missing.length > 0, broken_rules: missing };
 }

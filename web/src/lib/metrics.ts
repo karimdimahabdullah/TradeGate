@@ -228,6 +228,8 @@ export interface Filters {
   direction?: Direction;
   rules?: 'followed' | 'violated';
   session?: ReturnType<typeof session>;
+  result?: Outcome;
+  reason?: string; // exit reason
   from?: string; // YYYY-MM-DD, inclusive, by close date
   to?: string;
 }
@@ -239,6 +241,8 @@ export function applyFilters(trades: Trade[], f: Filters): Trade[] {
     && (!f.direction || t.direction === f.direction)
     && (!f.rules || (f.rules === 'violated') === t.broken_rules.length > 0)
     && (!f.session || (t.opened_at != null && session(t.opened_at) === f.session))
+    && (!f.result || outcome(t.result_r ?? 0) === f.result)
+    && (!f.reason || t.exit_reason === f.reason)
     && (!f.from || (t.closed_at ?? '').slice(0, 10) >= f.from)
     && (!f.to || (t.closed_at ?? '').slice(0, 10) <= f.to));
 }

@@ -27,7 +27,7 @@ describe('Excel (.xlsx) backtest import', () => {
     expect(res[3].errors.join(' ')).toMatch(/before opened_at/);
     const t = res.slice(0, 3).map((r, i) => quickTrade(r.input!, rs, `t${i}`, '2026-12-15T00:00:00.000Z'));
     expect(t.map((x) => x.result_r?.toFixed(2))).toEqual(['-1.00', '1.50', '2.00']);
-    expect(t[2].broken_rules).toEqual(['E7', 'X4']);
+    expect(t[2].broken_rules).toEqual(['E6', 'X4']); // the file says E7, the number shown since rules v3
   });
   test('not a spreadsheet → a clear error', async () => {
     await expect(readXlsx(new TextEncoder().encode('pair,direction\n').buffer as ArrayBuffer)).rejects.toThrow(/xlsx/);

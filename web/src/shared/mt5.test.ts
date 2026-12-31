@@ -5,7 +5,7 @@ import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
 import { applyEntry, autoChallenge, challengeFor, eaOutdated, autoClose, detectFirm, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
 
 const rs = validateRuleSet(rulesFile);
-const ALL = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
+const ALL = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
 const PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'];
 const pos = (o: Partial<Mt5Position> = {}): Mt5Position => ({
   login: '1234567', position_id: '987', symbol: 'XAUUSD', direction: 'long', opened_at: '2026-12-08T10:00:00.000Z', open_price: 2000,
@@ -44,7 +44,8 @@ describe('findMatch', () => {
     const p = { pair: 'XAUUSD', ...pos() };
     expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { direction: 'short' })], null, new Set())).toBeUndefined();
     expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { account_id: 'c1' })], null, new Set())).toBeUndefined();
-    expect(findMatch(p, [draft('2026-12-08T04:00:00.000Z')], null, new Set())).toBeUndefined();
+    expect(findMatch(p, [draft('2026-12-01T04:00:00.000Z')], null, new Set())).toBeUndefined();
+    expect(findMatch(p, [draft('2026-12-07T11:00:00.000Z')], null, new Set())).toBeDefined(); // a checklist made the day before
     const linked = draft('2026-12-08T09:40:00.000Z');
     expect(findMatch(p, [linked], null, new Set([linked.id]))).toBeUndefined();
     expect(findMatch(p, [draft('2026-12-08T09:40:00.000Z', { mode: 'BACKTEST' })], null, new Set())).toBeUndefined();
@@ -54,6 +55,14 @@ describe('findMatch', () => {
     expect(findMatch({ pair: 'XAUUSD', ...pos({ closed_at: '2026-12-08T12:00:00.000Z', close_price: 2010 }) }, [logged], null, new Set())?.id).toBe(logged.id);
     const far = draft('2026-12-08T09:00:00.000Z', { state: 'OPEN', opened_at: '2026-12-08T10:30:00.000Z' }); // 30 min off
     expect(findMatch({ pair: 'XAUUSD', ...pos() }, [far], null, new Set())).toBeUndefined();
+  });
+  test('a trade opened by hand 35 min after the MT5 fill matches at about the same price, not at another one', () => {
+    const p = { pair: 'XAUUSD', ...pos() };
+    const hand = (entry_price: number) => draft('2026-12-07T11:00:00.000Z', { state: 'OPEN', opened_at: '2026-12-08T10:35:00.000Z', entry_price });
+    const near = hand(p.open_price + 0.11);
+    expect(findMatch(p, [near], null, new Set())?.id).toBe(near.id);
+    expect(findMatch(p, [hand(p.open_price * 1.01)], null, new Set())).toBeUndefined();
+    expect(findMatch({ ...p, closed_at: '2026-12-08T10:20:00.000Z' }, [near], null, new Set())).toBeUndefined(); // MT5 was already out
   });
   test('a still-open MT5 position never matches a finished (closed/logged) trade', () => {
     const logged = draft('2026-12-08T09:00:00.000Z', { state: 'LOGGED', opened_at: '2026-12-08T09:58:00.000Z', closed_at: '2026-12-08T09:59:00.000Z' });

@@ -129,7 +129,9 @@ describe('sample size label', () => {
 
 describe('filters', () => {
   const list = [mk(2, 0), mk(-1, 1, { pair: 'USDJPY', direction: 'short' }), mk(1, 2, { broken_rules: ['E1'], mode: 'BACKTEST' })];
-  test('mode, pair, direction, rules, date range', () => {
+  test('mode, pair, direction, rules, date range, result, exit reason', () => {
+    expect(applyFilters(list, { mode: 'ALL', result: 'loss' }).map((t) => t.id)).toEqual(['t1']);
+    expect(applyFilters(list, { mode: 'ALL', reason: 'economic event' })).toEqual([]);
     expect(applyFilters(list, { mode: 'LIVE' }).map((t) => t.id)).toEqual(['t0', 't1']);
     expect(applyFilters(list, { mode: 'ALL', pair: 'USDJPY' }).map((t) => t.id)).toEqual(['t1']);
     expect(applyFilters(list, { mode: 'ALL', direction: 'long' }).map((t) => t.id)).toEqual(['t0', 't2']);

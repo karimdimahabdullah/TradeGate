@@ -19,6 +19,11 @@ export interface RuleSet {
   rules: Rule[];
 }
 
+// Rule ids are stored in every trade, so they never change. v3 put a rule in front of the entry rules (stored as E0):
+// the number you see is the stored one + 1, on old trades too. Show ids with ruleNo; read typed ones with ruleId.
+export const ruleNo = (id: string) => id.replace(/^E(\d+)$/, (_, n) => `E${Number(n) + 1}`);
+export const ruleId = (no: string) => no.replace(/^E(\d+)$/, (_, n) => `E${Number(n) - 1}`);
+
 /** Validates untrusted input (bundled JSON, Settings edits, backup restore) and returns it typed. */
 export function validateRuleSet(input: unknown): RuleSet {
   const rs = input as RuleSet;

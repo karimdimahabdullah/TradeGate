@@ -6,6 +6,8 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.comments import Comment
 
+# Entry rules are stored from E0 but shown from E1 (ruleNo in src/shared/ruleset.ts).
+rule_no = lambda id: f'E{int(id[1:]) + 1}' if id[0] == 'E' else id
 rules = json.load(open(sys.argv[1], encoding='utf-8'))['rules']
 out = sys.argv[2]
 F = 'Arial'
@@ -27,7 +29,7 @@ cols = [
  ('closed_at', 18, 'Exit date and time, Accra time (UTC): YYYY-MM-DD HH:MM.'),
  ('exit_price', 12, 'Price where you were stopped out / closed.'),
  ('exit_reason', 22, 'Pick from the list.'),
- ('broken_rules', 16, 'Rule IDs you broke, separated by ; e.g. E7;X1. Empty = all rules followed. IDs on the Guide sheet.'),
+ ('broken_rules', 16, 'Rule IDs you broke, separated by ; e.g. E8;X1. Empty = all rules followed. IDs on the Guide sheet.'),
  ('notes', 40, 'Anything you want to remember about the trade. Optional.'),
  ('result_r', 11, 'AUTO, do not type here. (exit − entry) ÷ (entry − SL). Not imported: TradeGate computes R itself.'),
 ]
@@ -50,7 +52,7 @@ for r in range(2, N + 1):
     ws.cell(row=r, column=13).number_format = '+0.00"R";-0.00"R";0.00"R"'
     ws.cell(row=r, column=12).alignment = Alignment(wrap_text=False)
 
-reasons = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'Friday close']
+reasons = ['SL hit', 'TP hit', 'trailed stop', 'manual structure break', 'economic event', 'Friday close']
 pairs = ['XAUUSD']
 def dv(formula, rng, title, msg, strict=True):
     d = DataValidation(type='list', formula1=formula, allow_blank=True, showErrorMessage=strict,
@@ -99,10 +101,10 @@ r += 1
 put(r, 'Exit reasons', bold=True, size=12); r += 1
 for x in reasons: put(r, x); r += 1
 r += 1
-put(r, 'Rule IDs for broken_rules (TradeGate rule set v2)', bold=True, size=12); r += 1
+put(r, 'Rule IDs for broken_rules (TradeGate rule set v3)', bold=True, size=12); r += 1
 put(r, 'ID', 'Rule', 'Full wording', bold=True); r += 1
 for rule in sorted(rules, key=lambda x: (x['category'] != 'entry', x['order'])):
-    put(r, rule['id'] + (' (required)' if rule['required'] else ''), rule['label'], rule['text']); r += 1
+    put(r, rule_no(rule['id']) + (' (required)' if rule['required'] else ''), rule['label'], rule['text']); r += 1
 
 # ---------- AI instructions: a spec an AI assistant follows when it logs trades into this file ----------
 ai = wb.create_sheet('AI instructions', 1)
@@ -141,8 +143,8 @@ spec = [
   ('G  risk_pct', 'OPTIONAL. Percent of the account risked, as a number: 1 means 1 %. Leave empty if unknown.'),
   ('H  closed_at', 'REQUIRED. Exit date and time, same format and time zone as opened_at. Must be the same as or later than opened_at.'),
   ('I  exit_price', 'REQUIRED. The price the trade actually closed at (where the stop or target was hit, or the manual close price).'),
-  ('J  exit_reason', 'REQUIRED. Exactly one of these five values, written as shown: SL hit | TP hit | trailed stop | manual structure break | Friday close. See section C.'),
-  ('K  broken_rules', 'OPTIONAL. IDs of the trading rules the user BROKE on this trade, separated by semicolons with no spaces: E7;X1. Leave EMPTY when every rule was followed or nothing is known. Use only IDs listed on the Guide sheet. See section D.'),
+  ('J  exit_reason', 'REQUIRED. Exactly one of these six values, written as shown: SL hit | TP hit | trailed stop | manual structure break | economic event | Friday close. See section C.'),
+  ('K  broken_rules', 'OPTIONAL. IDs of the trading rules the user BROKE on this trade, separated by semicolons with no spaces: E8;X1. Leave EMPTY when every rule was followed or nothing is known. Use only IDs listed on the Guide sheet. See section D.'),
   ('L  notes', 'OPTIONAL. Short plain-text note in the user\'s words (setup, lesson). No line breaks.'),
   ('M  result_r', 'DO NOT WRITE. Calculated automatically.'),
 ]
@@ -154,6 +156,7 @@ for reason, when in [
   ('trailed stop', 'Closed by a stop loss that had been moved (trailed) after entry, at breakeven, in profit or a smaller loss.'),
   ('TP hit', 'Closed by the take profit order.'),
   ('manual structure break', 'Closed by hand because the market structure / trend broke.'),
+  ('economic event', 'Closed by hand because an economic data release or event was close.'),
   ('Friday close', 'Closed by hand before the market closed on Friday (no weekend holds).'),
 ]: r = line(r, '', reason, when)
 r = line(r, '', 'Not sure?', 'Pick the closest one and write "exit reason uncertain" in notes.')
@@ -161,7 +164,7 @@ r += 1
 r = line(r, 'D', 'CHOOSING broken_rules', bold=True, fill=sec)
 for t in [
   'Only list a rule when the user says (or the trade clearly shows) that the rule was NOT followed. Do not guess.',
-  'Example: user says "took it without a 2:1 reward" → E7. "Held over the weekend" → X5 (TradeGate also adds X5 by itself when the dates cross Friday 22:00 UTC).',
+  'Example: user says "took it without a 2:1 reward" → E8. "Held over the weekend" → X5 (TradeGate also adds X5 by itself when the dates cross Friday 22:00 UTC).',
   'A trade stopped out at the initial stop before trailing is NOT a broken rule: leave broken_rules empty (rule X6 covers it).',
   'Full list of rule IDs with their meaning: Guide sheet, section "Rule IDs".',
 ]: r = line(r, '', '', t)
@@ -178,7 +181,7 @@ r = line(r, 'F', 'CHECK BEFORE YOU FINISH', bold=True, fill=sec)
 for t in [
   'Every new row has all REQUIRED cells filled and in the formats above.',
   'Long: sl < entry. Short: sl > entry. closed_at is not before opened_at.',
-  'exit_reason is spelled exactly as one of the five values; broken_rules only uses IDs from the Guide sheet.',
+  'exit_reason is spelled exactly as one of the six values; broken_rules only uses IDs from the Guide sheet.',
   'No numbers stored as text with commas or currency signs; no extra sheets, columns, colours or formulas added; row 1 unchanged.',
   'Tell the user how many trades you added and list any you skipped, with the reason.',
 ]: r = line(r, '', '', '[ ] ' + t)

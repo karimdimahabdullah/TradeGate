@@ -1,5 +1,6 @@
 /* Saved weeks as cards (open one to edit); a random screenshot of the week as the thumbnail. */
 .week-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--space-4); }
+.week-found { grid-column: 1 / -1; margin: 0; }
 .week-card { position: relative; padding: 0; overflow: hidden; }
 .week-card-open { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .week-card-open img, .week-card-ph { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left; background: var(--surface-2); }

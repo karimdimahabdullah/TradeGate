@@ -3,16 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
 import { fmtR } from '../lib/format';
 import { useLive, useRules } from '../lib/live';
-import { blocks, excursion, loggedInOrder, type Summary } from '../lib/metrics';
+import { applyFilters, blocks, excursion, loggedInOrder, type Filters, type Summary } from '../lib/metrics';
 import { deleteTrade, saveTrade } from '../lib/sync';
 import { Mt5Inbox, useMt5For } from './mt5/Mt5';
 import { TagPicker, type TagPatch } from './Tags';
 import { SeenMark, useUnseen } from './alerts/Alerts';
-import { enabledRules, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
-import type { RuleSet } from '../shared/ruleset';
+import { enabledRules, EXIT_REASONS, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
+import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
-import { SampleBoxes, Seg, useBackCloses } from './controls';
+import { FilterDates, FilterSelects, SampleBoxes, Seg, Select, useBackCloses } from './controls';
 import { Placeholder, Shell } from './Shell';
 import { Formatted } from './RichText';
 import './trades.css';
@@ -21,6 +21,7 @@ const DAY = 86_400_000;
 const pct = (x: number | null) => (x == null ? '–' : `${Math.round(x * 100)}%`);
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '–');
 
+const RESULTS = { win: 'win', loss: 'loss', breakeven: 'be' } as const;
 const PAGE = 50; // trade log rows shown per "Show more"
 
 export function TradesPage() {
@@ -29,8 +30,13 @@ export function TradesPage() {
   const all = useLive(() => db.trades.filter((t) => t.mode === mode).toArray(), [mode]) ?? [];
   const [editing, setEditing] = useState<Trade | null>(null);
   const [shown, setShown] = useState(PAGE);
-  const pickMode = (m: Mode) => { setMode(m); setShown(PAGE); };
+  const [f, setF] = useState<Partial<Filters>>({}); // trade log only: the sample grid always shows every trade
+  const filter = (p: Partial<Filters>) => { setF((x) => ({ ...x, ...p })); setShown(PAGE); };
+  const pickMode = (m: Mode) => { setMode(m); setF({}); setShown(PAGE); };
   const logged = loggedInOrder(all);
+  const filtering = Object.values(f).some(Boolean);
+  const match = new Set(applyFilters(all, { ...f, mode }));
+  const log = logged.map((t, i) => ({ t, n: i + 1 })).filter((x) => match.has(x.t)).reverse(); // # stays the trade's own number
   const sample = blocks(all);
   const recentlyDeleted = all.filter((t) => t.state === 'LOGGED' && t.deleted_at && t.deleted_at >= CLEARED_BEFORE && Date.now() - Date.parse(t.deleted_at) < RESTORE_DAYS * DAY);
   // Keep the drawer on the freshest copy (sync may update it while open).
@@ -81,14 +87,22 @@ export function TradesPage() {
 
           <section className="card panel" aria-labelledby="log-h">
             <h2 id="log-h">Trade log</h2>
-            <p className="muted">{logged.length} {mode.toLowerCase()} trades, newest first.</p>
+            <p className="muted" role="status">{filtering ? `${log.length} of ${logged.length}` : logged.length} {mode.toLowerCase()} trade{logged.length === 1 ? '' : 's'}, newest first.</p>
+            <div className="filters" role="group" aria-label="Filter the trade log">
+              <FilterSelects f={{ ...f, mode }} set={filter} pairs={[...new Set(logged.map((t) => t.pair))].sort()} />
+              <Select label="Result" value={Object.entries(RESULTS).find(([, v]) => v === f.result)?.[0] ?? ''} onChange={(v) => filter({ result: RESULTS[v as keyof typeof RESULTS] })} options={Object.keys(RESULTS)} />
+              <Select label="Exit reason" value={f.reason ?? ''} onChange={(v) => filter({ reason: v || undefined })} options={[...EXIT_REASONS]} />
+              <FilterDates f={{ ...f, mode }} set={filter} />
+              {filtering && <button className="btn btn-sm" onClick={() => { setF({}); setShown(PAGE); }}><X className="icon" aria-hidden />Clear</button>}
+            </div>
+            {!log.length && <p className="muted">No trades match these filters.</p>}
             <div className="table-wrap">
               <table className="log">
                 <thead>
                   <tr><th><span className="sr">Seen</span></th><th>#</th><th>Closed</th><th>Pair</th><th className="r">Entry</th><th className="r">SL</th><th className="r">Exit</th><th className="r">Result</th><th>Rules</th><th>Exit reason</th><th><span className="sr">View</span></th></tr>
                 </thead>
                 <tbody>
-                  {logged.map((t, i) => ({ t, n: i + 1 })).reverse().slice(0, shown).map(({ t, n }) => (
+                  {log.slice(0, shown).map(({ t, n }) => (
                     <tr key={t.id} className={unseen.trade(t.id) ? 'is-new' : undefined} onClick={() => open(t)}>
                       <td><SeenMark isNew={unseen.trade(t.id)} /></td>
                       <td className="num muted">{n}</td>
@@ -103,7 +117,7 @@ export function TradesPage() {
                       <td className="num r">{t.sl}</td>
                       <td className="num r">{t.exit_price}</td>
                       <td className={`num r ${(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{fmtR(t.result_r)}</td>
-                      <td>{isViolation(t) ? <span className="badge bad">Broke {t.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}</td>
+                      <td>{isViolation(t) ? <span className="badge bad">Broke {t.broken_rules.map(ruleNo).join(', ')}</span> : <span className="badge ok">Followed</span>}</td>
                       <td className="muted">{t.exit_reason}</td>
                       <td><button className="btn btn-icon btn-sm" aria-label={`View ${t.pair} trade #${n}`} onClick={(e) => { e.stopPropagation(); open(t); }}><Eye className="icon" /></button></td>
                     </tr>
@@ -111,11 +125,11 @@ export function TradesPage() {
                 </tbody>
               </table>
             </div>
-            {logged.length > shown && (
+            {log.length > shown && (
               <div className="log-more">
-                <span className="muted num">Showing {shown} of {logged.length}</span>
-                <button className="btn btn-sm" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, logged.length - shown)} more</button>
-                <button className="btn btn-sm" onClick={() => setShown(logged.length)}>Show all</button>
+                <span className="muted num">Showing {shown} of {log.length}</span>
+                <button className="btn btn-sm" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, log.length - shown)} more</button>
+                <button className="btn btn-sm" onClick={() => setShown(log.length)}>Show all</button>
               </div>
             )}
           </section>
@@ -215,7 +229,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
                 const m = mark(r.id);
                 return (
                   <li key={r.id} className={m === 'broken' ? 'bad' : m === 'followed' ? 'ok' : 'muted'}>
-                    <span className="num">{r.id}</span> {r.label} · {m === 'followed' ? 'Followed' : m === 'broken' ? 'Broken' : 'N/A'}
+                    <span className="num">{ruleNo(r.id)}</span> {r.label} · {m === 'followed' ? 'Followed' : m === 'broken' ? 'Broken' : 'N/A'}
                   </li>
                 );
               })}
@@ -227,7 +241,7 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
             <ul>
               {entryRules.map((r) => (
                 <li key={r.id} className={t.entry_ticked.includes(r.id) ? 'ok' : t.broken_rules.includes(r.id) ? 'bad' : 'muted'}>
-                  <span className="num">{r.id}</span> {ruleText(r, t.direction).label} · {t.entry_ticked.includes(r.id) ? 'met' : t.broken_rules.includes(r.id) ? 'broken (override)' : 'not ticked'}
+                  <span className="num">{ruleNo(r.id)}</span> {ruleText(r, t.direction).label} · {t.entry_ticked.includes(r.id) ? 'met' : t.broken_rules.includes(r.id) ? 'broken (override)' : 'not ticked'}
                 </li>
               ))}
             </ul>

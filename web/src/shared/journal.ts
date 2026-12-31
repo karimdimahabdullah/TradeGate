@@ -65,6 +65,24 @@ export function nextWeekStart(weeks: Pick<Week, 'week_start'>[], now: Date): str
 /** The Sunday a journal week starts on (YYYY-MM-DD). */
 export const weekSunday = (weekStart: string): string => ymd(new Date(utc(weekStart).getTime() - DAY));
 
+/** Journal search: "week 26", a year, a month, a date (2026-12-08, 8 Dec, 8/12/2026) or any words written in the week. */
+export function weekMatches(w: Week, query: string): boolean {
+  let q = query.toLowerCase();
+  const no = /\bweek\s*(\d+)/.exec(q);
+  if (no && Number(no[1]) !== w.number) return false;
+  if (no) q = q.replace(no[0], ' ');
+  const sunday = utc(weekSunday(w.week_start)).getTime();
+  const dates = ` week ${w.number} ${Array.from({ length: 7 }, (_, i) => {
+    const day = ymd(new Date(sunday + i * DAY)), [y, m, d] = day.split('-');
+    return `${day} ${+d} ${new Date(sunday + i * DAY).toLocaleDateString('en', { month: 'long', timeZone: 'UTC' })} ${+d}/${+m}/${y} ${d}/${m}/${y} ${y}`;
+  }).join(' ')} `.toLowerCase();
+  const { analysis: a, review: r, captions, titles } = w.doc;
+  const text = [a.intro, a.reflection, r.conclusion, ...a.pairs.flatMap((p) => [p.pair, p.weekly.text, p.daily.text, ...p.scenarios.flatMap((s) => [s.name, s.text])]),
+    ...r.pairs.map((p) => p.h4.text), ...r.trades.map((t) => t.text), ...Object.values(captions ?? {}), ...Object.values(titles ?? {})].join(' ').toLowerCase();
+  // A bare 1–2 digit number is a day or week number: it must match whole, and never a "1" somewhere in your notes.
+  return q.split(/[\s,]+/).filter(Boolean).every((t) => (/^\d{1,2}$/.test(t) ? dates.includes(` ${+t} `) : dates.includes(` ${t}`) || text.includes(t)));
+}
+
 export function weekLabel(w: Pick<Week, 'number' | 'week_start'>): string {
   const a = utc(weekSunday(w.week_start));
   const b = new Date(a.getTime() + 6 * DAY); // Saturday

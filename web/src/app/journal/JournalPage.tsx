@@ -10,9 +10,10 @@ import { saveWeek } from '../../lib/sync';
 import { downloadWeekPdf } from '../../lib/weekpdf';
 import { isViolation, type Trade } from '../../lib/trade';
 import {
-  defaultWeekStart, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
+  defaultWeekStart, imageIdsOf, weekSunday, newWeek, nextWeekStart, scenarioName, syncPairs, syncReviews, tradesInWeek, weekLabel, weekMatches, weekStartOf, type Scenario, type Section, type Week, type WeekDoc,
 } from '../../shared/journal';
-import { FixEnglish, useBackCloses } from '../controls';
+import { ruleNo } from '../../shared/ruleset';
+import { FixEnglish, SearchBox, useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import { Formatted, RichText } from '../RichText';
 import '../trades.css'; // .deleted list, shared with the trades page
@@ -33,6 +34,8 @@ export function JournalPage() {
   const [selId, setSelId] = useState<string | null>(selectedFromUrl);
   const [editing, setEditing] = useState(editingFromUrl); // an opened week shows as a finished page; Edit opens the form
   const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
+  const found = weeks?.filter((w) => weekMatches(w, query));
   const week = weeks?.find((w) => w.id === selId);
 
   // Opening a week adds a history entry, so the phone's Back button returns to the cards.
@@ -79,14 +82,18 @@ export function JournalPage() {
   );
   return (
     <Shell title="Weekly journal" subtitle="Your saved weeks. Open one to complete or edit it."
-      actions={<button className="btn btn-primary" onClick={() => setPicking(true)}><Plus className="icon" aria-hidden />New journal</button>}>
+      actions={<>
+        {!!weeks?.length && <SearchBox label="Search your journals" placeholder="Week 26, Dec 2026, 8 Dec…" value={query} onChange={setQuery} />}
+        <button className="btn btn-primary" onClick={() => setPicking(true)}><Plus className="icon" aria-hidden />New journal</button>
+      </>}>
       {picking && weeks && <NewJournal suggested={nextWeekStart(weeks, new Date())} taken={weeks.map((w) => w.week_start)}
         onCreate={(s) => void create(s)} onCancel={() => setPicking(false)} />}
       {weeks && weeks.length === 0 ? (
         <Placeholder icon={BookOpenText} title="No journal weeks yet" text="Start a week to write your analysis and scenarios. Your principles carry forward to every new week." />
       ) : weeks && (
         <div className="week-cards">
-          {weeks.map((w) => <WeekCard key={w.id} week={w} trades={trades} onOpen={() => open(w.id)} />)}
+          {query.trim() && <p className="muted week-found" role="status">{found!.length ? `${found!.length} of ${weeks.length} weeks` : 'No journal matches. Try a week number, a date, a month, a year or a word you wrote.'}</p>}
+          {found!.map((w) => <WeekCard key={w.id} week={w} trades={trades} onOpen={() => open(w.id)} />)}
         </div>
       )}
       {deleted.length > 0 && (
@@ -498,7 +505,7 @@ function TradeSummary({ trade }: { trade?: Trade }) {
       <strong className="pair">{trade.direction === 'long' ? <ArrowUpRight className="icon ok" aria-label="long" /> : <ArrowDownRight className="icon bad" aria-label="short" />}{trade.pair}</strong>
       <span className="muted num">{trade.entry_price} → {trade.exit_price ?? 'open'}</span>
       {(trade.result_r != null || trade.exit_price != null) && <span className={`num ${(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}`}>{trade.result_r == null ? trade.state.toLowerCase() : fmtR(trade.result_r)}</span>}
-      {isViolation(trade) ? <span className="badge bad">Broke {trade.broken_rules.join(', ')}</span> : <span className="badge ok">Followed</span>}
+      {isViolation(trade) ? <span className="badge bad">Broke {trade.broken_rules.map(ruleNo).join(', ')}</span> : <span className="badge ok">Followed</span>}
     </>
   );
 }

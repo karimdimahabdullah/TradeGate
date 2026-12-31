@@ -33,8 +33,8 @@ async function newChecklist() {
   if (await p.$('[aria-label="Account"]')) await radio('Account', 'Personal');
   await btn('Start checklist');
   await until(() => document.querySelector('.rules'));
-  for (let i = 1; i <= 9; i++) { await p.keyboard.press(String(i)); await wait(120); }
-  await wait(2500); // synced: TRADEABLE with E1–E9 on the server
+  for (let i = 1; i <= 10; i++) { await p.keyboard.press(String(i % 10)); await wait(120); }
+  await wait(2500); // synced: TRADEABLE with all entry rules on the server
   const t = (await serverTrades()).find((x) => x.state === 'TRADEABLE' && !x.deleted_at);
   return t;
 }
@@ -42,11 +42,11 @@ const entry = (id) => ({ position_id: id, symbol: 'XAUUSD', direction: 'buy', op
 
 async function scenario(name, mt5First, posId) {
   const t0 = await newChecklist();
-  ok(t0 && t0.entry_ticked.length === 9, `${name}: checklist synced (TRADEABLE, 9 ticks)`);
+  ok(t0 && t0.entry_ticked.length === 10, `${name}: checklist synced (TRADEABLE, 10 ticks)`);
   await p.setOfflineMode(true);
   if (mt5First) ok((await (await post({ login: LOGIN, positions: [entry(posId)] })).json()).open === 1, `${name}: EA filled the entry on the server`);
   await wait(1100); // make sure the local edit's clock differs from the EA write
-  await p.keyboard.press('7'); // untick E7 offline (a local edit)
+  await p.keyboard.press('8'); // untick E7 (shown as E8) offline (a local edit)
   await wait(800);
   ok((await pending()) >= 1, `${name}: offline edit queued on the device`);
   if (!mt5First) { await wait(1100); ok((await (await post({ login: LOGIN, positions: [entry(posId)] })).json()).open === 1, `${name}: EA filled the entry on the server`); }
@@ -54,7 +54,7 @@ async function scenario(name, mt5First, posId) {
   await syncNow(); await wait(4000); await syncNow(); await wait(3000);
   const s = (await serverTrades()).find((x) => x.id === t0.id);
   ok(s && s.entry_price === 2000.5 && s.lots === 0.4, `${name}: server keeps MT5's entry 2000.5 / 0.4 lots (got ${s?.entry_price} / ${s?.lots}, state ${s?.state})`);
-  ok(s && !s.entry_ticked.includes('E7') && s.entry_ticked.length === 8, `${name}: server has your offline untick of E7 (got ${s?.entry_ticked.join(',')})`);
+  ok(s && !s.entry_ticked.includes('E7') && s.entry_ticked.length === 9, `${name}: server has your offline untick of E7 (got ${s?.entry_ticked.join(',')})`);
   ok((await pending()) === 0, `${name}: nothing left queued`);
 }
 

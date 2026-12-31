@@ -1,6 +1,6 @@
 // Backtest fast entry + CSV import. Every trade goes through the same open → close → log functions as the
-// overlay, so rules (E7 RR, X5 weekend), R and violations are computed identically.
-import type { RuleSet } from '../shared/ruleset';
+// overlay, so rules (E8 RR, X5 weekend), R and violations are computed identically.
+import { ruleId, ruleNo, type RuleSet } from '../shared/ruleset';
 import { toNumber } from './format';
 import {
   EXIT_REASONS, closeTrade, enabledRules, logTrade, newTrade, openTrade, toggleEntry, type Direction, type ExitMark, type Trade,
@@ -98,14 +98,14 @@ export function rowToInput(row: Record<string, string>, rs: RuleSet): { input: Q
   const exit = num('exit_price', true);
   const reason = EXIT_REASONS.find((r) => r.toLowerCase() === (row.exit_reason ?? '').trim().toLowerCase());
   if (!reason) errors.push(`exit_reason: "${row.exit_reason ?? ''}" — use one of: ${EXIT_REASONS.join(', ')}`);
-  const ids = new Set(rs.rules.filter((r) => r.enabled).map((r) => r.id));
+  const ids = new Set(rs.rules.filter((r) => r.enabled).map((r) => ruleNo(r.id)));
   const broken = (row.broken_rules ?? '').split(/[;|,\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
   for (const b of broken) if (!ids.has(b)) errors.push(`broken_rules: unknown rule ${b}`);
   if (opened && closed && closed < opened) errors.push('closed_at: is before opened_at');
   if (errors.length) return { input: null, errors };
   const input: QuickInput = {
     pair, direction: direction!, opened_at: opened!, entry_price: entry!, sl: sl!, tp, risk_pct: risk, closed_at: closed!,
-    exit_price: exit!, exit_reason: reason!, broken: [...new Set(broken)], notes: (row.notes ?? '').trim() || null,
+    exit_price: exit!, exit_reason: reason!, broken: [...new Set(broken.map(ruleId))], notes: (row.notes ?? '').trim() || null,
   };
   try {
     quickTrade(input, rs, 'preview', new Date().toISOString()); // dry run: same checks as a real save

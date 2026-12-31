@@ -1,6 +1,9 @@
 {
-  "version": 2,
+  "version": 3,
   "rules": [
+    { "id": "E0", "category": "entry", "required": true, "enabled": true, "order": 0, "version": 3,
+      "label": "4H structure aligns with an advanced scenario I built",
+      "text": "The 4hr structure must align with an advanced scenario that I built." },
     { "id": "E1", "category": "entry", "required": true, "enabled": true, "order": 1, "version": 1,
       "label": "HTF levels marked (Dow, S/R, psych, channels, trendlines)",
       "text": "Identify and mark all higher timeframe significant levels — this includes higher timeframe significant Dow levels, support and resistance levels, psychological levels, channels, and trendlines." },
@@ -45,6 +48,9 @@
       "text": "No weekend holds — all open trades must be closed before the market closes on Friday." },
     { "id": "X6", "category": "exit", "required": false, "enabled": true, "order": 6, "version": 2,
       "label": "Stopped out at the initial stop before trailing (stop respected)",
-      "text": "If price hits the initial stop loss before the trade can be trailed, accept the loss: the stop is not moved or removed." }
+      "text": "If price hits the initial stop loss before the trade can be trailed, accept the loss: the stop is not moved or removed." },
+    { "id": "X7", "category": "exit", "required": false, "enabled": true, "order": 7, "version": 3,
+      "label": "Exited manually before a close economic event",
+      "text": "If I am already in a position and an economic data release or event is close, exit the trade manually before it." }
   ]
 }

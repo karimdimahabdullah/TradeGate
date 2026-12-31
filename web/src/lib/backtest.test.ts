@@ -14,7 +14,7 @@ describe('quickTrade (backtest fast entry → LOGGED BACKTEST trade through the 
   test('all rules followed → no violation, R from prices, historical times kept', () => {
     const t = quickTrade(base, rs, 'id1', NOW);
     expect(t).toMatchObject({ mode: 'BACKTEST', state: 'LOGGED', result_r: 2, override: false, broken_rules: [], opened_at: base.opened_at, closed_at: base.closed_at, logged_at: NOW, rules_version: rs.version });
-    expect(t.entry_ticked).toHaveLength(9);
+    expect(t.entry_ticked).toHaveLength(10);
   });
   test('broken entry and exit rules are recorded as a violation', () => {
     const t = quickTrade({ ...base, broken: ['E8', 'X1'] }, rs, 'id2', NOW);
@@ -44,7 +44,7 @@ describe('parseCsv', () => {
 
 describe('rowToInput (validation preview)', () => {
   const row = { pair: 'xauusd', direction: 'buy', opened_at: '2026-03-02 09:00', entry: '2000', sl: '1990', tp: '2030', risk_pct: '1',
-    closed_at: '2026-03-02 15:00', exit_price: '2020', exit_reason: 'Trailed Stop', broken_rules: 'E8; X1', notes: '' };
+    closed_at: '2026-03-02 15:00', exit_price: '2020', exit_reason: 'Trailed Stop', broken_rules: 'E9; X1', notes: '' };
   test('accepts friendly formats (buy/sell, "YYYY-MM-DD HH:MM" in Accra time, any case, ; separated rules)', () => {
     const r = rowToInput(row, rs);
     expect(r.errors).toEqual([]);

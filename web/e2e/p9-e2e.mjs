@@ -79,7 +79,7 @@ try {
   await radio('Mode', 'LIVE'); await radio('Account', 'FTMO 100K Phase 1');
   await btn('Start checklist');
   await until(() => document.querySelector('.rules'));
-  for (let i = 1; i <= 9; i++) { await p.keyboard.press(String(i)); await wait(120); }
+  for (let i = 1; i <= 10; i++) { await p.keyboard.press(String(i % 10)); await wait(120); }
   await p.keyboard.press('Enter');
   await until(() => document.querySelector('.grid2 input'));
   const field = async (label, v) => {

@@ -4,6 +4,7 @@
 // A failed row is retried on the next drain until it has failed MAX_ATTEMPTS times; Settings shows the last 10 errors.
 import { plainText } from '../../src/lib/richtext';
 import type { Trade } from '../../src/lib/trade';
+import { ruleNo } from '../../src/shared/ruleset';
 import type { Env } from './env';
 import { fromRow, type Row } from './trade-row';
 
@@ -64,7 +65,7 @@ export function toNotionProperties(t: Trade, block: number, account: string | nu
     'Result R': { number: t.result_r },
     'P&L': { number: t.pnl },
     'Rules Followed': { checkbox: t.broken_rules.length === 0 },
-    'Rules Broken': { multi_select: t.broken_rules.map((name) => ({ name })) },
+    'Rules Broken': { multi_select: t.broken_rules.map((id) => ({ name: ruleNo(id) })) },
     'Exit Reason': { multi_select: t.exit_reason ? [{ name: t.exit_reason }] : [] },
     'Rules Version': { number: t.rules_version },
     'Sample Block #': { number: block },

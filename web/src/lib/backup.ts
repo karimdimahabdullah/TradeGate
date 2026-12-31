@@ -7,6 +7,7 @@ import { sniffImage } from '../../functions/lib/image';
 import { imageIdsOf, parseWeek, type Week } from '../shared/journal';
 import { parseChallenge, parseProfiles, type Challenge, type Profile } from '../shared/prop';
 import { parseMt5Doc, type Mt5Doc } from '../shared/mt5';
+import { ruleNo } from '../shared/ruleset';
 import { plainText } from './richtext';
 import { CLEARED_BEFORE, DEFAULT_TAGS, DELETED_KEEP_MS, parsePairs, parseTags, SEEN_NOTE_KEEP_MS, type Tags } from '../shared/settings';
 import { db } from './db';
@@ -55,7 +56,7 @@ export function tradesToCsv(trades: Trade[]): string {
   }
   const rows = loggedInOrder(trades).map((t) => [
     t.id, t.mode, block.get(t.id), cell(t.pair, true), t.direction, t.opened_at, t.closed_at, t.entry_price, t.sl, t.tp, t.exit_price, t.risk_pct,
-    t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', cell(t.broken_rules.join(';'), true), t.rules_version,
+    t.result_r, t.pnl, cell(t.exit_reason, true), t.broken_rules.length ? 'no' : 'yes', cell(t.broken_rules.map(ruleNo).join(';'), true), t.rules_version,
     cell(t.notes && plainText(t.notes), true), cell(t.screenshot_url, true), t.logged_at, cell(t.setup, true), cell(t.mood, true), cell(t.mistakes?.join(';'), true),
   // Columns 3, 14, 16, 18, 19, 21–23 (pair, exit_reason, broken_rules, notes, screenshot_url, tags) were already escaped by cell(…, true) above.
   ].map((v, i) => (typeof v === 'string' && [3, 14, 16, 18, 19, 21, 22, 23].includes(i) ? v : cell(v, false))).join(','));

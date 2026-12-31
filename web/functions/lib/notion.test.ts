@@ -45,7 +45,7 @@ describe('toNotionProperties', () => {
     expect(p.Mode).toEqual({ select: { name: 'LIVE' } });
     expect(p['Result R']).toEqual({ number: 2 });
     expect(p['Rules Followed']).toEqual({ checkbox: false });
-    expect(p['Rules Broken']).toEqual({ multi_select: [{ name: 'E8' }] });
+    expect(p['Rules Broken']).toEqual({ multi_select: [{ name: 'E9' }] });
     expect(p['Exit Reason']).toEqual({ multi_select: [{ name: 'trailed stop' }] });
     expect(p['Sample Block #']).toEqual({ number: 3 });
     expect(p['Screenshot URL']).toEqual({ url: 'https://tradingview.com/x' });

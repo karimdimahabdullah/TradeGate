@@ -8,7 +8,8 @@ import {
   type Filters, type Unit,
 } from '../../lib/metrics';
 import { isTagged, type Trade } from '../../lib/trade';
-import { Seg } from '../controls';
+import { ruleNo } from '../../shared/ruleset';
+import { FilterDates, FilterSelects, Seg } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import { BarList, LineChart, Ring, WinGauge } from './charts';
 import { IdleTimers } from './IdleTimer';
@@ -54,10 +55,7 @@ export function DashboardPage() {
   const filters = (
     <div className="filters" role="group" aria-label="Filters">
       <Seg label="Mode" options={['LIVE', 'BACKTEST', 'ALL'] as const} value={f.mode} onPick={(mode) => set({ mode })} />
-      <Select label="Pair" value={f.pair ?? ''} onChange={(v) => set({ pair: v || undefined })} options={pairs} />
-      <Select label="Direction" value={f.direction ?? ''} onChange={(v) => set({ direction: (v || undefined) as Filters['direction'] })} options={['long', 'short']} />
-      <Select label="Rules" value={f.rules ?? ''} onChange={(v) => set({ rules: (v || undefined) as Filters['rules'] })} options={['followed', 'violated']} />
-      <Select label="Session" value={f.session ?? ''} onChange={(v) => set({ session: (v || undefined) as Filters['session'] })} options={['Asia', 'London', 'New York']} />
+      <FilterSelects f={f} set={set} pairs={pairs} />
       <div className="field" role="radiogroup" aria-label="Period">
         <span>Period</span>
         <div className="seg">
@@ -68,8 +66,7 @@ export function DashboardPage() {
           })}
         </div>
       </div>
-      <label className="field"><span>From</span><input type="date" value={f.from ?? ''} onChange={(ev) => set({ from: ev.target.value || undefined })} /></label>
-      <label className="field"><span>To</span><input type="date" value={f.to ?? ''} onChange={(ev) => set({ to: ev.target.value || undefined })} /></label>
+      <FilterDates f={f} set={set} />
     </div>
   );
 
@@ -84,18 +81,6 @@ export function DashboardPage() {
         <Body trades={trades} all={all} e={e} unit={unit} f={f} label={label} />
       )}
     </Shell>
-  );
-}
-
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">All</option>
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
-    </label>
   );
 }
 
@@ -211,7 +196,7 @@ function Body({ trades, all, e, unit, f, label }: {
           ]} />
           <h3 className="sub">Most broken rules</h3>
           {mostBroken(trades).length ? (
-            <BarList format={(v) => `${v}×`} rows={mostBroken(trades).slice(0, 6).map((b) => ({ label: <><span className="num">{b.id}</span> {label(b.id)}</>, value: b.count, title: label(b.id) }))} />
+            <BarList format={(v) => `${v}×`} rows={mostBroken(trades).slice(0, 6).map((b) => ({ label: <><span className="num">{ruleNo(b.id)}</span> {label(b.id)}</>, value: b.count, title: label(b.id) }))} />
           ) : <p className="muted">No broken rules in this selection.</p>}
         </section>
         <section className="card panel" aria-labelledby="bd-h">

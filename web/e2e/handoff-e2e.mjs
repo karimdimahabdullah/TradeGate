@@ -72,7 +72,7 @@ try {
   await until(a, () => document.body.innerText.includes('Start checklist'));
   await btn(a, 'Start checklist');
   await until(a, () => document.querySelector('.rules'));
-  for (let i = 1; i <= 9; i++) { await a.keyboard.press(String(i)); await wait(120); }
+  for (let i = 1; i <= 10; i++) { await a.keyboard.press(String(i % 10)); await wait(120); }
   await a.keyboard.press('Enter'); // → trade details
   await until(a, () => [...document.querySelectorAll('label.field span')].some((s) => s.textContent === 'Entry'));
   await field(a, 'Entry', '1234.5');
@@ -83,7 +83,7 @@ try {
 
   await b.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });
   await until(b, () => document.querySelector('.rules'));
-  ok(await b.evaluate(() => document.querySelectorAll('.rule[aria-checked="true"]').length) === 9, 'device B shows the same trade with all 9 ticks');
+  ok(await b.evaluate(() => document.querySelectorAll('.rule[aria-checked="true"]').length) === 10, 'device B shows the same trade with all 10 ticks');
   await sec(b, 'Trade details');
   await until(b, () => [...document.querySelectorAll('label.field span')].some((s) => s.textContent === 'Entry'));
   await until(b, () => [...document.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent === 'Entry')?.querySelector('input').value === '1234.5')

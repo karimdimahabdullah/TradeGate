@@ -1,10 +1,10 @@
-import { SpellCheck } from 'lucide-react';
+import { Search, SpellCheck } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { isJson } from '../lib/settings';
 import { undoDelete, undoStore } from '../lib/sync';
 import { fmtR } from '../lib/format';
 import { isViolation, type Trade } from '../lib/trade';
-import { outcome } from '../lib/metrics';
+import { outcome, type Filters } from '../lib/metrics';
 
 /**
  * Phone Back button closes this panel (drawer, popover, image viewer) instead of leaving the page or closing the app.
@@ -74,6 +74,48 @@ export function Seg<T extends string>({ label, options, value, onPick }: { label
         {options.map((o) => <button key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{o}</button>)}
       </div>
     </div>
+  );
+}
+
+export function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">All</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  );
+}
+
+type FilterProps = { f: Filters; set: (p: Partial<Filters>) => void };
+/** Trade filters shared by the dashboard and the trade log. */
+export function FilterSelects({ f, set, pairs }: FilterProps & { pairs: string[] }) {
+  return <>
+    <Select label="Pair" value={f.pair ?? ''} onChange={(v) => set({ pair: v || undefined })} options={pairs} />
+    <Select label="Direction" value={f.direction ?? ''} onChange={(v) => set({ direction: (v || undefined) as Filters['direction'] })} options={['long', 'short']} />
+    <Select label="Rules" value={f.rules ?? ''} onChange={(v) => set({ rules: (v || undefined) as Filters['rules'] })} options={['followed', 'violated']} />
+    <Select label="Session" value={f.session ?? ''} onChange={(v) => set({ session: (v || undefined) as Filters['session'] })} options={['Asia', 'London', 'New York']} />
+  </>;
+}
+export function FilterDates({ f, set }: FilterProps) {
+  return <>
+    <label className="field"><span>From</span><input type="date" value={f.from ?? ''} onChange={(ev) => set({ from: ev.target.value || undefined })} /></label>
+    <label className="field"><span>To</span><input type="date" value={f.to ?? ''} onChange={(ev) => set({ to: ev.target.value || undefined })} /></label>
+  </>;
+}
+
+/** A search icon that opens into a text box on hover, tap or Tab, and closes again when it is left empty. */
+export function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <label className="search" title={label}
+      onMouseEnter={() => { if (!document.activeElement?.matches('input, textarea, select, [contenteditable]')) input.current?.focus(); } /* ready to type, but never takes the cursor from another field */}
+      onMouseLeave={() => { if (!value) input.current?.blur(); }}>
+      <Search className="icon" aria-hidden />
+      <input ref={input} type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }
 

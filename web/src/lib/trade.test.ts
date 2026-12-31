@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import rulesFile from '../shared/rules.json';
-import { validateRuleSet } from '../shared/ruleset';
+import { ruleId, ruleNo, validateRuleSet } from '../shared/ruleset';
 import {
   closeTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr, ruleText, toggleEntry,
   type Trade,
 } from './trade';
 
 const rs = validateRuleSet(rulesFile);
-const ALL_ENTRY = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
+const ALL_ENTRY = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
 const T0 = '2026-12-07T10:00:00.000Z'; // Monday
 
 const draft = (): Trade => newTrade({ id: 'a', mode: 'LIVE', pair: 'XAUUSD', direction: 'long', now: T0 }, rs);
@@ -30,6 +30,18 @@ describe('entry checklist', () => {
     const back = toggleEntry(t, 'E4', rs);
     expect(back.state).toBe('DRAFT');
     expect(missingEntry(back, rs)).toEqual(['E4']);
+  });
+
+  test('a checklist started under older rules is not failed for a rule added later', () => {
+    const old = { ...draft(), rules_version: 2 };
+    expect(missingEntry(old, rs)).not.toContain('E0');
+    expect(missingEntry(draft(), rs)).toContain('E0');
+  });
+
+  test('the new first rule is shown as E1, the old E1–E9 as E2–E10, exit rules unchanged', () => {
+    expect(['E0', 'E1', 'E9', 'X7'].map(ruleNo)).toEqual(['E1', 'E2', 'E10', 'X7']);
+    expect(['E1', 'E2', 'E10', 'X7'].map(ruleId)).toEqual(['E0', 'E1', 'E9', 'X7']);
+    expect(rs.rules.filter((r) => r.category === 'entry').map((r) => r.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   test('disabled rules are not required', () => {
@@ -133,7 +145,7 @@ describe('closeTrade', () => {
 
   test('entry override violations are kept after close', () => {
     const o = openTrade(ticked(ALL_ENTRY.slice(1)), details, rs, T0, { override: true });
-    expect(close(o, { marks: { X2: 'broken' } }).broken_rules).toEqual(['E1', 'X2']);
+    expect(close(o, { marks: { X2: 'broken' } }).broken_rules).toEqual(['E0', 'X2']);
   });
 
   test('needs at least one exit rule marked Followed or Broken', () => {
@@ -175,7 +187,7 @@ describe('reopen (edit an earlier step until the trade is logged)', () => {
     const o = openTrade(ticked(ALL_ENTRY.slice(1)), details, rs, T0, { override: true });
     const c = closeTrade(o, { exit_price: 2020, closed_at: '2026-12-08T10:00:00.000Z', exit_reason: 'TP hit', marks: { X3: 'broken' } }, rs);
     expect(reopen(c, 'exit', rs)).toMatchObject({
-      state: 'OPEN', exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, broken_rules: ['E1'],
+      state: 'OPEN', exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, broken_rules: ['E0'],
     });
   });
 

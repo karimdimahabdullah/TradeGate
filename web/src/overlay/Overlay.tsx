@@ -8,6 +8,7 @@ import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate, openRisk, riskDollars } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { challengeFor, guessExitReason } from '../shared/mt5';
+import { ruleNo } from '../shared/ruleset';
 import { fmtPrice } from '../shared/prices';
 import { parseOverlayDraft, type OverlayDraft } from '../shared/settings';
 import { trackDocument } from '../lib/theme';
@@ -15,7 +16,7 @@ import { Picker } from '../app/Picker';
 import { LogoMark, ThemeToggle } from '../app/Shell';
 import { SyncPill } from './SyncPill';
 import {
-  EXIT_REASONS, RR_RULE, closeTrade, enabledRules, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr,
+  EXIT_REASONS, RR_RULE, closeTrade, enabledRules, entryRulesFor, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr,
   ruleText, toggleEntry, type Direction, type ExitMark, type Mode, type Trade,
 } from '../lib/trade';
 import { band, fmtR, money, num, toLocalInput, toNumber } from '../lib/format';
@@ -385,7 +386,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     price: x.price || (reason === 'SL hit' && trade?.sl != null ? String(trade.sl) : reason === 'TP hit' && trade?.tp != null ? String(trade.tp) : ''),
   }));
 
-  const entryRules = rs ? enabledRules(rs, 'entry') : [];
+  const entryRules = rs ? (trade ? entryRulesFor(trade, rs) : enabledRules(rs, 'entry')) : [];
   const exitRules = rs ? enabledRules(rs, 'exit') : [];
   // MT5 closed this trade for you: exit rules still need your marks before it is logged.
   const needsMarks = !!mt5 && trade?.state === 'CLOSED' && trade.exit_ticked.length === 0
@@ -411,7 +412,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     </ul>
   );
 
-  // Keyboard: 1–9 tick rules, Enter advances, Esc cancels.
+  // Keyboard: 1–9 and 0 (the tenth) tick rules, Enter advances, Esc cancels.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
     const el = e.target as Partial<HTMLElement>;
@@ -438,8 +439,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       else if (step === 'log') void doLog();
       return;
     }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
-    const i = Number(e.key) - 1;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || !/^[0-9]$/.test(e.key)) return;
+    const i = (Number(e.key) + 9) % 10;
     if (preOpen && entryRules[i]) void toggle(entryRules[i].id);
     else if ((trade?.state === 'OPEN' || needsMarks) && exitRules[i]) cycleExit(exitRules[i].id);
   };
@@ -595,7 +596,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
               {account && <Field label="Lots" value={det.lots} onChange={(lots) => setDet({ ...det, lots })} />}
             </div>
             <p className={`hint${ratio != null && ratio < 2 ? ' bad' : ''}`}>
-              RR {ratio != null && Number.isFinite(ratio) ? `${ratio.toFixed(2)} : 1` : '–'}{ratio != null && ratio < 2 ? ' (below 2:1, so E7 counts as broken)' : ''}
+              RR {ratio != null && Number.isFinite(ratio) ? `${ratio.toFixed(2)} : 1` : '–'}{ratio != null && ratio < 2 ? ' (below 2:1, so E8 counts as broken)' : ''}
             </p>
             {riskCheck && (riskCheck.over
               ? <p className="banner err" role="alert">Too much risk: a stop-out costs {money(riskCheck.risk)}{riskCheck.open > 0 && ` plus ${money(riskCheck.open)} on open trades`}, but only {money(riskCheck.left)} is left before {riskCheck.limit}. It would fail {account!.name}.</p>
@@ -605,7 +606,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             {confirmOverride ? (
               <div className="override" role="alertdialog" aria-label="Override confirmation">
                 <p><ShieldAlert className="icon" aria-hidden /> <strong>Not tradeable.</strong> Taking it logs a violation of:</p>
-                <ul>{confirmOverride.map((id) => <li key={id}>{id}: {ruleText(rs!.rules.find((r) => r.id === id)!, dir).label}</li>)}</ul>
+                <ul>{confirmOverride.map((id) => <li key={id}>{ruleNo(id)}: {ruleText(rs!.rules.find((r) => r.id === id)!, dir).label}</li>)}</ul>
                 <div className="row">
                   <button className="btn btn-danger go" onClick={() => doOpen(true)}>Take anyway <kbd>Enter</kbd></button>
                   <button className="btn" onClick={() => setConfirmOverride(null)}>Cancel <kbd>Esc</kbd></button>
@@ -658,7 +659,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <p className="result">
               <span className={(trade.result_r ?? 0) >= 0 ? 'ok' : 'bad'}>{fmtR(trade.result_r)}</span>
               {isViolation(trade)
-                ? <span className="bad"> · Violation: {trade.broken_rules.join(', ')}</span>
+                ? <span className="bad"> · Violation: {trade.broken_rules.map(ruleNo).join(', ')}</span>
                 : <span className="ok"> · Rules followed</span>}
             </p>
             <TagPicker value={trade} onChange={setTags} mistakes />
@@ -688,5 +689,5 @@ function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {
 
 /** The rule's full original wording, shown as a card on hover / keyboard focus (CSS in overlay.css). */
 function RuleTip({ id, text }: { id: string; text: string }) {
-  return <span className="rule-tip" role="tooltip" id={`tip-${id}`}><span className="rule-tip-h">{id} · full rule</span>{text}</span>;
+  return <span className="rule-tip" role="tooltip" id={`tip-${id}`}><span className="rule-tip-h">{ruleNo(id)} · full rule</span>{text}</span>;
 }

@@ -169,11 +169,11 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .tri button:hover, .seg button:hover { color: var(--text); }
 .seg button[aria-checked='true'], .tri .t-na[aria-checked='true'] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow-sm); }
 .seg button { font-family: var(--font-mono); }
-/* Glass tabs: LIVE / BACKTEST, R / $ / %, Period and the journal's Sunday / Saturday (2026-12-30), on the pages and
+/* Glass tabs: LIVE / BACKTEST, R / $ / %, Period and the journal's Sunday / Saturday (2026-12-30), Exit reason and Account (2026-12-31), on the pages and
    in the overlay (desktop app, 2026-12-30), computers and phones (the user's pick, 2026-12-29;
    everything else stays plain).
    One piece of glass sits behind the picked option and slides when you pick another: CSS anchor positioning, no script. */
-:is(:is(.page, .ov) .field:is([aria-label='Mode'], [aria-label='Unit'], [aria-label='Period']) > .seg, .week .tabs-row) { border-radius: 999px; /* the plain light track stays: only the moving piece is glass */
+:is(:is(.page, .ov) .field:is([aria-label='Mode'], [aria-label='Unit'], [aria-label='Period'], [aria-label='Exit reason'], [aria-label='Account']) > .seg, .week .tabs-row) { border-radius: 999px; /* the plain light track stays: only the moving piece is glass */
   & button { border-radius: 999px; }
   &.seg button { padding-inline: 10px; }
   @media (pointer: coarse) { & button { min-width: 44px; } } /* never narrower than tall, or the glass pokes out of the round track */
@@ -187,6 +187,7 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
     @media (prefers-reduced-motion: no-preference) { &::before { transition: inset 420ms cubic-bezier(0.3, 1.3, 0.5, 1); } }
   }
 }
+:is(.page, .ov) .field:is([aria-label='Exit reason'], [aria-label='Account']) > .seg { border-radius: 18px; } /* a pill on one line, tidy corners when the choices wrap */
 .tri .t-followed[aria-checked='true'] { background: var(--gain-fill); color: #fff; }
 .tri .t-broken[aria-checked='true'] { background: var(--loss-fill); color: #fff; }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
@@ -211,6 +212,7 @@ button.sq:hover { outline: 2px solid var(--ring); outline-offset: 1px; }
   .btn, .btn-sm { min-height: 44px; }
   .btn-icon { min-height: 44px; width: 44px; }
   .tri button, .seg button { min-height: 44px; }
+  :is(.page, .ov) .field:is([aria-label='Exit reason'], [aria-label='Account']) > .seg { border-radius: 25px; }
   .chip { height: 44px; }
   .chips .chip button { width: 40px; height: 40px; }
   /* :root wins over the pages' own styles, which load later */
