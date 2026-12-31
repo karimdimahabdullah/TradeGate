@@ -1,0 +1,13 @@
+/* Your round photo (menu, Settings) */
+.avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: var(--accent-soft); color: var(--accent-text); font: 600 12px/1 var(--font-display); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.avatar .icon { width: 60%; height: 60%; }
+.nav-item.me { gap: 10px; padding-inline: 6px; }
+.nav-item.me span { overflow: hidden; text-overflow: ellipsis; }
+.me-edit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.me-edit .avatar { width: 96px; height: 96px; font-size: 34px; }
+.me-edit > div { flex: 1 1 200px; min-width: 0; display: grid; gap: var(--space-3); }
+.me-out { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.me-out p { margin: 0 0 var(--space-3); }
+@media (max-width: 900px) { .side-foot .nav-item.me { justify-content: center; width: 44px; padding: 0; } }
+@media (max-width: 400px) { .side .logo > span:not(.logo-mark) { display: none; } } /* room for the photo; the logo link keeps its name for screen readers */

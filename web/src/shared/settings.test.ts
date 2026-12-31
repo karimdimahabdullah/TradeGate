@@ -1,5 +1,13 @@
-import { describe, expect, test } from 'vitest';
-import { DEFAULT_PAIRS, parsePairs } from './settings';
+import { describe, expect, test, it } from 'vitest';
+import { DEFAULT_PAIRS, parsePairs, parseTrader } from './settings';
+
+describe('parseTrader (photo and trading name)', () => {
+  const photo = 'data:image/webp;base64,UklGRg==';
+  it('trims the name and keeps a small picture', () => expect(parseTrader({ name: ' Gold Hunter ', photo })).toEqual({ name: 'Gold Hunter', photo }));
+  it('both are optional', () => expect(parseTrader({})).toEqual({ name: '', photo: null }));
+  it.each(['data:image/svg+xml;base64,PHN2Zz4=', 'https://example.com/me.jpg', 'data:text/html;base64,PGI+', `data:image/webp;base64,${'A'.repeat(100_001)}`, 'data:image/webp;base64,AA=="onerror=x', 5])('refuses the photo %#', (x) => expect(() => parseTrader({ name: 'x', photo: x })).toThrow(/photo/));
+  it('refuses a long name', () => expect(() => parseTrader({ name: 'x'.repeat(41) })).toThrow(/40/));
+});
 
 describe('parsePairs (editable pair list, validated on client and server)', () => {
   test('accepts and normalises a list of symbols', () => {

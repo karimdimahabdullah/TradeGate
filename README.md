@@ -62,6 +62,13 @@ the check screen shows exactly what will be blocked, then waits 10 seconds.
 - Checklists started before the target are not affected. It also blocks offline, once the device has seen the target.
 - Code: `web/src/shared/pledge.ts` (all rules), `web/functions/api/promises.ts` (list and add; there is no edit or delete), table `promises`. In code they are called promises or pledges.
 
+## Profile and logging out (Settings, or your photo in the menu)
+
+- **Photo and trading name** show in the menu on every device. The photo is cropped to a circle and stored small in the `trader` setting (not in backups).
+- **Log out** first saves everything; if something can't be saved, it stops and removes nothing. Then it turns this device's alerts off, removes its
+  copy of your data (the app works offline from it) and signs you out. Cloudflare ends the sign-in on **all** devices at once; the others keep their
+  data and ask you to sign in again. MT5 keeps syncing: it has its own token. Code: `web/src/lib/logout.ts`, `web/functions/api/signout.ts`.
+
 ## Install the desktop app
 
 1. Get the installer:
@@ -123,7 +130,7 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
-npm run build; powershell -File e2e\run.ps1   # browser tests (30 suites, ~15 min), each on a throwaway local database
+npm run build; powershell -File e2e\run.ps1   # browser tests (31 suites, ~15 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
 

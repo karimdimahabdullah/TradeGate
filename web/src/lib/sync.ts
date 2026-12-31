@@ -81,7 +81,8 @@ const listeners = new Set<() => void>();
 const setStatus = (s: Partial<SyncStatus>) => { status = { ...status, ...s }; listeners.forEach((l) => l()); };
 export const syncStatus = { get: () => status, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) };
 export const clearConflict = () => setStatus({ conflict: undefined });
-const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count()) + (await db.mt5Outbox.count()) + (await db.noteOutbox.count());
+/** Everything on this device the server has not stored yet. */
+export const pendingCount = async () => (await db.outbox.count()) + (await db.weekOutbox.count()) + (await db.imageOutbox.count()) + (await db.challengeOutbox.count()) + (await db.mt5Outbox.count()) + (await db.noteOutbox.count());
 
 const bump = (prev: string | undefined) => {
   const now = new Date().toISOString();
@@ -271,7 +272,14 @@ export async function undoDelete() {
 
 let running: Promise<void> | null = null;
 let again = false;
+// Logging out: every open tab stops syncing, or it would fill this device again right after it was emptied.
+let halted = false;
+let tabs: BroadcastChannel | undefined;
+const halt = () => { halted = true; setStatus({ state: 'auth', pending: 0 }); };
+export const haltSync = () => { halt(); tabs?.postMessage('signout'); };
+
 export function sync(): Promise<void> {
+  if (halted) return Promise.resolve();
   if (running) { again = true; return running; }
   running = (async () => {
     do { again = false; await runOnce(); } while (again);
@@ -365,6 +373,8 @@ async function pull(): Promise<boolean> {
 
 /** Start background sync: now, on reconnect, on focus, and every 30 s. */
 export function startSync() {
+  tabs = new BroadcastChannel('tg-signout');
+  tabs.onmessage = halt;
   void sync();
   addEventListener('online', () => void sync());
   addEventListener('focus', () => void sync());

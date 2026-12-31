@@ -9,6 +9,7 @@ import { setTheme, useTheme } from '../lib/theme';
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { Mt5Panel } from './mt5/Mt5';
 import { AlertsPanel } from './alerts/Alerts';
+import { ProfilePanel } from './Profile';
 import { Shell } from './Shell';
 
 export function SettingsPage() {
@@ -46,8 +47,9 @@ export function SettingsPage() {
   };
 
   return (
-    <Shell title="Settings" subtitle="Pairs, appearance and your rules">
+    <Shell title="Settings" subtitle="Your profile, pairs, appearance and rules">
       <div className="stack">
+        <ProfilePanel />
         <section className="card panel">
           <h2>Pairs</h2>
           <p className="muted">Shown in the overlay and in this week's and new journals. Changes save right away; past trades and journals keep their pairs.</p>

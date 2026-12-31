@@ -36,6 +36,18 @@ export function parseTags(input: unknown): Tags {
   return { setups: list('setups'), mistakes: list('mistakes') };
 }
 
+/** Your profile: trading name and a small square photo (shown round), kept inside the setting itself as a data: picture. */
+export interface Trader { name: string; photo: string | null }
+export const MAX_NAME = 40;
+const PHOTO = /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/; // raster only: an SVG could carry script
+export function parseTrader(input: unknown): Trader {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const name = typeof o.name === 'string' ? o.name.trim() : '';
+  if (name.length > MAX_NAME) throw new Error(`Trading name: at most ${MAX_NAME} characters.`);
+  if (o.photo != null && (typeof o.photo !== 'string' || o.photo.length > 100_000 || !PHOTO.test(o.photo))) throw new Error('That photo could not be used. Try another picture.');
+  return { name, photo: (o.photo as string | null) ?? null };
+}
+
 /** Light/dark theme, shared by every device. */
 export function parseTheme(input: unknown): 'light' | 'dark' {
   if (input !== 'light' && input !== 'dark') throw new Error('theme: light or dark');

@@ -1,5 +1,5 @@
 import { parseProfiles } from '../../../src/shared/prop';
-import { DEFAULT_PAIRS, DEFAULT_TAGS, parseOverlayDraft, parsePairs, parseTags, parseTheme } from '../../../src/shared/settings';
+import { DEFAULT_PAIRS, DEFAULT_TAGS, parseOverlayDraft, parsePairs, parseTags, parseTheme, parseTrader } from '../../../src/shared/settings';
 import type { Env } from '../../lib/env';
 
 // GET/PUT /api/settings/:key — small app settings shared by all devices (pair list, custom prop profiles).
@@ -11,6 +11,7 @@ const KEYS: Record<string, { parse: (v: unknown) => unknown; fallback: unknown }
   tags: { parse: parseTags, fallback: DEFAULT_TAGS },
   prop_profiles: { parse: parseProfiles, fallback: [] },
   theme: { parse: parseTheme, fallback: null }, // null = never chosen: the first device to load seeds it with its own choice
+  trader: { parse: parseTrader, fallback: { name: '', photo: null } },
   overlay_draft: { parse: parseOverlayDraft, fallback: null },
 };
 

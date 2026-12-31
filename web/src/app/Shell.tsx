@@ -4,6 +4,7 @@ import { setTheme, useTheme } from '../lib/theme';
 import { SyncPill } from '../overlay/SyncPill';
 import { AlertBell, useBackupDue } from './alerts/Alerts';
 import { UndoBar } from './controls';
+import { MeLink } from './Profile';
 import { PromiseBadge } from './promise/PromiseBadge';
 import './shell.css';
 
@@ -72,6 +73,7 @@ export function Shell({ title, subtitle, actions, children }: { title: string; s
         <div className="side-foot">
           <SyncPill />
           <ThemeToggle />
+          <MeLink />
         </div>
       </aside>
       <main className="page">
