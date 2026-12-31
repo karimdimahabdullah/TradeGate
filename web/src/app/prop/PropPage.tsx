@@ -13,6 +13,7 @@ import {
 } from '../../shared/prop';
 import { Placeholder, Shell } from '../Shell';
 import { useMt5Account } from '../mt5/Mt5';
+import { FlowBar } from '../Glow';
 import { FloorChart } from './FloorChart';
 import './prop.css';
 
@@ -84,13 +85,12 @@ export function PropPage() {
   );
 }
 
-export function Bar({ label, value, right, tone }: { label: string; value: number; right: string; tone: string }) {
+/** `pop` = something was reached: stars where the bar arrives. */
+export function Bar({ label, value, right, tone, pop = false }: { label: string; value: number; right: string; tone: string; pop?: boolean }) {
   return (
-    <div className="pbar">
+    <div className="pbar" role="progressbar" aria-label={label} aria-valuenow={Math.round(Math.max(0, Math.min(100, value)))} aria-valuemin={0} aria-valuemax={100} aria-valuetext={right}>
       <div className="pbar-h"><span>{label}</span><span className="num">{right}</span></div>
-      <div className="pbar-t" role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-        <div className={`pbar-f ${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
-      </div>
+      <FlowBar value={value} pop={pop} tone={tone} />
     </div>
   );
 }
@@ -101,9 +101,16 @@ function StatusBadge({ s }: { s: Status }) {
 
 function AccountCard({ c, e, onOpen }: { c: Challenge; e: Evaluation; onOpen: () => void }) {
   const r = c.rules;
+  // The glow says how the account is doing: the app's accent when healthy, else the buffer's own warning colour.
+  const health = band(e.bufferPct);
+  const tone = e.status === 'PASSED' ? 'tone-ok' : e.status === 'FAILED' ? 'tone-bad is-still' : health === 'ok' ? '' : `tone-${health}`;
+  const target = e.targetPct ?? 0;
   return (
-    <article className="card pcard">
+    <article className={`glow is-quiet pcard is-on ${tone}`}>
+      <span className="pb-rim" aria-hidden />
+      <div className="pb-glass">
       <div className="pcard-h">
+        <span className="pb-mark" aria-hidden><Trophy className="icon" /></span>
         <div>
           {/* the title link covers the whole card (::after), so the card stays one click while its contents stay readable */}
           <h3><a className="pcard-link" href={`/prop?c=${c.id}`} onClick={(ev) => { ev.preventDefault(); onOpen(); }}>{c.firm} — {c.name}</a></h3>
@@ -118,10 +125,11 @@ function AccountCard({ c, e, onOpen }: { c: Challenge; e: Evaluation; onOpen: ()
         <div><dt>DD buffer</dt><dd className={`pill num ${band(e.bufferPct)}`}>{money(Math.max(0, e.buffer))}<span className="sr"> ({BAND_WORD[band(e.bufferPct)]})</span></dd></div>
         <div><dt>Trading days</dt><dd className="num">{e.tradingDays} / {r.min_days}</dd></div>
       </dl>
-      <Bar label="Drawdown buffer" value={e.bufferPct} right={`${Math.round(e.bufferPct)}%`} tone={band(e.bufferPct)} />
+      <Bar label="Drawdown buffer" value={e.bufferPct} right={`${Math.round(e.bufferPct)}%`} tone={`tone-${health}`} pop={e.bufferPct > 0 && e.status !== 'FAILED'} />
       {r.profit_target != null && (
-        <Bar label="Profit target" value={e.targetPct ?? 0} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={(e.targetPct ?? 0) >= 100 ? 'ok' : 'accent'} />
+        <Bar label="Profit target" value={target} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={target >= 100 ? 'tone-ok' : 'tone-accent'} pop={target > 0 && e.status !== 'FAILED'} />
       )}
+      </div>
     </article>
   );
 }
@@ -159,10 +167,13 @@ function AccountsTable({ rows, onOpen }: { rows: { c: Challenge; e: Evaluation }
 
 function Widget({ title, value, tone, children }: { title: string; value: ReactNode; tone?: string; children?: ReactNode }) {
   return (
-    <article className="card pw">
-      <h3>{title}</h3>
-      <p className={`pw-v num ${tone ?? ''}`}>{value}</p>
-      <div className="pw-sub">{children}</div>
+    <article className={`glow is-quiet pw is-on ${tone?.replace('t-', 'tone-') ?? ''}`}>
+      <span className="pb-rim" aria-hidden />
+      <div className="pb-glass">
+        <h3>{title}</h3>
+        <p className={`pw-v num ${tone ?? ''}`}>{value}</p>
+        <div className="pw-sub">{children}</div>
+      </div>
     </article>
   );
 }
@@ -223,13 +234,13 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
 
       <div className="pwidgets">
         <Widget title="Drawdown buffer" value={money(Math.max(0, e.buffer))} tone={`t-${band(e.bufferPct)}`}>
-          <Bar label="Room left" value={e.bufferPct} right={`${Math.round(e.bufferPct)}%`} tone={band(e.bufferPct)} />
+          <Bar label="Room left" value={e.bufferPct} right={`${Math.round(e.bufferPct)}%`} tone={`tone-${band(e.bufferPct)}`} pop={e.bufferPct > 0 && e.status !== 'FAILED'} />
           <span>Floor {money(e.floor)} · max {money(r.max_dd)}</span>
         </Widget>
         <Widget title="Profit target" value={r.profit_target == null ? 'None' : pct(e.targetPct)} tone={(e.targetPct ?? 0) >= 100 ? 't-ok' : ''}>
           {r.profit_target != null
             ? <>
-              <Bar label="Progress" value={e.targetPct ?? 0} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={(e.targetPct ?? 0) >= 100 ? 'ok' : 'accent'} />
+              <Bar label="Progress" value={e.targetPct ?? 0} right={`${money(e.netPnl)} / ${money(r.profit_target)}`} tone={(e.targetPct ?? 0) >= 100 ? 'tone-ok' : 'tone-accent'} pop={(e.targetPct ?? 0) > 0 && e.status !== 'FAILED'} />
               {e.netPnl < r.profit_target && <span>{money(r.profit_target - e.netPnl)} to go · pass at {money(r.start_balance + r.profit_target)}</span>}
             </>
             : <span>Funded accounts have no target.</span>}
@@ -246,7 +257,7 @@ function Detail({ c, e, trades, onBack, onEdit }: { c: Challenge; e: Evaluation;
             : <span>No consistency rule set.</span>}
         </Widget>
         <Widget title="Trading days" value={`${e.tradingDays} / ${r.min_days}`} tone={e.tradingDays >= r.min_days ? 't-ok' : ''}>
-          <Bar label="Minimum days" value={r.min_days ? (e.tradingDays / r.min_days) * 100 : 100} right={`${e.tradingDays} of ${r.min_days}`} tone={e.tradingDays >= r.min_days ? 'ok' : 'accent'} />
+          <Bar label="Minimum days" value={r.min_days ? (e.tradingDays / r.min_days) * 100 : 100} right={`${e.tradingDays} of ${r.min_days}`} tone={e.tradingDays >= r.min_days ? 'tone-ok' : 'tone-accent'} pop={e.tradingDays >= r.min_days && e.status !== 'FAILED'} />
         </Widget>
         <Widget title="Current balance" value={money(e.balance)} tone={e.netPnl >= 0 ? 't-ok' : 't-bad'}>
           <span>{money(r.start_balance)} start · {money(e.netPnl, true)} net</span>

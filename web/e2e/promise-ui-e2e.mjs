@@ -20,7 +20,7 @@ const until = (s, timeout = 20000) => p.waitForFunction((x) => document.body.inn
 const press = (name) => p.evaluate((n) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim().startsWith(n)).at(-1).click(), name);
 const lockable = () => p.$eval('.pd-lock', (b) => !b.disabled);
 const open = () => p.$('.pb-card').then(Boolean);
-const wide = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const wide = () => p.evaluate((w) => document.documentElement.scrollWidth - w, p.viewport().width); // the real width: mobile browsers widen innerWidth to what overflows
 const go = (path) => p.goto(B + path, { waitUntil: 'networkidle0' });
 try {
   await p.setViewport({ width: 1280, height: 900 });
@@ -42,6 +42,11 @@ try {
   await p.click('.pd input[inputmode=numeric]', { clickCount: 3 }); await p.type('.pd input[inputmode=numeric]', '1');
   await press('Check it'); await until("This can't be undone");
   ok((await p.$eval('.pd-promise', (e) => e.textContent)) === 'At most 1 trade a day' && (await list()).length === 0, 'you can change it, and what you changed is what gets checked; nothing is locked by the AI');
+  await press('Go back'); await sleep(200);
+  await press('12 months'); await sleep(200);
+  ok(!(await p.$('.pd-lock')) && await p.$eval('[aria-label="For how long?"] [aria-checked=true]', (b) => b.textContent) === '12 months', 'picking a length stays on the form');
+  await p.focus('.pd input[inputmode=numeric]'); await p.keyboard.press('Enter'); await until("This can't be undone");
+  ok((await p.$eval('.pd dl', (e) => e.innerText)).includes(String(new Date().getUTCFullYear() + 1)) && Math.round((Date.parse(await p.$eval('.pd dl strong', (e) => e.textContent.split(',')[0])) - Date.now()) / 864e5) > 300, 'Enter checks it with the length you picked');
   await press('Go back'); await sleep(200);
   await ai(200, { docs: [], length: '', missed: 'waiting after a loss' });
   await p.select('.pd select', 'own'); await sleep(200); await press('Turn into a rule'); await until("can't enforce this one");
@@ -130,7 +135,8 @@ try {
   }
   ok(await p.evaluate(() => document.getAnimations().some((a) => a.animationName === 'pb-breathe')), 'the glow breathes');
   // it moves on by itself, slides and pops on arrival; a click goes to that promise and stays
-  await p.evaluate(() => sessionStorage.removeItem('tg-promise-open')); await p.setViewport({ width: 700, height: 500 }); await go('/dashboard'); await p.waitForSelector('.pb-card'); await p.mouse.move(690, 490);
+  await p.evaluate(() => sessionStorage.removeItem('tg-promise-open')); await p.setViewport({ width: 700, height: 500 }); await go('/dashboard'); await p.waitForSelector('.pb-card');
+  await p.click('.pb-fold'); await p.waitForSelector('.pb-pill'); await p.click('.pb-pill'); await p.waitForSelector('.pb-card'); // opened by hand: the mouse now rests on the card
   const at = () => p.$$eval('.pb-dots button', (b) => b.findIndex((x) => x.getAttribute('aria-pressed') === 'true'));
   const shift = () => p.$eval('.pb-track', (e) => new DOMMatrix(getComputedStyle(e).transform).e / e.clientWidth);
   ok(await at() === 0, 'it starts on the first');
@@ -145,7 +151,7 @@ try {
   await sleep(1000); await p.screenshot({ path: `${OUT}/pop.png`, clip: { x: 0, y: 60, width: 640, height: 300 } });
   await sleep(1700);
   ok(await p.$$eval('.pb-tip > *', (e) => e.every((x) => getComputedStyle(x).opacity === '0')), 'after the pop the bar is back to normal');
-  await p.click('.pb-dots button:nth-of-type(3)'); await p.mouse.move(690, 490); await sleep(7000);
+  await p.click('.pb-dots button:nth-of-type(3)'); await sleep(7000);
   ok(await at() === 2 && Math.abs(await shift() + 2) < 0.01, 'a clicked dot slides to its promise and stays there');
   ok(await p.$$eval('.pb-slide', (s) => s.filter((x) => !x.inert).length) === 1, 'only the shown one can be read or reached');
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);

@@ -14,7 +14,7 @@ if (-not $Suites) {
     'back-e2e', 'conflict-e2e', 'mt5bal-e2e', 'readonly-e2e', 'pip-e2e', 'acct-e2e', 'ptable-e2e', 'propcharts-e2e', 'handoff-e2e', 'routes-check', 'idle-e2e', 'tags-e2e', 'pairs-e2e', 'english-e2e', 'notes-e2e', 'sizes-e2e', 'picker-e2e', 'promise-e2e', 'promise-ui-e2e', 'promise-sizes-e2e'
 }
 # Starting data some suites expect (on top of the rule set, which every suite gets).
-$pre = @{ 'ui-e2e' = @('preseed-ui.mjs'); 'phone-e2e' = @('seed100.mjs', 'seedjournal.mjs'); 'sizes-e2e' = @('seed100.mjs', 'seedjournal.mjs'); 'readonly-e2e' = @('seed100.mjs'); 'picker-e2e' = @('seed100.mjs'); 'routes-check' = @('seed100.mjs', 'seedjournal.mjs') }
+$pre = @{ 'promise-sizes-e2e' = @('seedprop.mjs', 'seedjournal.mjs'); 'ui-e2e' = @('preseed-ui.mjs'); 'phone-e2e' = @('seed100.mjs', 'seedjournal.mjs'); 'sizes-e2e' = @('seed100.mjs', 'seedjournal.mjs'); 'readonly-e2e' = @('seed100.mjs'); 'picker-e2e' = @('seed100.mjs'); 'routes-check' = @('seed100.mjs', 'seedjournal.mjs') }
 New-Item -ItemType Directory -Force $out | Out-Null
 $failed = @()
 foreach ($suite in $Suites) {   # note: PowerShell names are case-insensitive, so no $S / $s pairs here

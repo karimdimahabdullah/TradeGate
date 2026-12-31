@@ -1,15 +1,15 @@
 /* Saved weeks as cards (open one to edit); a random screenshot of the week as the thumbnail. */
-.week-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--space-4); }
+.week-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--space-5); padding: 6px 0; }
 .week-found { margin: 0; }
 .week-found:not(:empty) { margin-bottom: var(--space-3); }
-.week-card { position: relative; padding: 0; overflow: hidden; }
+.week-card { border-radius: 24px; } /* the glow: glow.css */
+.week-card .pb-glass { padding: 0; height: 100%; }
 .week-card-open { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .week-card-open img, .week-card-ph { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left; background: var(--surface-2); }
 .week-card-ph { display: grid; place-items: center; color: var(--text-3); }
 .week-card-ph .icon { width: 32px; height: 32px; }
 .week-card-t { display: grid; gap: 2px; padding: var(--space-3) var(--space-4) var(--space-4); font-size: 14px; }
 .week-card-t strong { font: 600 18px/1.2 var(--font-display); letter-spacing: -0.01em; }
-.week-card:hover { border-color: var(--accent); }
 .week-card-open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .week-card-pdf { position: absolute; top: 8px; right: 8px; }
 .new-journal { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }

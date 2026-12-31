@@ -43,7 +43,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     const promises = await readPromises(env);
     for (const pair of value as string[]) {
       const by = had.includes(pair) ? null : blockedPair(promises, pair, 'LIVE', now);
-      if (by) return Response.json({ error: `pairs: ${pair} can't be added. You promised: ${title(by.doc)}, until ${by.ends_at.slice(0, 10)}.` }, { status: 400 });
+      if (by) return Response.json({ error: `pairs: ${pair} can't be added. It goes against your probabilistic target: ${title(by.doc)}, until ${by.ends_at.slice(0, 10)}.` }, { status: 400 });
     }
   }
   // Drafts are ordered by the server's clock, not each device's (a phone running fast must not hide newer typing).

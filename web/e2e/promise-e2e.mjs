@@ -27,6 +27,8 @@ r = await send('/api/promises', 'POST', first);
 ok(r.ok, `gold promise locked ${r.ok ? '' : await r.text()}`);
 r = await send('/api/promises', 'POST', first);
 ok(r.ok && (await list()).length === 1, 'the same press sent again adds nothing');
+r = await send('/api/promises', 'POST', { ...first, doc: { kind: 'pairs', pairs: ['XAUUSD', 'EURUSD'] } });
+ok(r.status === 409 && /first try did get through.*Trade only XAUUSD/.test((await r.json()).error), 'changed after a lost answer: it says what is really locked');
 r = await send('/api/promises', 'POST', promise({ kind: 'pairs', pairs: ['EURUSD'] }));
 ok(r.status === 409, 'a second pairs promise is refused');
 const before = JSON.stringify(await list());
@@ -49,7 +51,7 @@ const until = (s) => p.waitForFunction((x) => document.body.innerText.includes(x
 const pick = (group, name) => p.evaluate((g, n) => [...document.querySelectorAll(`[role=radiogroup][aria-label="${g}"] button`)].find((b) => b.textContent === n).click(), group, name);
 const press = (name) => p.evaluate((n) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(n)).click(), name);
 const trades = async () => (await get('/api/trades')).trades.filter((t) => !t.deleted_at);
-const STOP = 'Your promise stopped this: Trade only XAUUSD';
+const STOP = 'Your probabilistic target stopped this: Trade only XAUUSD';
 const summary = () => p.$eval('.sec-h .sec-s', (e) => e.textContent);
 const synced = async (f) => { for (let i = 0; i < 40; i++) { const t = await trades(); if (f(t)) return t; await sleep(250); } return trades(); };
 try {
@@ -112,14 +114,22 @@ try {
     for (const [i, v] of [[0, '2000'], [1, '1990']]) { await boxes[i].click({ clickCount: 3 }); await boxes[i].type(v); }
     await press('Open trade');
   };
-  await openIt(); await until('Your promise stopped this: Enter only when');
+  await openIt(); await until('Your probabilistic target stopped this: Enter only when');
   ok(/Not ticked: E1, E2/.test(await text()), 'it says which rules are missing');
   ok(!(await text()).includes('Take anyway'), '"Take anyway" is not offered');
+  // a backtest that was opened, stepped back and switched to live is held to the promise like any other
+  await press('+ New'); await sleep(200); await pick('Mode', 'BACKTEST'); await press('Start checklist'); await synced((x) => x.length === 5);
+  await openIt(); await until('Take anyway'); await press('Take anyway'); await synced((x) => x.some((y) => y.mode === 'BACKTEST' && y.state === 'OPEN'));
+  await p.evaluate(() => [...document.querySelectorAll('.sec-h')].find((b) => b.textContent.includes('Trade details')).click()); await sleep(200); await press('Edit details'); await sleep(400);
+  await p.evaluate(() => document.querySelector('.sec-h').click()); await sleep(200); await pick('Mode', 'LIVE'); await sleep(400);
+  await openIt(); await until('Your probabilistic target stopped this: Enter only when');
+  ok(!(await text()).includes('Take anyway'), 'an opened backtest switched to live does not slip past it');
   // the same position in MT5, linked to this checklist: it was really taken
   const doc = { login: '1', position_id: '77', symbol: 'XAUUSD', direction: 'long', opened_at: new Date().toISOString(), open_price: 2000, sl: null, tp: null, lots: 1, closed_at: null, close_price: null, profit: null, pair: 'XAUUSD' };
   const at = new Date().toISOString();
   sql(`INSERT INTO mt5_positions (id, doc, trade_id, inbox, created_at, updated_at, synced_at) VALUES ('1-77', '${JSON.stringify(doc)}', '${mine.id}', 'open', '${at}', '${at}', '${at}')`);
   await p.goto(`${B}/overlay`, { waitUntil: 'networkidle0' }); await sleep(1500);
+  await p.evaluate(() => [...document.querySelectorAll('.tabs button')][1].click()); await sleep(300);
   await openIt(); await until('Take anyway'); await press('Take anyway');
   t = await synced((x) => x.find((y) => y.id === mine.id).state === 'OPEN');
   ok(t.find((x) => x.id === mine.id).state === 'OPEN', 'a trade MT5 already holds can always be opened');

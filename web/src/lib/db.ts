@@ -46,6 +46,7 @@ db.version(2).stores({
 db.version(3).stores({ challenges: 'id', challengeOutbox: 'id' });
 db.version(4).stores({ mt5: 'id, trade_id, inbox', mt5Outbox: 'id' });
 db.version(5).stores({ notes: 'id, trade_id, mt5_id, created_at', noteOutbox: 'id' });
+db.version(6).stores({ mt5: 'id, trade_id, inbox, opened_at' }); // the promise badge reads only positions since a promise began
 
 // Ask the browser not to evict IndexedDB under storage pressure (unsynced trades live here).
 void navigator.storage?.persist?.();

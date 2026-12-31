@@ -31,9 +31,9 @@ describe('parsePledgeDoc', () => {
     [{ kind: 'hours', days: [1], from: '17:00', to: '08:00' }], [{ kind: 'hours', days: [1], from: '25:00', to: '26:00' }],
     [{ kind: 'own', text: '  ' }], [{ kind: 'own', text: 'x'.repeat(201) }], [{ kind: 'nope' }], [null],
   ])('refuses %j', (x) => expect(() => parsePledgeDoc(x)).toThrow());
-  it.each(['make $500', 'win 60%', 'earn 1000 a month', 'reach 10R', 'profit every week'])('refuses the target "%s"', (text) =>
+  it.each(['make $500', 'win 60%', 'earn 1000 a month', 'reach 10R', 'profit every week', 'win at least 5 trades'])('refuses the target "%s"', (text) =>
     expect(() => parsePledgeDoc({ kind: 'own', text })).toThrow(/result/));
-  it.each(['risk at most 1%', 'read my journal every Sunday', 'wait for the 4H close'])('allows the action "%s"', (text) =>
+  it.each(['risk at most 1%', 'read my journal every Sunday', 'wait for the 4H close', 'stop trading for the day when I hit 2% loss', 'make at most 2 trades a day and risk 1%', 'after a win wait 30 minutes', 'no new trade once I hit -2R', 'never move my take profit'])('allows the action "%s"', (text) =>
     expect(parsePledgeDoc({ kind: 'own', text: ` ${text} ` })).toEqual({ kind: 'own', text }));
 });
 
@@ -82,8 +82,21 @@ describe('blocking', () => {
     const two = p({ kind: 'daily', max: 2 });
     const first = trade({ state: 'OPEN', opened_at: '2027-01-05T01:00:00.000Z' });
     expect(blockedEntry([two], trade(), { ...ctx, trades: [first] }, NOW)).toBeNull();
-    expect(blockedEntry([two], trade(), { ...ctx, trades: [first], mt5: [pos()] }, NOW)).toBe(two);
-    expect(blockedEntry([two], trade(), { ...ctx, trades: [first], mt5: [pos()] }, '2027-01-06T00:00:00.000Z')).toBeNull();
+    expect(blockedEntry([two], trade(), { ...ctx, trades: [first], mt5: [pos({ direction: 'short' })] }, NOW)).toBe(two);
+    expect(blockedEntry([two], trade(), { ...ctx, trades: [first], mt5: [pos({ direction: 'short' })] }, '2027-01-06T00:00:00.000Z')).toBeNull();
+  });
+  it('a position MT5 already holds never counts against its own checklist, and only once', () => {
+    const one = p({ kind: 'daily', max: 1 });
+    const mine = trade({ created_at: '2027-01-05T04:00:00.000Z' });
+    expect(blockedEntry([one], mine, { ...ctx, mt5: [pos()] }, NOW)).toBeNull();
+    const taken = trade({ state: 'OPEN', opened_at: NOW }); // that position, already opened by hand from another checklist
+    expect(blockedEntry([one], mine, { ...ctx, trades: [taken], mt5: [pos()] }, NOW)).toBe(one);
+  });
+  it('holds a checklist started just after locking, on a device whose clock is 3 minutes slow', () => {
+    const rules = p({ kind: 'rules' });
+    const t = trade({ created_at: '2027-01-03T23:58:00.000Z' });
+    expect(blockedEntry([rules], t, { ...ctx, missing: ['E1'] }, NOW)).toBe(rules);
+    expect(breaks(rules, [{ ...t, state: 'OPEN', opened_at: NOW, override: true }], [])).toBe(1);
   });
   it('rules: blocks an entry with a missing rule', () => {
     const rules = p({ kind: 'rules' });

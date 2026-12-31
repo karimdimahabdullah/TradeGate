@@ -1,10 +1,11 @@
 // The promise badge: a glowing glass card at the top of every page that folds to a pill, and the seal in the overlay.
 import { BadgeCheck, ChevronUp, Plus } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { db } from '../../lib/db';
 import { useLive } from '../../lib/live';
 import { fmtDay, pledgeFlash, usePledges } from '../../lib/pledges';
 import { breaks, isActive, MAX_ACTIVE, shortTitle, title, type Pledge } from '../../shared/pledge';
+import { FlowBar } from '../Glow';
 import { PromiseDialog } from './PromiseDialog';
 import './promise.css';
 
@@ -52,26 +53,27 @@ export function PromiseBadge() {
   });
   const [open, setOpen] = useState(() => until > Date.now());
   const [held, setHeld] = useState(false); // pointed at, touched or focused: never folds under your hand
+  const [focused, setFocused] = useState(false); // by keyboard: also holds the cards still. The mouse does not: it already rests here after opening
   const [adding, setAdding] = useState(false);
   const [byKey, setByKey] = useState(false); // opened or folded from the keyboard: the focus moves to the button that replaces this one
   const has = !!all?.length;
   useEffect(() => { if (has) sessionStorage.setItem(UNTIL, String(until)); }, [has, until]);
   useEffect(() => {
-    if (!open || held || adding) return;
-    const t = setTimeout(() => setOpen(false), Math.max(0, until - Date.now()));
+    if (!open || held || focused || adding) return;
+    const t = setTimeout(() => { setByKey(false); setOpen(false); }, Math.max(0, until - Date.now()));
     return () => clearTimeout(t);
-  }, [open, held, adding, until]);
+  }, [open, held, focused, adding, until]);
   if (!all) return null;
   const list = shown(all, now);
-  const show = (on: boolean, key = false) => { setByKey(key); setOpen(on); setHeld(false); setUntil(on ? Date.now() + OPEN_MS : 0); };
+  const show = (on: boolean, key = false) => { setByKey(key); setOpen(on); setHeld(false); setFocused(false); setUntil(on ? Date.now() + OPEN_MS : 0); };
   const dialog = adding && <PromiseDialog active={all.filter((p) => isActive(p, new Date().toISOString()))} onClose={() => setAdding(false)} onLocked={() => show(true)} />;
   if (!list.length) return <div className="pb"><button className="pb-pill" onClick={() => setAdding(true)}><BadgeCheck className="icon" aria-hidden />Set a promise</button>{dialog}</div>;
   return (
     <div className="pb">
       {open || flash ? (
         <div onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHeld(true); }} onPointerDown={(e) => { if (e.pointerType !== 'mouse') setUntil(Date.now() + OPEN_MS); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHeld(false); }}
-          onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); /* keyboard only: a tapped dot keeps the focus on a phone */ }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false); }}>
-          <Card list={list} now={now} flash={flash} auto={!held && !adding && !flash} focusFold={byKey} onFold={(key) => show(false, key)} onAdd={list.filter((p) => isActive(p, new Date(now).toISOString())).length < MAX_ACTIVE ? () => setAdding(true) : undefined} />
+          onFocus={(e) => { if (e.target.matches(':focus-visible')) setFocused(true); /* keyboard only: a tapped dot keeps the focus on a phone */ }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}>
+          <Card list={list} now={now} flash={flash} auto={!focused && !adding && !flash} focusFold={byKey} onFold={(key) => show(false, key)} onAdd={list.filter((p) => isActive(p, new Date(now).toISOString())).length < MAX_ACTIVE ? () => setAdding(true) : undefined} />
         </div>
       ) : (
         <button className="pb-pill is-set" autoFocus={byKey} aria-expanded={false} aria-label={`Your promises: ${title(list[0].doc)}${list.length > 1 ? ` and ${list.length - 1} more` : ''}`} onClick={(e) => show(true, e.detail === 0)}>
@@ -86,8 +88,7 @@ export function PromiseBadge() {
 }
 
 /** Overlay: a glowing seal among the header buttons. The card shows under the header on a click, or when a promise stops something. */
-export function usePromiseSeal() {
-  const all = usePledges();
+export function usePromiseSeal(all: Pledge[] | undefined) {
   const now = useNow();
   const flash = useFlash();
   const [open, setOpen] = useState(false);
@@ -99,7 +100,7 @@ export function usePromiseSeal() {
         <BadgeCheck className="icon" aria-hidden />
       </button>
     ),
-    card: (open || flash) && <div className="pb pb-ov"><Card list={list} now={now} flash={flash} onFold={open ? () => setOpen(false) : undefined} /></div>,
+    card: (open || flash) && <div className="pb pb-ov"><Card list={list} now={now} flash={flash} auto={!flash} onFold={open ? () => setOpen(false) : undefined} /></div>,
   };
 }
 
@@ -117,11 +118,13 @@ function Card({ list, now, flash, auto, focusFold, onFold, onAdd }: { list: Pled
     const t = setTimeout(() => go(nextId), STEP_MS);
     return () => clearTimeout(t);
   }, [auto, chosen, nextId, list.length]);
-  const trades = useLive(() => db.trades.toArray(), []);
-  const mt5 = useLive(() => db.mt5.toArray(), []);
+  // Only what happened since the oldest promise began, not years of history: this runs on every page.
+  const since = new Date(Math.min(...list.map((p) => Date.parse(p.starts_at))) - 5 * 60_000).toISOString();
+  const trades = useLive(() => db.trades.where('updated_at').aboveOrEqual(since).toArray(), [since]);
+  const mt5 = useLive(() => db.mt5.where('opened_at').aboveOrEqual(since).toArray(), [since]);
   const n = list.length;
   return (
-    <section className={`pb-card${flash ? ' is-flash' : ''}`} aria-label="Your promises">
+    <section className={`glow pb-card${flash ? ' is-flash' : ''}`} aria-label="Your promises">
       <span className="pb-rim" aria-hidden />
       <div className="pb-glass">
         <div className="pb-view">
@@ -146,11 +149,6 @@ function Card({ list, now, flash, auto, focusFold, onFold, onAdd }: { list: Pled
   );
 }
 
-// What pops out where the bar arrives: x, y, turn, colour, star or dot. Not for a broken promise.
-const SPARKS: [number, number, number, string, boolean][] = [
-  [-30, -20, -80, 'var(--pb-gold)', true], [-13, -31, 50, 'var(--accent)', false], [7, -34, 140, 'var(--gain)', true], [25, -25, 90, 'var(--pb-gold)', false], [36, -7, 160, 'var(--accent)', true],
-  [30, 15, -60, 'var(--gain)', false], [13, 25, 120, 'var(--pb-gold)', true], [-9, 26, -140, 'var(--accent)', false], [-27, 14, 100, 'var(--gain)', false],
-];
 function Slide({ p, now, broken, on, stopped }: { p: Pledge; now: number; broken: number; on: boolean; stopped: boolean }) {
   const running = isActive(p, new Date(now).toISOString());
   const done = Math.min(100, Math.max(0, ((now - Date.parse(p.starts_at)) / (Date.parse(p.ends_at) - Date.parse(p.starts_at))) * 100));
@@ -160,12 +158,9 @@ function Slide({ p, now, broken, on, stopped }: { p: Pledge; now: number; broken
       <div className="pb-main">
         <p className="pb-t">{title(p.doc)}</p>
         <p className="pb-s">{running ? <><strong>{daysLeft(p, now)} left</strong> · until {fmtDay(p.ends_at)}</> : <><strong>Completed</strong> · {fmtDay(p.ends_at)}</>}</p>
-        <div className="pb-bar" aria-hidden style={{ '--to': `max(5px, ${done}%)` } as CSSProperties}>
-          <span><i /></span>
-          <div className="pb-tip"><em />{!broken && <>{SPARKS.map(([x, y, turn, color, star], k) => <i key={k} className={star ? 'is-star' : ''} style={{ '--x': `${x}px`, '--y': `${y}px`, '--r': `${turn}deg`, background: color } as CSSProperties} />)}<b /></>}</div>
-        </div>
+        <FlowBar value={done} pop={!broken} />
         <p className="pb-s">{p.doc.kind === 'own' ? 'Reminder only' : broken ? <span className="bad">Broken {broken} {broken === 1 ? 'time' : 'times'}</span> : running ? 'Kept so far' : 'Kept all the way'}</p>
-        {stopped && <p className="pb-stop" role="alert">Blocked: this goes against your promise.</p>}
+        {stopped && <p className="pb-stop" role="alert">Blocked: this goes against your probabilistic target.</p>}
       </div>
     </div>
   );

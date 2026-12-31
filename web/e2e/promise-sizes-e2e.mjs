@@ -13,9 +13,10 @@ const SIZES = [['small fold', 280, 653], ['iPhone SE 1', 320, 568], ['fold outsi
   ['small sideways', 568, 320], ['phone sideways', 844, 390], ['small tablet', 600, 960], ['fold open', 717, 512], ['tablet', 768, 1024], ['tablet sideways', 1180, 820]];
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
 /** What does not fit: sideways scroll, cut text, controls off the screen's sides or too small to tap. */
-const faults = (p, root) => p.evaluate((root) => {
-  const out = []; const w = document.documentElement.clientWidth;
-  if (document.documentElement.scrollWidth > innerWidth) out.push(`page scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}`);
+const faults = (p, root) => p.evaluate((root, w) => { // w = the phone's real width: a mobile browser widens innerWidth to whatever overflows
+  const out = [];
+  if (document.documentElement.scrollWidth > w) out.push(`page is ${document.documentElement.scrollWidth - w} px too wide`);
+  for (const e of document.querySelectorAll('.page-h button')) if (e.checkVisibility() && e.getBoundingClientRect().right > w) out.push(`"${(e.getAttribute('aria-label') ?? e.textContent).slice(0, 25)}" leaves the screen`);
   for (const e of document.querySelectorAll(`${root} :is(button, select, input, textarea, p, dd, h2)`)) {
     if (e.closest('[inert]') || !e.checkVisibility()) continue;
     const r = e.getBoundingClientRect(), name = (e.getAttribute('aria-label') ?? e.textContent).slice(0, 25);
@@ -23,8 +24,10 @@ const faults = (p, root) => p.evaluate((root) => {
     if (e.matches('p, dd, h2') && e.scrollWidth > e.clientWidth + 1) out.push(`"${name}" is cut`);
     if (e.matches('button, select') && (r.width < 24 || r.height < 24)) out.push(`"${name}" is too small (${Math.round(r.width)}x${Math.round(r.height)})`);
   }
+  for (const k of document.querySelectorAll('.pcard-kpis > div')) if (k.scrollWidth > k.clientWidth + 1) out.push(`"${k.textContent.slice(0, 20)}" runs into the next figure`);
+  for (const g of document.querySelectorAll('.glow')) { const a = g.getBoundingClientRect(), b = g.querySelector('.pb-glass').getBoundingClientRect(); if (Math.abs(a.width - b.width) + Math.abs(a.height - b.height) > 2) out.push('a box does not fill its glowing frame'); }
   return out;
-}, root);
+}, root, p.viewport().width);
 const press = (p, t) => p.evaluate((t) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim().startsWith(t)).at(-1).click(), t);
 async function check([name, width, height]) {
   const c = await browser.createBrowserContext(); const p = await c.newPage(); const bad = [];
@@ -47,6 +50,20 @@ async function check([name, width, height]) {
     bad.push(...(await faults(p, '.pb-ov')));
     const seal = await p.$eval('.pb-seal', (e) => [e.offsetWidth, e.offsetHeight]); if (seal[0] !== seal[1]) bad.push(`seal is not round (${seal})`);
     await p.screenshot({ path: `${OUT}/${width}x${height}-overlay.png` });
+    // the prop firm cards share the design
+    await p.goto(`${B}/prop`, { waitUntil: 'networkidle0' }); await p.waitForFunction(() => document.querySelectorAll('.pcard').length === 4, { timeout: 15000 }); await sleep(300);
+    bad.push(...(await faults(p, '.pcard')));
+    const tones = await p.$$eval('.pcard', (c) => c.map((x) => x.className.match(/tone-\w+/)?.[0] ?? 'accent').sort().join());
+    if (tones !== 'accent,tone-bad,tone-ok,tone-warn') bad.push(`prop glow colours: ${tones}`);
+    if (await p.$$eval('.pcard', (c) => c.filter((x) => x.querySelector('.is-star')).length) !== 3) bad.push('stars belong on every account but the failed one');
+    await p.screenshot({ path: `${OUT}/${width}x${height}-prop.png`, fullPage: true });
+    await p.evaluate(() => [...document.querySelectorAll('.pcard-link')].find((a) => a.textContent.includes('Low buffer')).click()); await p.waitForSelector('.pw'); await sleep(200);
+    bad.push(...(await faults(p, '.pw'))); await p.screenshot({ path: `${OUT}/${width}x${height}-account.png`, fullPage: true });
+    await p.goto(`${B}/journal`, { waitUntil: 'networkidle0' }); await p.waitForSelector('.week-card'); await sleep(200);
+    bad.push(...(await faults(p, '.week-card')));
+    const moving = await p.evaluate(() => new Set(document.getAnimations({ subtree: true }).filter((a) => a.effect.target.closest('.week-card')).map((a) => a.effect.target.closest('.week-card'))).size);
+    if (moving) bad.push(`${moving} journal cards move by themselves`);
+    await p.screenshot({ path: `${OUT}/${width}x${height}-journal.png` });
   } catch (e) { bad.push(e.message); await p.screenshot({ path: `${OUT}/${width}x${height}-fail.png` }).catch(() => {}); }
   ok(!bad.length, `${name} ${width}x${height}${bad.length ? `: ${[...new Set(bad)].join('; ')}` : ''}`);
   await c.close();

@@ -17,6 +17,7 @@ import { FixEnglish, SearchBox, useBackCloses } from '../controls';
 import { Placeholder, Shell } from '../Shell';
 import { Formatted, RichText } from '../RichText';
 import '../trades.css'; // .deleted list, shared with the trades page
+import '../glow.css';
 import './journal.css';
 
 const TOUCH = matchMedia('(pointer: coarse)').matches; // phone: no Ctrl+V or drag-and-drop
@@ -151,7 +152,9 @@ function WeekCard({ week, trades, onOpen }: { week: Week; trades: Trade[]; onOpe
     try { await downloadWeekPdf(week, trades); } finally { setBusy(false); }
   };
   return (
-    <article className="card week-card">
+    <article className="glow is-quiet week-card">
+      <span className="pb-rim" aria-hidden />
+      <div className="pb-glass">
       <button className="week-card-open" onClick={onOpen} aria-label={`Open week ${week.number}, ${range}`}>
         {thumb && url ? <img src={url} alt="" loading="lazy" /> : <span className="week-card-ph" aria-hidden><BookOpenText className="icon" /></span>}
         <span className="week-card-t">
@@ -163,6 +166,7 @@ function WeekCard({ week, trades, onOpen }: { week: Week; trades: Trade[]; onOpe
       <button className="btn btn-sm week-card-pdf" onClick={() => void pdf()} disabled={busy} aria-label={`Download week ${week.number} as PDF`}>
         <FileDown className="icon" aria-hidden />{busy ? '…' : 'PDF'}
       </button>
+      </div>
     </article>
   );
 }

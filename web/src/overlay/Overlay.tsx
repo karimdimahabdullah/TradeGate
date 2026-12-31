@@ -175,6 +175,7 @@ function useDraftSync(win: Window, trade: Trade | undefined, det: Det, ex: Ex, d
 }
 
 function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick: () => void } | null }) {
+  const pledges = usePledges(win); // first: this tiny read must not queue behind years of trades and MT5 positions
   const rs = useRules();
   const pairs = usePairs();
   const allTradesQ = useLive(() => db.trades.toArray(), []);
@@ -197,8 +198,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     [challengesQ, allTradesQ, mt5Q, hour]);
   const isActive = (id: string) => evals.get(id)?.status === 'ACTIVE';
   // Promises: a LIVE checklist can't start on, or move to, a pair outside a pairs promise.
-  const pledges = usePledges();
-  const { seal, card: promiseCard } = usePromiseSeal();
+  const { seal, card: promiseCard } = usePromiseSeal(pledges);
   const lockedPair = (pair: string, m: Mode = trade?.mode ?? setup.mode) => blockedPair(pledges ?? [], pair, m, new Date().toISOString());
   const free = pairs.filter((p) => !lockedPair(p, setup.mode));
   const setupPair = free.includes(setup.pair) ? setup.pair : free[0] ?? pairs[0]; // follows the editable pair list
@@ -322,7 +322,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     const by = moved ? lockedPair(pair, m) : null;
     if (by) return setError(flashPledge(by));
     setSetup((s) => ({ ...s, ...p }));
-    if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p }));
+    // A backtest becoming a live trade starts afresh: keeping its old start or entry time would let it slip past the promises.
+    const fresh = trade?.mode === 'BACKTEST' && m === 'LIVE' ? { created_at: now(), opened_at: null } : {};
+    if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p, ...fresh }));
   };
   const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(() => patchTrade(trade.id, f));
   // Open, Close and Log below also go through patchTrade: they build on the stored trade, so a tag tapped at the same moment is kept.

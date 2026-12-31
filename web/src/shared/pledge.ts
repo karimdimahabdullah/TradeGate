@@ -23,9 +23,11 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 // Money and results are left to chance, so they can't be promised. A word check: it catches the obvious wordings only.
 const RESULT = [
   /\b(win[\s-]?rate|(?<!take[\s-])profit|profitable|payout|earn)\b/i,
-  /\bwin\b.*\d/i,
+  /\bwin\s+(at least |more than |over )?\d/i,
   /\b(make|gain|reach|grow|get|hit|double)\b.*([$€£₵]\s*\d|\d\s*(%|r\b|usd\b|dollars?\b|percent\b))/i,
 ];
+const LIMIT = /\b(loss|losses|lose|losing|risk|drawdown|down)\b|-\s*\d/i; // "stop when I hit 2% loss" is something you do
+const isResult = (text: string) => !LIMIT.test(text) && RESULT.some((re) => re.test(text));
 
 /** Validates untrusted input. */
 export function parsePledgeDoc(input: unknown): PledgeDoc {
@@ -49,7 +51,7 @@ export function parsePledgeDoc(input: unknown): PledgeDoc {
     case 'own': {
       const text = typeof o.text === 'string' ? o.text.trim() : '';
       if (!text || text.length > MAX_TEXT) throw new Error(`Write your promise in up to ${MAX_TEXT} characters.`);
-      if (RESULT.some((re) => re.test(text))) throw new Error('That is about money or a result, which nobody controls. Promise something you do.');
+      if (isResult(text)) throw new Error('That is about money or a result, which nobody controls. Promise something you do.');
       return { kind: 'own', text };
     }
     default: throw new Error('Unknown kind of promise.');
@@ -155,26 +157,37 @@ const offPair = (d: PledgeDoc, pair: string) => d.kind === 'pairs' && !d.pairs.i
 const offHours = (d: PledgeDoc, at: string) =>
   d.kind === 'hours' && (!d.days.includes(new Date(at).getUTCDay()) || at.slice(11, 16) < d.from || at.slice(11, 16) > d.to);
 
+const SLACK_MS = 5 * 60_000; // device clocks may run this far behind the server's
+/** Started before the promise was locked: not held to it. */
+const older = (p: Pledge, t: Trade) => Date.parse(t.created_at) < Date.parse(p.starts_at) - SLACK_MS;
+
 export const blockedPair = (ps: Pledge[], pair: string, mode: Mode, now: string): Pledge | null =>
   (mode === 'LIVE' && ps.find((p) => isActive(p, now) && offPair(p.doc, pair))) || null;
 
 interface Entry { pair: string; at: string; override: boolean }
 /** Live trades really entered while the promise ran. A position and its trade are one entry; checklists older than the promise are left out. */
 function entries(p: Pledge, trades: Trade[], mt5: Mt5Doc[]): Entry[] {
-  const during = (at: string | null): at is string => !!at && at >= p.starts_at && at < p.ends_at;
   const live = trades.filter((t) => t.mode === 'LIVE' && !t.deleted_at);
   const ids = new Set(live.map((t) => t.id));
   return [
-    ...live.filter((t) => t.created_at >= p.starts_at && during(t.opened_at)).map((t) => ({ pair: t.pair, at: t.opened_at!, override: t.override })),
-    ...mt5.filter((m) => !(m.trade_id && ids.has(m.trade_id)) && during(m.opened_at)).map((m) => ({ pair: m.pair, at: m.opened_at, override: false })),
+    ...live.filter((t) => !older(p, t) && !!t.opened_at && t.opened_at < p.ends_at).map((t) => ({ pair: t.pair, at: t.opened_at!, override: t.override })),
+    ...mt5.filter((m) => !(m.trade_id && ids.has(m.trade_id)) && m.opened_at >= p.starts_at && m.opened_at < p.ends_at).map((m) => ({ pair: m.pair, at: m.opened_at, override: false })),
   ];
+}
+
+/** MT5 holds a position that can only be this checklist's, though the import has not linked them (it links within 4 hours). */
+function inMt5(t: Trade, trades: Trade[], mt5: Mt5Doc[]): boolean {
+  const fits = (x: { pair: string; direction: string; opened_at: string | null }) => x.pair === t.pair && x.direction === t.direction && !!x.opened_at && x.opened_at >= t.created_at;
+  const free = mt5.filter((m) => !m.trade_id && m.inbox !== 'dismissed' && fits(m)).length;
+  const others = trades.filter((x) => x.id !== t.id && x.mode === 'LIVE' && !x.deleted_at && fits(x) && !mt5.some((m) => m.trade_id === x.id)).length; // opened by hand: one position each
+  return free > others;
 }
 
 /** The promise that stops this entry, if any. `linked` = MT5 already holds the position: a real trade is never refused. */
 export function blockedEntry(ps: Pledge[], t: Trade, ctx: { missing: string[]; linked: boolean; trades: Trade[]; mt5: Mt5Doc[] }, now: string): Pledge | null {
-  if (t.mode !== 'LIVE' || ctx.linked || t.opened_at) return null; // opened_at: stepped back to correct a trade that was already taken
+  if (t.mode !== 'LIVE' || ctx.linked || t.opened_at || inMt5(t, ctx.trades, ctx.mt5)) return null; // opened_at: stepped back to correct a trade that was already taken
   return ps.find((p) => {
-    if (!isActive(p, now) || t.created_at < p.starts_at) return false;
+    if (!isActive(p, now) || older(p, t)) return false;
     if (p.doc.kind === 'rules') return ctx.missing.length > 0;
     if (p.doc.kind === 'daily') return entries(p, ctx.trades.filter((x) => x.id !== t.id), ctx.mt5).filter((e) => e.at.slice(0, 10) === now.slice(0, 10)).length >= p.doc.max;
     return offPair(p.doc, t.pair) || offHours(p.doc, now);

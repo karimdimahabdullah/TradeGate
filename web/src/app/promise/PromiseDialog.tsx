@@ -54,7 +54,6 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
   const convert = async () => {
     setAsking(true); setErr(''); setMade(null);
     try {
-      parsePledgeDoc({ kind: 'own', text });
       const c = await convertWords(text);
       setMade({ ...c, from: text.trim() });
       const name = (Object.keys(LENGTHS) as LengthName[]).find((k) => c.length && LENGTHS[k] === c.length);
@@ -143,7 +142,7 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
           <dl>
             <dt>Ends</dt><dd><strong>{fmtDay(check.ends)}, {check.ends.slice(11, 16)} UTC</strong></dd>
             <dt>The app will block</dt><dd>{blocksText(check.doc)}</dd>
-            {check.doc.kind !== 'own' && <><dt>Never blocked</dt><dd>Backtests, closing and logging your trades, and anything MT5 sends. A trade taken in MT5 against this promise is still recorded and shows as broken.</dd></>}
+            {check.doc.kind !== 'own' && <><dt>Never blocked</dt><dd>Backtests, closing and logging your trades, and anything MT5 sends. A trade taken in MT5 against this probabilistic target is still recorded and shows as broken.</dd></>}
             {caution(check.doc) && <><dt>Good to know</dt><dd>{caution(check.doc)}</dd></>}
             {active.length > 0 && <><dt>Already locked: does the new one fit with these?</dt><dd>{active.map((p) => <div key={p.id}>{title(p.doc)}, until {fmtDay(p.ends_at)}</div>)}</dd></>}
           </dl>

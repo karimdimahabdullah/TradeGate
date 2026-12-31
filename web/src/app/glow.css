@@ -1,0 +1,58 @@
+/* The glowing glass card, shared by the promise badge and the prop firm cards (Glow.tsx). Its colour is --tone.
+   Only opacity and transform move, so phones keep up. No accent colour inside the glass: amber behind dark glass turns olive,
+   so the colour stays on the rim and around the card. */
+.glow { --tone: var(--accent); --tone-fill: var(--accent-fill); --on-tone: var(--on-accent); position: relative; isolation: isolate; }
+.tone-accent { --tone: var(--accent); }
+.tone-ok { --tone: var(--gain); --tone-fill: var(--gain-fill); --on-tone: #fff; }
+.tone-warn { --tone: var(--warn); --tone-fill: var(--warn-fill); --on-tone: #fff; }
+.tone-bad { --tone: var(--loss); --tone-fill: var(--loss-fill); --on-tone: #fff; }
+.glow::before { content: ''; position: absolute; z-index: -1; inset: 2px; border-radius: inherit; background: var(--tone); filter: blur(20px); opacity: 0.32; }
+.pb-rim { position: absolute; inset: 0; z-index: 1; border-radius: inherit; padding: 1.5px; overflow: hidden; pointer-events: none;
+  background: color-mix(in srgb, var(--tone) 35%, transparent); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.pb-rim::before { content: ''; position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; translate: -50% -50%;
+  background: conic-gradient(transparent 0 62%, var(--tone) 80%, #fff 88%, transparent 92%); }
+.pb-glass { position: relative; isolation: isolate; padding: 16px; overflow: hidden; border-radius: inherit;
+  background: linear-gradient(135deg, var(--glass), var(--card)), var(--bg); box-shadow: var(--shine); }
+.pb-glass::after { content: ''; position: absolute; z-index: -1; /* behind the text, or it washes it out */ inset: -40% auto -40% 0; width: 34%; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--pb-light), transparent); }
+.glow { --pb-light: color-mix(in srgb, var(--tone) 17%, transparent); --pb-gold: #f0a91b; }
+[data-theme='dark'] .glow { --pb-light: rgb(255 255 255 / 0.13); }
+.pb-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--tone-fill); color: var(--on-tone); box-shadow: 0 4px 16px color-mix(in srgb, var(--tone) 45%, transparent); }
+.pb-mark .icon { width: 24px; height: 24px; }
+.pb-bar { position: relative; height: 5px; margin: 8px 0 6px; border-radius: 999px; background: var(--clear); }
+.pb-bar span { display: block; height: 100%; border-radius: inherit; overflow: hidden; }
+.pb-bar span i { display: block; height: 100%; border-radius: inherit; background: var(--tone); transform: translateX(calc(-100% + var(--to))); }
+/* The tip rides at the end of the bar (a full-width layer moved by the same amount); everything on it is only visible while it moves */
+.pb-tip { position: absolute; inset: 0; pointer-events: none; transform: translateX(var(--to)); }
+.pb-tip > * { position: absolute; left: 0; top: 50%; opacity: 0; }
+.pb-tip em { width: 12px; height: 12px; margin: -6px -8px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 14px 4px color-mix(in srgb, var(--tone) 60%, transparent); }
+.pb-tip b { width: 44px; height: 44px; margin: -22px; border: 2px solid var(--tone); border-radius: 50%; }
+.pb-tip i { width: 6px; height: 6px; margin: -3px; border-radius: 50%; }
+.pb-tip .is-star { width: 12px; height: 12px; margin: -6px; border-radius: 0; clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); }
+
+/* Every card but the promise badge: a light, still glow; the moving light only on the one you point at or tab to (the user's pick) */
+.glow.is-quiet::before { animation: none; opacity: 0.15; transition: opacity 200ms; }
+.glow.is-quiet:is(:hover, :focus-within)::before { opacity: 0.26; }
+.is-quiet .pb-rim { background: color-mix(in srgb, var(--tone) 24%, transparent); }
+.is-quiet:not(:hover, :focus-within) .pb-rim::before, .is-quiet:not(:hover, :focus-within) .pb-glass::after { animation: none; }
+.is-quiet:not(:hover, :focus-within) .pb-rim::before { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .glow::before { animation: pb-breathe 4s ease-in-out infinite alternate; }
+  .pb-rim::before { animation: pb-spin 7s linear infinite; }
+  .pb-glass::after { animation: pb-sweep 5.5s ease-in-out 700ms infinite; }
+  /* The bar flows from the start to today, then the pop (its delay = the flow's delay + length) */
+  .is-on .pb-bar span i { animation: pb-flow 1200ms cubic-bezier(0.35, 0, 0.2, 1) 350ms backwards; }
+  .is-on .pb-tip { animation: pb-ride 1200ms cubic-bezier(0.35, 0, 0.2, 1) 350ms backwards; }
+  .is-on .pb-tip em { animation: pb-glow 1700ms ease-out 350ms; }
+  .is-on .pb-tip b { animation: pb-ring 800ms ease-out 1480ms; }
+  .is-on .pb-tip i { animation: pb-spark 1150ms cubic-bezier(0.15, 0.8, 0.3, 1) 1480ms; }
+  @keyframes pb-flow { from { transform: translateX(-100%); } }
+  @keyframes pb-ride { from { transform: none; } }
+  @keyframes pb-glow { 0% { opacity: 0; transform: scale(0.5); } 15%, 60% { opacity: 1; transform: none; } 72% { opacity: 1; transform: scale(1.7); } 100% { opacity: 0; transform: scale(0.6); } }
+  @keyframes pb-ring { from { opacity: 1; transform: scale(0.15); } to { opacity: 0; transform: scale(1.25); } }
+  @keyframes pb-spark { 0% { opacity: 1; transform: scale(0.2); } 55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), calc(var(--y) * 1.15 + 9px)) rotate(calc(var(--r) * 1.6)) scale(0.4); } }
+  @keyframes pb-breathe { from { opacity: 0.2; transform: scale(0.985); } to { opacity: 0.5; transform: scale(1.012); } }
+  @keyframes pb-spin { to { transform: rotate(1turn); } }
+  @keyframes pb-sweep { 0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; } 12% { opacity: 1; } 45%, 100% { transform: translateX(420%) skewX(-18deg); opacity: 0; } }
+}

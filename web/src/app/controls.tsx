@@ -71,7 +71,7 @@ export function Seg<T extends string>({ label, options, value, onPick, locked }:
     <div className="field" role="radiogroup" aria-label={label}>
       <span>{label}</span>
       <div className="seg">
-        {options.map((o) => <button key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{locked?.(o) && <Lock className="icon seg-lock" aria-label="Locked by your promise:" />}{o}</button>)}
+        {options.map((o) => <button type="button" key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{locked?.(o) && <Lock className="icon seg-lock" aria-label="Locked by your probabilistic target:" />}{o}</button>)}
       </div>
     </div>
   );

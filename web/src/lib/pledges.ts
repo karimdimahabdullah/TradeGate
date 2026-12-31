@@ -11,20 +11,23 @@ const REFRESH_MS = 5 * 60_000; // the overlay can stay open for days
 async function pull() {
   try {
     const r = await fetch('/api/promises', { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
-    if (isJson(r)) await db.meta.put({ key: KEY, value: JSON.stringify((await r.json()).promises) });
+    if (!isJson(r)) return;
+    const value = JSON.stringify((await r.json()).promises);
+    if ((await db.meta.get(KEY))?.value !== value) await db.meta.put({ key: KEY, value }); // unchanged: nothing redraws
   } catch { /* offline: the copy on this device still counts */ }
 }
 
-/** Every promise, ended ones too (see isActive). undefined until this device's copy is read. */
-export function usePledges(): Pledge[] | undefined {
+/** Every promise, ended ones too (see isActive). `win` = the window it is shown in: the pop-out stays visible while its main tab is hidden behind MT5. undefined until this device's copy is read. */
+export function usePledges(win: Window = window): Pledge[] | undefined {
   const row = useLive(() => db.meta.get(KEY).then((r) => r ?? null), []);
   useEffect(() => {
-    const load = () => { if (!document.hidden) void pull(); };
+    const doc = win.document;
+    const load = () => { if (!doc.hidden) void pull(); };
     load();
     const t = setInterval(load, REFRESH_MS);
-    document.addEventListener('visibilitychange', load);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', load); };
-  }, []);
+    doc.addEventListener('visibilitychange', load);
+    return () => { clearInterval(t); doc.removeEventListener('visibilitychange', load); };
+  }, [win]);
   return row === undefined ? undefined : row ? (JSON.parse(row.value) as Pledge[]) : [];
 }
 
@@ -36,8 +39,18 @@ export async function addPledge(id: string, doc: PledgeDoc, length: Length, expe
   } catch {
     throw new Error('No answer from the server. Check your connection and press Lock again: it will not be set twice.');
   }
-  if (!isJson(res)) throw new Error(res.status === 400 || res.status === 409 ? (await res.json()).error : 'Could not lock it: sign in again and retry.');
-  await pull();
+  if (!isJson(res)) {
+    if (res.status === 409) void pull(); // something is locked that this device may not show yet
+    throw new Error(res.status === 400 || res.status === 409 ? (await res.json()).error : 'Could not lock it: sign in again and retry.');
+  }
+  // Kept from this answer, not from a second request that can fail: it must show and block here at once.
+  const { promise } = (await res.json()) as { promise: Pledge };
+  await db.transaction('rw', db.meta, async () => {
+    const row = await db.meta.get(KEY);
+    const had = (row ? JSON.parse(row.value) : []) as Pledge[];
+    await db.meta.put({ key: KEY, value: JSON.stringify([...had.filter((p) => p.id !== promise.id), promise]) });
+  });
+  void pull();
 }
 
 /** Your own words → promises the app can enforce, by the free AI. A suggestion to review: nothing is locked. */
@@ -57,7 +70,7 @@ export const pledgeFlash = { get: () => flash, subscribe: (l: () => void) => (li
 export function flashPledge(pledge: Pledge): string {
   flash = { pledge, n: (flash?.n ?? 0) + 1 };
   listeners.forEach((l) => l());
-  return `Your promise stopped this: ${title(pledge.doc)}, until ${fmtDay(pledge.ends_at)}.`;
+  return `Your probabilistic target stopped this: ${title(pledge.doc)}, until ${fmtDay(pledge.ends_at)}.`;
 }
 
 export const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });

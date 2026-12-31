@@ -1,5 +1,5 @@
 // Promises: list and add. There is deliberately no route to change or delete one before it ends.
-import { clash, endFor, isActive, MAX_ACTIVE, parsePledgeDoc, type Pledge } from '../../src/shared/pledge';
+import { clash, endFor, isActive, MAX_ACTIVE, parsePledgeDoc, title, type Pledge } from '../../src/shared/pledge';
 import { DEFAULT_PAIRS } from '../../src/shared/settings';
 import type { Env } from '../lib/env';
 
@@ -10,6 +10,12 @@ const CLOCK_SLACK_MS = 5 * 60_000;
 
 export const readPromises = async (env: Env): Promise<Pledge[]> =>
   (await env.DB.prepare(`SELECT ${COLS} FROM promises ORDER BY starts_at`).all<Row>()).results.map(fromRow);
+
+/** The same id again: fine when it is the same promise (a retry), but never "done" for one that was changed in between. */
+const again = (stored: Pledge, asked: Pledge) =>
+  JSON.stringify(stored.doc) === JSON.stringify(asked.doc) && Math.abs(Date.parse(stored.ends_at) - Date.parse(asked.ends_at)) < 3_600_000
+    ? Response.json({ promise: stored })
+    : Response.json({ error: `Your first try did get through: "${title(stored.doc)}" is locked until ${stored.ends_at.slice(0, 10)}. The changed one was not locked.` }, { status: 409 });
 
 // GET /api/promises
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => Response.json({ promises: await readPromises(env) });
@@ -22,9 +28,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const b = (await request.json()) as Record<string, unknown> | null;
     const id = String(b?.id);
     if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Error('id: UUID required');
-    const stored = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(id).first<Row>();
-    if (stored) return Response.json({ promise: fromRow(stored) });
     p = { id, doc: parsePledgeDoc(b?.doc), starts_at: now, ends_at: endFor(now, String(b?.length)) };
+    const stored = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(id).first<Row>();
+    if (stored) return again(fromRow(stored), p);
     const list = await env.DB.prepare("SELECT value FROM settings WHERE key = 'pairs'").first<{ value: string }>();
     const why = clash(p.doc, (await readPromises(env)).filter((x) => isActive(x, now)).map((x) => x.doc), list ? JSON.parse(list.value) : DEFAULT_PAIRS);
     if (why) throw new Error(why);
@@ -42,7 +48,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   ).bind(p.id, p.doc.kind, JSON.stringify(p.doc), p.starts_at, p.ends_at, MAX_ACTIVE).run();
   if (res.meta.changes === 0) {
     const twin = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(p.id).first<Row>(); // pressed twice at once
-    if (twin) return Response.json({ promise: fromRow(twin) });
+    if (twin) return again(fromRow(twin), p);
     return Response.json({ error: `You already have a promise of this kind running, or ${MAX_ACTIVE} promises in all.` }, { status: 409 });
   }
   return Response.json({ promise: p });
