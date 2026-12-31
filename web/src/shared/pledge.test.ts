@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newTrade, type Mode, type Trade } from '../lib/trade';
 import type { Mt5Doc } from './mt5';
 import type { RuleSet } from './ruleset';
-import { blockedEntry, blockedPair, breaks, clash, endFor, isActive, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
+import { blockedEntry, blockedPair, breaks, clash, endFor, isActive, parseConverted, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
 
 const START = '2027-01-04T00:00:00.000Z'; // a Monday
 const END = '2027-07-04T00:00:00.000Z';
@@ -29,12 +29,29 @@ describe('parsePledgeDoc', () => {
     [{ kind: 'pairs', pairs: [] }], [{ kind: 'daily', max: 0 }], [{ kind: 'daily', max: 1.5 }], [{ kind: 'daily', max: 21 }],
     [{ kind: 'hours', days: [], from: '08:00', to: '17:00' }], [{ kind: 'hours', days: [7], from: '08:00', to: '17:00' }],
     [{ kind: 'hours', days: [1], from: '17:00', to: '08:00' }], [{ kind: 'hours', days: [1], from: '25:00', to: '26:00' }],
-    [{ kind: 'own', text: '  ' }], [{ kind: 'own', text: 'x'.repeat(121) }], [{ kind: 'nope' }], [null],
+    [{ kind: 'own', text: '  ' }], [{ kind: 'own', text: 'x'.repeat(201) }], [{ kind: 'nope' }], [null],
   ])('refuses %j', (x) => expect(() => parsePledgeDoc(x)).toThrow());
   it.each(['make $500', 'win 60%', 'earn 1000 a month', 'reach 10R', 'profit every week'])('refuses the target "%s"', (text) =>
     expect(() => parsePledgeDoc({ kind: 'own', text })).toThrow(/result/));
   it.each(['risk at most 1%', 'read my journal every Sunday', 'wait for the 4H close'])('allows the action "%s"', (text) =>
     expect(parsePledgeDoc({ kind: 'own', text: ` ${text} ` })).toEqual({ kind: 'own', text }));
+});
+
+describe('parseConverted (what the AI made of your words)', () => {
+  it('reads JSON, also inside a code block', () =>
+    expect(parseConverted('```json\n{"promises":[{"kind":"pairs","pairs":["xauusd"]},{"kind":"daily","max":2}],"length":"6m","missed":" risk size "}\n```'))
+      .toEqual({ docs: [{ kind: 'pairs', pairs: ['XAUUSD'] }, { kind: 'daily', max: 2 }], length: '6m', missed: 'risk size' }));
+  it('keeps one of each kind, never an own-words one, and no made-up length', () =>
+    expect(parseConverted({ promises: [{ kind: 'daily', max: 2 }, { kind: 'daily', max: 3 }, { kind: 'own', text: 'x' }], length: 'forever' })).toEqual({ docs: [{ kind: 'daily', max: 2 }], length: '', missed: '' }));
+  it('takes days by name only', () => {
+    const hours = (days: unknown[]) => parseConverted({ promises: [{ kind: 'hours', days, from: '08:00', to: '17:00' }] });
+    expect(hours(['Mon', 'Friday']).docs).toEqual([{ kind: 'hours', days: [1, 5], from: '08:00', to: '17:00' }]);
+    expect(() => hours([1, 5])).toThrow(/^The AI /);
+  });
+  it('says so when one part was unusable', () =>
+    expect(parseConverted({ promises: [{ kind: 'rules' }, { kind: 'daily', max: 99 }] }).missed).toMatch(/one part/));
+  it('nothing the app can enforce is a valid answer', () => expect(parseConverted('{"promises":[],"missed":"wait after a loss"}')).toEqual({ docs: [], length: '', missed: 'wait after a loss' }));
+  it.each(['', 'Sure! Here it is', '{"promises":"gold"}', null, '{"promises":[{"kind":"daily","max":99}]}'])('refuses %j', (x) => expect(() => parseConverted(x)).toThrow(/^The AI /));
 });
 
 describe('endFor', () => {

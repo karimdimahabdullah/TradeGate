@@ -16,7 +16,7 @@ export interface Pledge { id: string; doc: PledgeDoc; starts_at: string; ends_at
 export type Length = string;
 
 export const MAX_ACTIVE = 10;
-export const MAX_TEXT = 120;
+export const MAX_TEXT = 200;
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -54,6 +54,28 @@ export function parsePledgeDoc(input: unknown): PledgeDoc {
     }
     default: throw new Error('Unknown kind of promise.');
   }
+}
+
+export interface Converted { docs: PledgeDoc[]; length: Length | ''; missed: string }
+/** The AI's version of the user's own words, checked: only promises the app can enforce, one of each kind. The user still reviews it. */
+export function parseConverted(reply: unknown): Converted {
+  let o: { promises?: unknown; length?: unknown; missed?: unknown };
+  try {
+    o = typeof reply === 'string' ? JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)) : (reply as typeof o);
+    if (!Array.isArray(o.promises)) throw new Error();
+  } catch { throw new Error('The AI gave an answer the app could not read. Try again, or pick the kind of promise yourself.'); }
+  const docs: PledgeDoc[] = [];
+  let bad = false;
+  for (const x of o.promises as unknown[]) {
+    try {
+      const { days } = (x ?? {}) as { days?: unknown };
+      const d = parsePledgeDoc(Array.isArray(days) ? { ...(x as object), days: days.map((n) => DAYS.indexOf(String(n).slice(0, 3))) } : x); // day names: the AI mixes up day numbers
+      if (d.kind !== 'own' && !docs.some((y) => y.kind === d.kind)) docs.push(d);
+    } catch { bad = true; }
+  }
+  if (bad && !docs.length) throw new Error('The AI gave an answer the app could not use. Say it another way, or pick the kind of promise yourself.');
+  const missed = typeof o.missed === 'string' ? o.missed.trim().slice(0, 300) : '';
+  return { docs, length: ['1w', '1m', '3m', '6m', '12m'].includes(o.length as string) ? (o.length as string) : '', missed: missed || (bad ? 'one part the AI could not put into a rule' : '') };
 }
 
 const addMonths = (iso: string, n: number) => {

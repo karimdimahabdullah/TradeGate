@@ -17,11 +17,11 @@
   background: color-mix(in srgb, var(--accent) 35%, transparent); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .pb-rim::before { content: ''; position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; translate: -50% -50%;
   background: conic-gradient(transparent 0 62%, var(--accent) 80%, #fff 88%, transparent 92%); }
-.pb-glass { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; padding: 16px; overflow: hidden; border-radius: inherit;
+.pb-glass { position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; padding: 16px; overflow: hidden; border-radius: inherit;
   background: linear-gradient(135deg, var(--glass), var(--card)), var(--bg); box-shadow: var(--shine); }
-.pb-glass::after { content: ''; position: absolute; inset: -40% auto -40% 0; width: 34%; pointer-events: none; opacity: 0;
+.pb-glass::after { content: ''; position: absolute; z-index: -1; /* behind the text, or it washes it out */ inset: -40% auto -40% 0; width: 34%; pointer-events: none; opacity: 0;
   background: linear-gradient(90deg, transparent, var(--pb-light), transparent); }
-.pb-card { --pb-light: rgb(255 255 255 / 0.95); }
+.pb-card { --pb-light: rgb(37 99 235 / 0.17); }
 [data-theme='dark'] .pb-card { --pb-light: rgb(255 255 255 / 0.13); }
 .pb-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 45%, transparent); }
 .pb-mark .icon { width: 24px; height: 24px; }
@@ -74,6 +74,12 @@
 .pd .banner.err { border-color: var(--loss); color: var(--loss-text); background: var(--loss-soft); }
 .pd-picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .pd-picks [aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.pd-small { font-size: 12px; }
+.pd-ai { align-self: flex-start; max-width: 100%; } .pd-ai .icon { color: var(--accent-text); }
+.pd-made { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: 18px; background: var(--card); font-size: 13px; }
+.pd-made p { margin: 0; overflow-wrap: anywhere; } .pd-made p:has(> .icon) { display: flex; gap: 8px; } .pd-made .icon { margin-top: 2px; color: var(--accent-text); }
+.pd-made .pd-missed, .pd-made .pd-missed .icon { color: var(--warn-text); }
+.pd-made .btn { height: auto; padding-block: 5px; text-align: left; }
 .pd-a { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .pd-promise { display: flex; align-items: center; gap: 10px; font: 600 20px/1.25 var(--font-display); overflow-wrap: anywhere; }
 .pd-promise .icon { width: 26px; height: 26px; color: var(--accent-text); }

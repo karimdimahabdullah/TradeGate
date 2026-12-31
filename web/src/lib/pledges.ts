@@ -1,6 +1,6 @@
 // Promises on this device: a copy of the server's list (so they also block offline), adding one, and the "blocked" flash.
 import { useEffect } from 'react';
-import { title, type Length, type Pledge, type PledgeDoc } from '../shared/pledge';
+import { title, type Converted, type Length, type Pledge, type PledgeDoc } from '../shared/pledge';
 import { db } from './db';
 import { useLive } from './live';
 import { isJson } from './settings';
@@ -38,6 +38,15 @@ export async function addPledge(id: string, doc: PledgeDoc, length: Length, expe
   }
   if (!isJson(res)) throw new Error(res.status === 400 || res.status === 409 ? (await res.json()).error : 'Could not lock it: sign in again and retry.');
   await pull();
+}
+
+/** Your own words → promises the app can enforce, by the free AI. A suggestion to review: nothing is locked. */
+export async function convertWords(text: string): Promise<Converted> {
+  const r = await fetch('/api/promise-ai', { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(60_000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
+    .catch(() => { throw new Error('No answer: check your connection and try again.'); });
+  const j = (r.headers.get('content-type') ?? '').includes('json') ? await r.json() : null;
+  if (!isJson(r) || !j?.docs) throw new Error(j?.error ?? 'Could not reach the AI: sign in again and retry.');
+  return j;
 }
 
 // ---- the badge lights up when a promise stops something ----

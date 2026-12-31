@@ -1,15 +1,15 @@
 // Setting a promise: fill it in, check exactly what gets locked, then lock it. It can't be undone, so the check screen is slow on purpose.
-import { BadgeCheck, TriangleAlert, X } from 'lucide-react';
+import { BadgeCheck, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { addPledge, fmtDay } from '../../lib/pledges';
+import { addPledge, convertWords, fmtDay } from '../../lib/pledges';
 import { usePairs } from '../../lib/settings';
-import { blocksText, caution, clash, DAYS, endFor, MAX_TEXT, parsePledgeDoc, title, type Pledge, type PledgeDoc } from '../../shared/pledge';
+import { blocksText, caution, clash, DAYS, endFor, MAX_TEXT, parsePledgeDoc, title, type Converted, type Pledge, type PledgeDoc } from '../../shared/pledge';
 import { Seg } from '../controls';
 
 const WAIT_S = 10;
 const KINDS: [PledgeDoc['kind'], string][] = [
-  ['pairs', 'Trade only these pairs'], ['hours', 'Enter only on these days and hours'], ['daily', 'At most a number of trades a day'],
-  ['rules', 'Enter only with every rule ticked'], ['own', 'My own words (reminder only)'],
+  ['own', 'In my own words'], ['pairs', 'Trade only these pairs'], ['hours', 'Enter only on these days and hours'], ['daily', 'At most a number of trades a day'],
+  ['rules', 'Enter only with every rule ticked'],
 ];
 const LENGTHS = { '1 week': '1w', '1 month': '1m', '3 months': '3m', '6 months': '6m', '12 months': '12m', 'Until a date': '' };
 type LengthName = keyof typeof LENGTHS;
@@ -33,6 +33,8 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
   const [wait, setWait] = useState(WAIT_S);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [made, setMade] = useState<(Converted & { from: string }) | null>(null); // what the AI made of your words
   const [id] = useState(() => crypto.randomUUID());
   useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); d.focus(); }, []);
   useEffect(() => { ref.current?.scrollTo(0, 0); if (check) ref.current?.focus(); }, [check]);
@@ -42,6 +44,25 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
     return () => clearTimeout(t);
   }, [check, wait]);
 
+  const fill = (d: PledgeDoc) => {
+    setErr('');
+    setKind(d.kind);
+    if (d.kind === 'pairs') setPicked(d.pairs);
+    if (d.kind === 'hours') { setDays(d.days); setFrom(d.from); setTo(d.to); }
+    if (d.kind === 'daily') setMax(String(d.max));
+  };
+  const convert = async () => {
+    setAsking(true); setErr(''); setMade(null);
+    try {
+      parsePledgeDoc({ kind: 'own', text });
+      const c = await convertWords(text);
+      setMade({ ...c, from: text.trim() });
+      const name = (Object.keys(LENGTHS) as LengthName[]).find((k) => c.length && LENGTHS[k] === c.length);
+      if (name) setLength(name);
+      const first = c.docs.find((d) => kinds.some(([k]) => k === d.kind));
+      if (first) fill(first);
+    } catch (e) { setErr((e as Error).message); } finally { setAsking(false); }
+  };
   const next = () => {
     try {
       const doc = parsePledgeDoc(kind === 'pairs' ? { kind, pairs: picked } : kind === 'hours' ? { kind, days, from, to } : kind === 'daily' ? { kind, max: Number(max) } : kind === 'own' ? { kind, text } : { kind });
@@ -64,6 +85,8 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
       ref.current?.close();
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
+  const times = (extra: string, list: string[]) => (list.includes(extra) ? list : [...list, extra].sort()); // the AI may give 09:15
+  const taken = made?.docs.filter((d) => !kinds.some(([k]) => k === d.kind)) ?? [];
   const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
   return (
@@ -78,24 +101,45 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
           <label className="field"><span>What do you promise?</span>
             <select value={kind} onChange={(e) => { setKind(e.target.value as PledgeDoc['kind']); setErr(''); }}>{kinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </label>
-          {kind === 'pairs' && <Picks label="Pairs you will trade" options={pairs} on={(x) => picked.includes(x)} onPick={(x) => setPicked(toggle(picked, x))} />}
+          {made && (
+            <div className="pd-made" role="status">
+              <p><Sparkles className="icon" aria-hidden /><span>You wrote: <q>{made.from}</q></span></p>
+              {made.docs.length > taken.length
+                ? <p><strong>Is this what you meant?</strong> Check it below and change anything that is not right.</p>
+                : <p><strong>{made.docs.length ? 'Nothing new to lock.' : 'The app can\'t enforce this one.'}</strong> You can still keep your words as a reminder.</p>}
+              {made.docs.length - taken.length > 1 && (
+                <div className="pd-picks" role="group" aria-label="Your words hold several promises">
+                  {made.docs.filter((d) => !taken.includes(d)).map((d) => <button type="button" key={d.kind} className="btn btn-sm" aria-pressed={d.kind === kind} onClick={() => fill(d)}>{title(d)}</button>)}
+                </div>
+              )}
+              {made.docs.length - taken.length > 1 && <p>These are separate promises. Lock one, then add the next.</p>}
+              {taken.map((d) => <p key={d.kind}>Already locked, one of this kind at a time: {title(d)}.</p>)}
+              {made.missed && <p className="pd-missed"><TriangleAlert className="icon" aria-hidden /><span><strong>Not covered:</strong> {made.missed}</span></p>}
+            </div>
+          )}
+          {kind === 'pairs' && <Picks label="Pairs you will trade" options={[...new Set([...pairs, ...picked])]} on={(x) => picked.includes(x)} onPick={(x) => setPicked(toggle(picked, x))} />}
           {kind === 'hours' && <>
             <Picks label="Days" options={DAYS} on={(x) => days.includes(DAYS.indexOf(x))} onPick={(x) => setDays(toggle(days, DAYS.indexOf(x)))} />
             <div className="grid2">
-              <label className="field"><span>From (UTC)</span><select value={from} onChange={(e) => setFrom(e.target.value)}>{TIMES.map((t) => <option key={t}>{t}</option>)}</select></label>
-              <label className="field"><span>To (UTC)</span><select value={to} onChange={(e) => setTo(e.target.value)}>{[...TIMES.slice(1), '23:59'].map((t) => <option key={t}>{t}</option>)}</select></label>
+              <label className="field"><span>From (UTC)</span><select value={from} onChange={(e) => setFrom(e.target.value)}>{times(from, TIMES).map((t) => <option key={t}>{t}</option>)}</select></label>
+              <label className="field"><span>To (UTC)</span><select value={to} onChange={(e) => setTo(e.target.value)}>{times(to, [...TIMES.slice(1), '23:59']).map((t) => <option key={t}>{t}</option>)}</select></label>
             </div>
           </>}
           {kind === 'daily' && <label className="field"><span>Trades a day</span><input inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} /></label>}
-          {kind === 'own' && <label className="field"><span>Your promise</span><textarea rows={2} maxLength={MAX_TEXT} value={text} placeholder="e.g. Read my journal every Sunday" onChange={(e) => setText(e.target.value)} /></label>}
+          {kind === 'own' && <>
+            <label className="field"><span>Your promise</span><textarea rows={3} maxLength={MAX_TEXT} value={text} placeholder="e.g. Only gold for 6 months, and never more than 2 trades a day" onChange={(e) => setText(e.target.value)} /></label>
+            <button type="button" className="btn pd-ai" disabled={asking || !text.trim()} onClick={() => void convert()}><Sparkles className="icon" aria-hidden />{asking ? 'Reading your words…' : 'Turn into a rule the app enforces'}</button>
+            <p className="muted pd-small">Free AI. It only suggests: you check and change it before anything is locked. Without this step, your words are a reminder and block nothing.</p>
+          </>}
           <Seg label="For how long?" options={Object.keys(LENGTHS) as LengthName[]} value={length} onPick={setLength} />
           {length === 'Until a date' && <label className="field"><span>End date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>}
           {err && <p className="banner err" role="alert">{err}</p>}
-          <div className="pd-a"><button type="button" className="btn" onClick={() => ref.current?.close()}>Cancel</button><button className="btn btn-primary">Check it</button></div>
+          <div className="pd-a"><button type="button" className="btn" onClick={() => ref.current?.close()}>Cancel</button><button className="btn btn-primary" disabled={asking}>{kind === 'own' ? 'Keep as a reminder' : 'Check it'}</button></div>
         </form>
       ) : (
         <div className="pd-b">
           <p className="pd-promise"><BadgeCheck className="icon" aria-hidden />{title(check.doc)}</p>
+          {made && check.doc.kind !== 'own' && <p className="muted">You wrote: <q>{made.from}</q></p>}
           <dl>
             <dt>Ends</dt><dd><strong>{fmtDay(check.ends)}, {check.ends.slice(11, 16)} UTC</strong></dd>
             <dt>The app will block</dt><dd>{blocksText(check.doc)}</dd>

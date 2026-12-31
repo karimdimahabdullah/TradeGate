@@ -54,8 +54,9 @@ the check screen shows exactly what will be blocked, then waits 10 seconds.
 | Enter only on these days and hours (UTC) | Opening a trade outside them |
 | At most a number of trades a day | Opening one more on the same UTC day |
 | Enter only with every rule ticked | "Take anyway" |
-| My own words | Nothing: a reminder only |
+| My own words | Nothing: a reminder only, unless you press **Turn into a rule** |
 
+- **Turn into a rule** (`web/functions/api/promise-ai.ts`): the same free AI as Fix English fills in the matching promise from your words and says what it can't cover. You check and edit it; the AI never locks anything.
 - Never blocked: backtests, closing, logging, and anything MT5 sends. A trade taken in MT5 against a promise is recorded and shows as "Broken".
 - A trade taken against a promise at a broker without MT5 sync can't be entered by hand.
 - Checklists started before the promise are not affected. It also blocks offline, once the device has seen the promise.

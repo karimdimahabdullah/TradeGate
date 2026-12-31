@@ -9,6 +9,12 @@ const list = async () => (await (await fetch(`${B}/api/promises`)).json()).promi
 const sql = (q) => execFileSync(process.execPath, [`${WEB}/node_modules/wrangler/bin/wrangler.js`, 'd1', 'execute', 'tradegate', '--local', '--persist-to', process.env.PERSIST, '--command', q], { cwd: WEB, stdio: 'pipe' });
 const browser = await puppeteer.launch({ executablePath: process.env.E2E_BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
 let p = await browser.newPage();
+// The AI is faked, so the suite is repeatable and uses none of the daily free allowance.
+await p.evaluateOnNewDocument(() => {
+  const real = window.fetch;
+  window.fetch = async (u, o) => (u === '/api/promise-ai' ? new Response(JSON.stringify(window.__ai.body), { status: window.__ai.status, headers: { 'content-type': 'application/json' } }) : real(u, o));
+});
+const ai = (status, body) => p.evaluate((x) => { window.__ai = x; }, { status, body });
 const errors = []; p.on('pageerror', (e) => errors.push(e.message));
 const until = (s, timeout = 20000) => p.waitForFunction((x) => document.body.innerText.includes(x), { timeout }, s);
 const press = (name) => p.evaluate((n) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim().startsWith(n)).at(-1).click(), name);
@@ -21,6 +27,28 @@ try {
   await go('/dashboard'); await until('Set a promise');
   await p.screenshot({ path: `${OUT}/empty.png` });
   await press('Set a promise'); await until('What do you promise?');
+  // own words → the AI's suggestion, reviewed and edited
+  await p.type('.pd textarea', 'only gold for 3 months, 2 trades a day, wait after a loss');
+  await ai(502, { error: 'The AI is not available right now. Try again later.' });
+  await press('Turn into a rule'); await until('not available right now');
+  ok(await p.$eval('.pd textarea', (t) => t.value.startsWith('only gold')), 'an AI error keeps what you wrote');
+  await ai(200, { docs: [{ kind: 'pairs', pairs: ['XAUUSD'] }, { kind: 'daily', max: 2 }], length: '3m', missed: 'waiting after a loss' });
+  await press('Turn into a rule'); await until('Is this what you meant?');
+  const sug = await p.$eval('.pd', (d) => d.innerText);
+  ok(sug.includes('only gold for 3 months') && sug.includes('Not covered: waiting after a loss'), 'it shows your words and what the app cannot enforce');
+  ok(await p.$eval('.pd-picks [aria-pressed=true]', (b) => b.textContent) === 'Trade only XAUUSD' && await p.$eval('[aria-label="For how long?"] [aria-checked=true]', (b) => b.textContent) === '3 months', 'the form is filled in from it');
+  await p.screenshot({ path: `${OUT}/words.png` });
+  await press('At most 2 trades'); await sleep(200);
+  await p.click('.pd input[inputmode=numeric]', { clickCount: 3 }); await p.type('.pd input[inputmode=numeric]', '1');
+  await press('Check it'); await until("This can't be undone");
+  ok((await p.$eval('.pd-promise', (e) => e.textContent)) === 'At most 1 trade a day' && (await list()).length === 0, 'you can change it, and what you changed is what gets checked; nothing is locked by the AI');
+  await press('Go back'); await sleep(200);
+  await ai(200, { docs: [], length: '', missed: 'waiting after a loss' });
+  await p.select('.pd select', 'own'); await sleep(200); await press('Turn into a rule'); await until("can't enforce this one");
+  await press('Keep as a reminder'); await until("This can't be undone");
+  ok((await p.$eval('.pd', (d) => d.innerText)).includes('only reminds you'), 'what it cannot enforce can stay as a reminder');
+  await p.keyboard.press('Escape'); await sleep(300); await press('Set a promise'); await until('What do you promise?');
+  await p.select('.pd select', 'pairs'); await sleep(200);
   await press('Check it'); await until('Pick at least one pair');
   ok(true, 'a pair must be picked first');
   await press('XAUUSD'); await sleep(200); await p.screenshot({ path: `${OUT}/dialog.png` });
