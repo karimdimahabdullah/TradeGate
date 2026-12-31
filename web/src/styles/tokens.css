@@ -170,6 +170,7 @@ kbd { font: 11px/1 var(--font-mono); color: inherit; border: 1px solid currentCo
 .tri button:hover, .seg button:hover { color: var(--text); }
 .seg button[aria-checked='true'], .tri .t-na[aria-checked='true'] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow-sm); }
 .seg button { font-family: var(--font-mono); }
+.seg-lock { width: 12px !important; height: 12px !important; margin-right: 4px; vertical-align: -1px; }
 /* Glass tabs: LIVE / BACKTEST, R / $ / %, Period and the journal's Sunday / Saturday (2026-12-30), Exit reason and Account (2026-12-31), on the pages and
    in the overlay (desktop app, 2026-12-30), computers and phones (the user's pick, 2026-12-29;
    everything else stays plain).

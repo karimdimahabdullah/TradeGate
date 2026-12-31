@@ -43,6 +43,24 @@ week and screenshot). **Restore from backup** only adds or updates records newer
 backup never overwrites recent work. A banner reminds you after 7 days without a backup. CSV and JSON trade exports
 are there too.
 
+## Promises (the badge at the top)
+
+Lock yourself to something you do for up to 12 months. **Once locked, nothing in the app can change or remove it before it ends**;
+the check screen shows exactly what will be blocked, then waits 10 seconds.
+
+| Promise | What the app refuses (live trades only) |
+|---|---|
+| Trade only these pairs | Starting or switching a checklist to another pair, adding another pair in Settings |
+| Enter only on these days and hours (UTC) | Opening a trade outside them |
+| At most a number of trades a day | Opening one more on the same UTC day |
+| Enter only with every rule ticked | "Take anyway" |
+| My own words | Nothing: a reminder only |
+
+- Never blocked: backtests, closing, logging, and anything MT5 sends. A trade taken in MT5 against a promise is recorded and shows as "Broken".
+- A trade taken against a promise at a broker without MT5 sync can't be entered by hand.
+- Checklists started before the promise are not affected. It also blocks offline, once the device has seen the promise.
+- Code: `web/src/shared/pledge.ts` (all rules), `web/functions/api/promises.ts` (list and add; there is no edit or delete), table `promises`.
+
 ## Install the desktop app
 
 1. Get the installer:
@@ -104,7 +122,7 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
-npm run build; powershell -File e2e\run.ps1   # browser tests (27 suites, ~15 min), each on a throwaway local database
+npm run build; powershell -File e2e\run.ps1   # browser tests (29 suites, ~15 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
 

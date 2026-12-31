@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newTrade, type Mode, type Trade } from '../lib/trade';
 import type { Mt5Doc } from './mt5';
 import type { RuleSet } from './ruleset';
-import { blockedEntry, blockedPair, breaks, endFor, isActive, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
+import { blockedEntry, blockedPair, breaks, clash, endFor, isActive, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
 
 const START = '2027-01-04T00:00:00.000Z'; // a Monday
 const END = '2027-07-04T00:00:00.000Z';
@@ -52,6 +52,7 @@ describe('blocking', () => {
     ['EURUSD', 'LIVE', NOW, true], ['EURUSD', 'BACKTEST', NOW, false], ['XAUUSD', 'LIVE', NOW, false], ['EURUSD', 'LIVE', END, false], ['EURUSD', 'LIVE', START, true],
   ])('%s %s at %s → blocked: %s', (pair, mode, now, want) => expect(!!blockedPair([GOLD], pair, mode, now)).toBe(want));
   it('isActive ends exactly at the end', () => expect([isActive(GOLD, START), isActive(GOLD, END)]).toEqual([true, false]));
+  it('blocks at once on a device whose clock runs a little behind', () => expect(blockedPair([GOLD], 'EURUSD', 'LIVE', '2027-01-03T23:59:30.000Z')).toBe(GOLD));
 
   const ctx = { missing: [] as string[], linked: false, trades: [] as Trade[], mt5: [] as Mt5Doc[] };
   const hours = p({ kind: 'hours', days: [2], from: '08:00', to: '10:00' });
@@ -76,10 +77,27 @@ describe('blocking', () => {
     const late = '2027-01-06T09:00:00.000Z';
     expect(blockedEntry([hours], trade(), { ...ctx, linked: true }, late)).toBeNull();
     expect(blockedEntry([hours], trade({ mode: 'BACKTEST' }), ctx, late)).toBeNull();
+    expect(blockedEntry([hours], trade({ opened_at: NOW }), ctx, late)).toBeNull(); // stepped back to correct it
     expect(blockedEntry([hours], trade({ created_at: '2027-01-03T20:00:00.000Z' }), ctx, late)).toBeNull();
   });
   it('a pair promise also stops an entry (a checklist started on a device that did not know it yet)', () =>
     expect(blockedEntry([GOLD], trade({ pair: 'EURUSD' }), ctx, NOW)).toBe(GOLD));
+});
+
+describe('clash', () => {
+  const at = (days: number[], from = '08:00', to = '17:00'): PledgeDoc => ({ kind: 'hours', days, from, to });
+  it.each<[string, PledgeDoc, PledgeDoc[], string[], boolean]>([
+    ['Saturday only, gold', at([6]), [], ['XAUUSD'], true],
+    ['Sunday before the open, gold', at([0]), [], ['XAUUSD'], true],
+    ['Sunday evening, gold', at([0], '22:00', '23:59'), [], ['XAUUSD'], false],
+    ['Friday after the close, gold', at([5], '21:30', '23:59'), [], ['XAUUSD'], true],
+    ['Saturday and Monday, gold', at([1, 6]), [], ['XAUUSD'], false],
+    ['Saturday only, bitcoin in the list', at([6]), [], ['XAUUSD', 'BTCUSD'], false],
+    ['Saturday only, promised to gold', at([6]), [GOLD.doc], ['XAUUSD', 'BTCUSD'], true],
+    ['gold, promised to Saturdays', GOLD.doc, [at([6])], ['XAUUSD', 'BTCUSD'], true],
+    ['the same reminder twice', { kind: 'own', text: 'Read my journal' }, [{ kind: 'own', text: 'read my Journal' }], [], true],
+    ['another reminder', { kind: 'own', text: 'Read my journal' }, [{ kind: 'own', text: 'Sleep' }, at([6])], ['XAUUSD'], false],
+  ])('%s', (_, next, running, pairs, want) => expect(!!clash(next, running, pairs)).toBe(want));
 });
 
 describe('breaks', () => {

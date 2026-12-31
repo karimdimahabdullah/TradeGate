@@ -1,4 +1,4 @@
-import { Search, SpellCheck } from 'lucide-react';
+import { Lock, Search, SpellCheck } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import { isJson } from '../lib/settings';
 import { undoDelete, undoStore } from '../lib/sync';
@@ -65,13 +65,13 @@ export function FixEnglish({ value, onChange }: { value: string; onChange: (v: s
   );
 }
 
-/** Segmented single-choice control. */
-export function Seg<T extends string>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: string; onPick: (v: T) => void }) {
+/** Segmented single-choice control. `locked` options show a lock but still answer a press, so onPick can say why. */
+export function Seg<T extends string>({ label, options, value, onPick, locked }: { label: string; options: readonly T[]; value: string; onPick: (v: T) => void; locked?: (o: T) => boolean }) {
   return (
     <div className="field" role="radiogroup" aria-label={label}>
       <span>{label}</span>
       <div className="seg">
-        {options.map((o) => <button key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{o}</button>)}
+        {options.map((o) => <button key={o} role="radio" aria-checked={value === o} onClick={() => onPick(o)}>{locked?.(o) && <Lock className="icon seg-lock" aria-label="Locked by your promise:" />}{o}</button>)}
       </div>
     </div>
   );

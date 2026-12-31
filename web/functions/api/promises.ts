@@ -1,5 +1,6 @@
 // Promises: list and add. There is deliberately no route to change or delete one before it ends.
-import { endFor, MAX_ACTIVE, parsePledgeDoc, type Pledge } from '../../src/shared/pledge';
+import { clash, endFor, isActive, MAX_ACTIVE, parsePledgeDoc, type Pledge } from '../../src/shared/pledge';
+import { DEFAULT_PAIRS } from '../../src/shared/settings';
 import type { Env } from '../lib/env';
 
 type Row = { id: string; doc: string; starts_at: string; ends_at: string };
@@ -24,6 +25,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const stored = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(id).first<Row>();
     if (stored) return Response.json({ promise: fromRow(stored) });
     p = { id, doc: parsePledgeDoc(b?.doc), starts_at: now, ends_at: endFor(now, String(b?.length)) };
+    const list = await env.DB.prepare("SELECT value FROM settings WHERE key = 'pairs'").first<{ value: string }>();
+    const why = clash(p.doc, (await readPromises(env)).filter((x) => isActive(x, now)).map((x) => x.doc), list ? JSON.parse(list.value) : DEFAULT_PAIRS);
+    if (why) throw new Error(why);
     // It can't be undone, so what gets locked must be what was shown.
     if (!(Math.abs(Date.parse(String(b?.expect)) - Date.parse(p.ends_at)) <= CLOCK_SLACK_MS)) throw new Error("This device's clock is wrong, so the end date shown was not right. Set the clock and try again.");
   } catch (e) {

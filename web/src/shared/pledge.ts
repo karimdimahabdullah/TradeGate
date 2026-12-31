@@ -76,7 +76,8 @@ export function endFor(startIso: string, length: Length): string {
   return end;
 }
 
-export const isActive = (p: Pledge, now: string) => p.starts_at <= now && now < p.ends_at;
+/** A promise starts the moment it is locked, so only the end is compared: a device clock a little behind must not miss a new one. */
+export const isActive = (p: Pledge, now: string) => now < p.ends_at;
 
 const list = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
 const daysText = (d: number[]) => (d.length === 7 ? 'every day' : d.join() === '1,2,3,4,5' ? 'Monday to Friday' : list(d.map((x) => DAYS[x])));
@@ -109,6 +110,25 @@ export function blocksText(d: PledgeDoc): string {
   }
 }
 
+const CRYPTO = /^(BTC|ETH|SOL|XRP|LTC)/; // trades at the weekend too
+/** Why these promises together would block every live trade (or say the same thing twice), else null. `pairs` = the list in Settings. */
+export function clash(next: PledgeDoc, running: PledgeDoc[], pairs: string[]): string | null {
+  if (next.kind === 'own' && running.some((d) => d.kind === 'own' && d.text.toLowerCase() === next.text.toLowerCase())) return 'You already have this promise running.';
+  if (next.kind !== 'hours' && next.kind !== 'pairs') return null;
+  const all = [next, ...running];
+  const hours = all.find((d) => d.kind === 'hours');
+  const allowed = all.find((d) => d.kind === 'pairs')?.pairs ?? pairs;
+  if (!hours || allowed.some((p) => CRYPTO.test(p))) return null;
+  // Gold and forex: Sunday 22:00 to Friday 21:00 UTC is open all year (an hour more on one side in summer or winter).
+  const open = hours.days.some((d) => (d >= 1 && d <= 4) || (d === 5 && hours.from < '21:00') || (d === 0 && hours.to >= '22:00'));
+  return open ? null : `The market for ${list(allowed)} is closed at all of these times (${title(hours)}), so you could not enter a single live trade.`;
+}
+/** Something the user may not expect of this promise, said before it is locked. */
+export const caution = (d: PledgeDoc): string | null =>
+  d.kind === 'hours' ? 'A pending order that fills in MT5 outside these hours counts as broken. Cancel it before they end.'
+    : d.kind === 'daily' ? `If you leave more than ${d.max} pending ${d.max === 1 ? 'order' : 'orders'} in MT5, each extra one that fills counts as broken.`
+      : d.kind === 'rules' ? 'With a reward below 2:1, rule E8 counts as unticked, so that trade is blocked too.' : null;
+
 const offPair = (d: PledgeDoc, pair: string) => d.kind === 'pairs' && !d.pairs.includes(pair);
 const offHours = (d: PledgeDoc, at: string) =>
   d.kind === 'hours' && (!d.days.includes(new Date(at).getUTCDay()) || at.slice(11, 16) < d.from || at.slice(11, 16) > d.to);
@@ -130,7 +150,7 @@ function entries(p: Pledge, trades: Trade[], mt5: Mt5Doc[]): Entry[] {
 
 /** The promise that stops this entry, if any. `linked` = MT5 already holds the position: a real trade is never refused. */
 export function blockedEntry(ps: Pledge[], t: Trade, ctx: { missing: string[]; linked: boolean; trades: Trade[]; mt5: Mt5Doc[] }, now: string): Pledge | null {
-  if (t.mode !== 'LIVE' || ctx.linked) return null;
+  if (t.mode !== 'LIVE' || ctx.linked || t.opened_at) return null; // opened_at: stepped back to correct a trade that was already taken
   return ps.find((p) => {
     if (!isActive(p, now) || t.created_at < p.starts_at) return false;
     if (p.doc.kind === 'rules') return ctx.missing.length > 0;

@@ -4,15 +4,18 @@ import { createPortal } from 'react-dom';
 import { db } from '../lib/db';
 import { isJson, usePairs } from '../lib/settings';
 import { clearConflict, deleteTrade, patchTrade, saveTrade, syncStatus } from '../lib/sync';
+import { flashPledge, usePledges } from '../lib/pledges';
 import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate, openRisk, riskDollars } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { challengeFor, guessExitReason } from '../shared/mt5';
+import { blockedEntry, blockedPair } from '../shared/pledge';
 import { ruleNo } from '../shared/ruleset';
 import { fmtPrice } from '../shared/prices';
 import { parseOverlayDraft, type OverlayDraft } from '../shared/settings';
 import { trackDocument } from '../lib/theme';
 import { Picker } from '../app/Picker';
+import { usePromiseSeal } from '../app/promise/PromiseBadge';
 import { LogoMark, ThemeToggle } from '../app/Shell';
 import { SyncPill } from './SyncPill';
 import {
@@ -193,7 +196,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const evals = useMemo(() => new Map((challengesQ ?? []).map((c) => [c.id, evaluate(c, allTradesQ ?? [], undefined, mt5Q ?? [])])),
     [challengesQ, allTradesQ, mt5Q, hour]);
   const isActive = (id: string) => evals.get(id)?.status === 'ACTIVE';
-  const setupPair = pairs.includes(setup.pair) ? setup.pair : pairs[0]; // follows the editable pair list
+  // Promises: a LIVE checklist can't start on, or move to, a pair outside a pairs promise.
+  const pledges = usePledges();
+  const { seal, card: promiseCard } = usePromiseSeal();
+  const lockedPair = (pair: string, m: Mode = trade?.mode ?? setup.mode) => blockedPair(pledges ?? [], pair, m, new Date().toISOString());
+  const free = pairs.filter((p) => !lockedPair(p, setup.mode));
+  const setupPair = free.includes(setup.pair) ? setup.pair : free[0] ?? pairs[0]; // follows the editable pair list
   const mode = trade?.mode ?? setup.mode;
   // New trades start on the account MT5 says you're trading (its prop challenge if linked and active), until you pick one.
   const mt5Login = useMt5Current();
@@ -301,10 +309,18 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
   const start = () => run(async () => {
     if (!rs) throw new Error('rules not loaded yet: connect once');
+    if (!pledges) return; // still reading this device's copy
+    const by = lockedPair(setupPair, setup.mode);
+    if (by) throw new Error(flashPledge(by));
     const t = await saveTrade(newTrade({ id: crypto.randomUUID(), ...setup, pair: setupPair, account_id: setup.mode === 'LIVE' ? setupAccount : null, now: now() }, rs));
     setSelId(t.id);
   });
   const patchSetup = (p: Partial<typeof setup>) => {
+    setError('');
+    const pair = p.pair ?? trade?.pair ?? setupPair, m = p.mode ?? mode;
+    const moved = trade ? pair !== trade.pair || m !== trade.mode : !!p.pair; // before Start, switching to LIVE just picks a free pair
+    const by = moved ? lockedPair(pair, m) : null;
+    if (by) return setError(flashPledge(by));
     setSetup((s) => ({ ...s, ...p }));
     if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p }));
   };
@@ -323,13 +339,21 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     if (d.lots != null && d.lots <= 0) throw new Error('Lots must be above 0');
     // Challenge trades always get a dollar result: from lots (exact) or, failing that, R × risk %.
     if (account && d.lots == null && d.risk_pct == null) throw new Error('Enter Lots or Risk % for a challenge trade (used for its dollar result)');
+    const ratio = rr(d.entry_price, d.sl, d.tp);
+    const missing = missingEntry({ ...trade, entry_ticked: ratio != null && ratio < 2 ? trade.entry_ticked.filter((i) => i !== RR_RULE) : trade.entry_ticked }, rs);
+    if (!pledges || !allTradesQ || !mt5Q) return; // still reading this device's copy
+    const by = blockedEntry(pledges, trade, { missing, linked: !!mt5, trades: allTradesQ, mt5: mt5Q }, now());
+    if (by) {
+      setConfirmOverride(null);
+      // Say which rule: a reward below 2:1 unticks E8 by itself, so the list above can look complete.
+      throw new Error(flashPledge(by) + (by.doc.kind === 'rules' ? ` Not ticked: ${missing.map(ruleNo).join(', ')}${missing.includes(RR_RULE) && ratio != null && ratio < 2 ? ' (reward below 2:1)' : ''}.` : ''));
+    }
     try {
       await patchTrade(trade.id, (t) => openTrade(t, d, rs, now(), { override }));
       setConfirmOverride(null);
     } catch (e) {
       if (!/not tradeable/.test((e as Error).message)) throw e;
-      const ratio = rr(d.entry_price, d.sl, d.tp);
-      setConfirmOverride(missingEntry({ ...trade, entry_ticked: ratio != null && ratio < 2 ? trade.entry_ticked.filter((i) => i !== RR_RULE) : trade.entry_ticked }, rs));
+      setConfirmOverride(missing);
     }
   });
   const doClose = () => run(async () => {
@@ -492,6 +516,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       <header className="ov-h">
         <a className="ov-brand" href="/dashboard" title="Performance dashboard"
           onClick={(e) => { e.preventDefault(); if (win !== window) win.close(); location.assign('/dashboard'); }}><LogoMark />TradeGate</a>
+        {seal}
         <SyncPill />
         <div className="ov-actions">
           {/* From the pop-out: close it and send the main tab to the app. */}
@@ -515,6 +540,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       </header>
 
       <ConflictBanner />
+      {promiseCard}
       {loggedAt > 0 && (
         <p className="undo-bar logged-flash" role="status" key={loggedAt}>
           <Check className="icon" strokeWidth={3} aria-hidden />Trade logged
@@ -549,10 +575,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       {rs === null && <div className="banner warn">Rules not loaded. Connect to the internet once to cache them.</div>}
 
       {/* hidden until local trades load, so it never paints the empty form and then jumps to the open trade */}
-      <main className="ov-b" hidden={allTradesQ === undefined}>
+      <main className="ov-b" hidden={allTradesQ === undefined || pledges === undefined}>
         {sec('setup', 'Pair / Mode', trade ? `${trade.pair} · ${trade.direction} · ${trade.mode}${account ? ` · ${account.name}` : ''}` : `${setupPair} · ${setup.direction} · ${setup.mode}${account ? ` · ${account.name}` : ''}`, !trade || editable, trade && !preOpen ? backTo('entry', 'setup') : (
           <>
-            <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} />
+            <Seg label="Pair" options={trade && !pairs.includes(trade.pair) ? [...pairs, trade.pair] : pairs} value={trade?.pair ?? setupPair} onPick={(pair) => patchSetup({ pair })} locked={(p) => !!lockedPair(p)} />
             <Seg label="Direction" options={['long', 'short'] as const} value={trade?.direction ?? setup.direction} onPick={(direction) => patchSetup({ direction })} />
             <Seg label="Mode" options={['LIVE', 'BACKTEST'] as const} value={mode} onPick={(m) => patchSetup({ mode: m, ...(m === 'BACKTEST' && trade ? { account_id: null } : {}) })} />
             {mode === 'LIVE' && accountNames.length > 1 && (
