@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { newTrade, type Mode, type Trade } from '../lib/trade';
+import type { Mt5Doc } from './mt5';
+import type { RuleSet } from './ruleset';
+import { blockedEntry, blockedPair, breaks, endFor, isActive, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
+
+const START = '2027-01-04T00:00:00.000Z'; // a Monday
+const END = '2027-07-04T00:00:00.000Z';
+const NOW = '2027-01-05T10:00:00.000Z'; // Tuesday
+const p = (doc: PledgeDoc, over: Partial<Pledge> = {}): Pledge => ({ id: 'p', doc, starts_at: START, ends_at: END, ...over });
+const GOLD = p({ kind: 'pairs', pairs: ['XAUUSD'] });
+let n = 0;
+const trade = (over: Partial<Trade> = {}): Trade => ({
+  ...newTrade({ id: `t${++n}`, mode: 'LIVE', pair: 'XAUUSD', direction: 'long', now: NOW }, { version: 3, rules: [] } as unknown as RuleSet), ...over,
+});
+const pos = (over: Partial<Mt5Doc> = {}): Mt5Doc => ({
+  id: `1-${++n}`, login: '1', position_id: String(n), symbol: 'XAUUSD', pair: 'XAUUSD', direction: 'long', opened_at: NOW, open_price: 1, sl: null, tp: null,
+  lots: 1, closed_at: null, close_price: null, profit: null, trade_id: null, inbox: 'open', created_at: NOW, updated_at: NOW, deleted_at: null, ...over,
+});
+
+describe('parsePledgeDoc', () => {
+  it('cleans valid promises', () => {
+    expect(parsePledgeDoc({ kind: 'pairs', pairs: [' xauusd'] })).toEqual({ kind: 'pairs', pairs: ['XAUUSD'] });
+    expect(parsePledgeDoc({ kind: 'daily', max: 2 })).toEqual({ kind: 'daily', max: 2 });
+    expect(parsePledgeDoc({ kind: 'hours', days: [3, 1, 1], from: '00:00', to: '23:59' })).toEqual({ kind: 'hours', days: [1, 3], from: '00:00', to: '23:59' });
+    expect(parsePledgeDoc({ kind: 'rules', extra: 1 })).toEqual({ kind: 'rules' });
+  });
+  it.each([
+    [{ kind: 'pairs', pairs: [] }], [{ kind: 'daily', max: 0 }], [{ kind: 'daily', max: 1.5 }], [{ kind: 'daily', max: 21 }],
+    [{ kind: 'hours', days: [], from: '08:00', to: '17:00' }], [{ kind: 'hours', days: [7], from: '08:00', to: '17:00' }],
+    [{ kind: 'hours', days: [1], from: '17:00', to: '08:00' }], [{ kind: 'hours', days: [1], from: '25:00', to: '26:00' }],
+    [{ kind: 'own', text: '  ' }], [{ kind: 'own', text: 'x'.repeat(121) }], [{ kind: 'nope' }], [null],
+  ])('refuses %j', (x) => expect(() => parsePledgeDoc(x)).toThrow());
+  it.each(['make $500', 'win 60%', 'earn 1000 a month', 'reach 10R', 'profit every week'])('refuses the target "%s"', (text) =>
+    expect(() => parsePledgeDoc({ kind: 'own', text })).toThrow(/result/));
+  it.each(['risk at most 1%', 'read my journal every Sunday', 'wait for the 4H close'])('allows the action "%s"', (text) =>
+    expect(parsePledgeDoc({ kind: 'own', text: ` ${text} ` })).toEqual({ kind: 'own', text }));
+});
+
+describe('endFor', () => {
+  it('adds calendar months, staying inside a shorter month', () => {
+    expect(endFor('2026-08-31T10:00:00.000Z', '6m')).toBe('2027-02-28T10:00:00.000Z');
+    expect(endFor('2026-12-31T10:00:00.000Z', '1w')).toBe('2027-01-07T10:00:00.000Z');
+    expect(endFor('2026-12-31T10:00:00.000Z', '12m')).toBe('2027-12-31T10:00:00.000Z');
+  });
+  it('takes a date up to its last moment', () => expect(endFor('2026-12-31T10:00:00.000Z', '2027-01-15')).toBe('2027-01-15T23:59:59.999Z'));
+  it.each(['2026-12-31', '2026-12-01', '2028-01-31', '2027-02-30', 'soon', ''])('refuses %s', (l) => expect(() => endFor('2026-12-31T10:00:00.000Z', l)).toThrow());
+});
+
+describe('blocking', () => {
+  it.each<[string, Mode, string, boolean]>([
+    ['EURUSD', 'LIVE', NOW, true], ['EURUSD', 'BACKTEST', NOW, false], ['XAUUSD', 'LIVE', NOW, false], ['EURUSD', 'LIVE', END, false], ['EURUSD', 'LIVE', START, true],
+  ])('%s %s at %s → blocked: %s', (pair, mode, now, want) => expect(!!blockedPair([GOLD], pair, mode, now)).toBe(want));
+  it('isActive ends exactly at the end', () => expect([isActive(GOLD, START), isActive(GOLD, END)]).toEqual([true, false]));
+
+  const ctx = { missing: [] as string[], linked: false, trades: [] as Trade[], mt5: [] as Mt5Doc[] };
+  const hours = p({ kind: 'hours', days: [2], from: '08:00', to: '10:00' });
+  it('hours: the closing minute is still allowed', () => {
+    expect(blockedEntry([hours], trade(), ctx, NOW)).toBeNull();
+    expect(blockedEntry([hours], trade(), ctx, '2027-01-05T10:01:00.000Z')).toBe(hours);
+    expect(blockedEntry([hours], trade(), ctx, '2027-01-06T09:00:00.000Z')).toBe(hours);
+  });
+  it('daily: blocks entry N+1 of the UTC day, counting unlinked MT5 positions', () => {
+    const two = p({ kind: 'daily', max: 2 });
+    const first = trade({ state: 'OPEN', opened_at: '2027-01-05T01:00:00.000Z' });
+    expect(blockedEntry([two], trade(), { ...ctx, trades: [first] }, NOW)).toBeNull();
+    expect(blockedEntry([two], trade(), { ...ctx, trades: [first], mt5: [pos()] }, NOW)).toBe(two);
+    expect(blockedEntry([two], trade(), { ...ctx, trades: [first], mt5: [pos()] }, '2027-01-06T00:00:00.000Z')).toBeNull();
+  });
+  it('rules: blocks an entry with a missing rule', () => {
+    const rules = p({ kind: 'rules' });
+    expect(blockedEntry([rules], trade(), ctx, NOW)).toBeNull();
+    expect(blockedEntry([rules], trade(), { ...ctx, missing: ['E1'] }, NOW)).toBe(rules);
+  });
+  it('never blocks a real MT5 trade, a backtest or a checklist older than the promise', () => {
+    const late = '2027-01-06T09:00:00.000Z';
+    expect(blockedEntry([hours], trade(), { ...ctx, linked: true }, late)).toBeNull();
+    expect(blockedEntry([hours], trade({ mode: 'BACKTEST' }), ctx, late)).toBeNull();
+    expect(blockedEntry([hours], trade({ created_at: '2027-01-03T20:00:00.000Z' }), ctx, late)).toBeNull();
+  });
+  it('a pair promise also stops an entry (a checklist started on a device that did not know it yet)', () =>
+    expect(blockedEntry([GOLD], trade({ pair: 'EURUSD' }), ctx, NOW)).toBe(GOLD));
+});
+
+describe('breaks', () => {
+  it('counts a trade and its MT5 position once', () => {
+    const t = trade({ pair: 'EURUSD', state: 'OPEN', opened_at: NOW });
+    expect(breaks(GOLD, [t], [pos({ pair: 'EURUSD', trade_id: t.id })])).toBe(1);
+  });
+  it('counts dismissed positions, not deleted trades, backtests or entries outside its time', () => {
+    const bad = { pair: 'EURUSD', state: 'OPEN' as const, opened_at: NOW };
+    expect(breaks(GOLD, [], [pos({ pair: 'EURUSD', inbox: 'dismissed' })])).toBe(1);
+    expect(breaks(GOLD, [trade({ ...bad, deleted_at: NOW }), trade({ ...bad, mode: 'BACKTEST' }), trade({ ...bad, opened_at: END }), trade({ ...bad, opened_at: null })], [])).toBe(0);
+    expect(breaks(GOLD, [], [pos({ pair: 'EURUSD', opened_at: '2027-01-03T00:00:00.000Z' })])).toBe(0);
+  });
+  it('leaves out a checklist started before the promise, with its position', () => {
+    const t = trade({ pair: 'EURUSD', state: 'OPEN', opened_at: NOW, created_at: '2027-01-03T20:00:00.000Z' });
+    expect(breaks(GOLD, [t], [pos({ pair: 'EURUSD', trade_id: t.id })])).toBe(0);
+  });
+  it('daily counts only what is above the limit, per day', () => {
+    const at = (opened_at: string) => trade({ state: 'OPEN', opened_at });
+    const day1 = [at('2027-01-05T01:00:00.000Z'), at('2027-01-05T02:00:00.000Z'), at('2027-01-05T03:00:00.000Z')];
+    expect(breaks(p({ kind: 'daily', max: 1 }), [...day1, at('2027-01-06T01:00:00.000Z')], [])).toBe(2);
+  });
+  it('rules count overrides; own words never break', () => {
+    const t = trade({ state: 'OPEN', opened_at: NOW, override: true });
+    expect(breaks(p({ kind: 'rules' }), [t, trade({ state: 'OPEN', opened_at: NOW })], [pos()])).toBe(1);
+    expect(breaks(p({ kind: 'own', text: 'x' }), [t], [pos()])).toBe(0);
+  });
+});

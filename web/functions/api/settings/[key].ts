@@ -1,6 +1,8 @@
 import { parseProfiles } from '../../../src/shared/prop';
 import { DEFAULT_PAIRS, DEFAULT_TAGS, parseOverlayDraft, parsePairs, parseTags, parseTheme } from '../../../src/shared/settings';
+import { blockedPair, title } from '../../../src/shared/pledge';
 import type { Env } from '../../lib/env';
+import { readPromises } from '../promises';
 
 // GET/PUT /api/settings/:key — small app settings shared by all devices (pair list, custom prop profiles).
 // The settings table also holds server-only rows (notion, push_last, purge_last, idle_last, mt5_account_*); the whitelist
@@ -34,6 +36,16 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
   const now = new Date().toISOString();
+  // A pairs promise: no other pair can be added while it runs. Pairs already in the list, and removing, stay fine.
+  if (key === 'pairs') {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'pairs'").first<{ value: string }>();
+    const had: string[] = row ? JSON.parse(row.value) : DEFAULT_PAIRS;
+    const promises = await readPromises(env);
+    for (const pair of value as string[]) {
+      const by = had.includes(pair) ? null : blockedPair(promises, pair, 'LIVE', now);
+      if (by) return Response.json({ error: `pairs: ${pair} can't be added. You promised: ${title(by.doc)}, until ${by.ends_at.slice(0, 10)}.` }, { status: 400 });
+    }
+  }
   // Drafts are ordered by the server's clock, not each device's (a phone running fast must not hide newer typing).
   if (key === 'overlay_draft' && value) (value as { updated_at: string }).updated_at = now;
   await env.DB.prepare(

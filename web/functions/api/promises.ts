@@ -1,0 +1,45 @@
+// Promises: list and add. There is deliberately no route to change or delete one before it ends.
+import { endFor, MAX_ACTIVE, parsePledgeDoc, type Pledge } from '../../src/shared/pledge';
+import type { Env } from '../lib/env';
+
+type Row = { id: string; doc: string; starts_at: string; ends_at: string };
+const fromRow = (r: Row): Pledge => ({ id: r.id, doc: JSON.parse(r.doc), starts_at: r.starts_at, ends_at: r.ends_at });
+const COLS = 'id, doc, starts_at, ends_at';
+const CLOCK_SLACK_MS = 5 * 60_000;
+
+export const readPromises = async (env: Env): Promise<Pledge[]> =>
+  (await env.DB.prepare(`SELECT ${COLS} FROM promises ORDER BY starts_at`).all<Row>()).results.map(fromRow);
+
+// GET /api/promises
+export const onRequestGet: PagesFunction<Env> = async ({ env }) => Response.json({ promises: await readPromises(env) });
+
+// POST /api/promises { id, doc, length, expect } — expect = the end the check screen showed.
+export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const now = new Date().toISOString();
+  let p: Pledge;
+  try {
+    const b = (await request.json()) as Record<string, unknown> | null;
+    const id = String(b?.id);
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Error('id: UUID required');
+    const stored = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(id).first<Row>();
+    if (stored) return Response.json({ promise: fromRow(stored) });
+    p = { id, doc: parsePledgeDoc(b?.doc), starts_at: now, ends_at: endFor(now, String(b?.length)) };
+    // It can't be undone, so what gets locked must be what was shown.
+    if (!(Math.abs(Date.parse(String(b?.expect)) - Date.parse(p.ends_at)) <= CLOCK_SLACK_MS)) throw new Error("This device's clock is wrong, so the end date shown was not right. Set the clock and try again.");
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 400 });
+  }
+  // Both limits are inside the insert, so two devices can't get past them together.
+  const res = await env.DB.prepare(
+    `INSERT INTO promises (id, kind, doc, starts_at, ends_at) SELECT ?1, ?2, ?3, ?4, ?5
+     WHERE (SELECT COUNT(*) FROM promises WHERE ends_at > ?4) < ?6
+       AND (?2 = 'own' OR NOT EXISTS (SELECT 1 FROM promises WHERE kind = ?2 AND ends_at > ?4))
+     ON CONFLICT(id) DO NOTHING`,
+  ).bind(p.id, p.doc.kind, JSON.stringify(p.doc), p.starts_at, p.ends_at, MAX_ACTIVE).run();
+  if (res.meta.changes === 0) {
+    const twin = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(p.id).first<Row>(); // pressed twice at once
+    if (twin) return Response.json({ promise: fromRow(twin) });
+    return Response.json({ error: `You already have a promise of this kind running, or ${MAX_ACTIVE} promises in all.` }, { status: 409 });
+  }
+  return Response.json({ promise: p });
+};
