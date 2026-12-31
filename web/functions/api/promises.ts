@@ -15,7 +15,7 @@ export const readPromises = async (env: Env): Promise<Pledge[]> =>
 const again = (stored: Pledge, asked: Pledge) =>
   JSON.stringify(stored.doc) === JSON.stringify(asked.doc) && Math.abs(Date.parse(stored.ends_at) - Date.parse(asked.ends_at)) < 3_600_000
     ? Response.json({ promise: stored })
-    : Response.json({ error: `Your first try did get through: "${title(stored.doc)}" is locked until ${stored.ends_at.slice(0, 10)}. The changed one was not locked.` }, { status: 409 });
+    : Response.json({ error: `Your first try did get through: "${title(stored.doc)}" is locked until ${stored.ends_at.slice(0, 10)}. The changed one was not locked. Check it again to lock it too.`, code: 'used' }, { status: 409 });
 
 // GET /api/promises
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => Response.json({ promises: await readPromises(env) });

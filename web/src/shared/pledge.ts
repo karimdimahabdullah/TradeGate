@@ -23,11 +23,12 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 // Money and results are left to chance, so they can't be promised. A word check: it catches the obvious wordings only.
 const RESULT = [
   /\b(win[\s-]?rate|(?<!take[\s-])profit|profitable|payout|earn)\b/i,
-  /\bwin\s+(at least |more than |over )?\d/i,
+  /(?<!\b(a|an|the|each|every|one|after|big)\s+)\bwin(\s+(?!(wait|stop|pause|rest|take|then|no|only)\b)[\w']+){0,3}\s+\d/i, // "win about 7 of 10", not "after a win wait 30 minutes"
   /\b(make|gain|reach|grow|get|hit|double)\b.*([$€£₵]\s*\d|\d\s*(%|r\b|usd\b|dollars?\b|percent\b))/i,
 ];
-const LIMIT = /\b(loss|losses|lose|losing|risk|drawdown|down)\b|-\s*\d/i; // "stop when I hit 2% loss" is something you do
-const isResult = (text: string) => !LIMIT.test(text) && RESULT.some((re) => re.test(text));
+const LIMIT = /\b(loss|losses|lose|losing|risk|drawdown|down)\b|(?<!\d\s*)-\s*\d/i; // "stop when I hit 2% loss" is something you do
+/** Phrase by phrase, so a word about risk in one does not excuse a money goal in another. */
+const isResult = (text: string) => text.split(/[,;]|\.\s|\b(?:and|with|then|but|while)\b/i).some((x) => !LIMIT.test(x) && RESULT.some((re) => re.test(x)));
 
 /** Validates untrusted input. */
 export function parsePledgeDoc(input: unknown): PledgeDoc {
@@ -170,15 +171,15 @@ function entries(p: Pledge, trades: Trade[], mt5: Mt5Doc[]): Entry[] {
   const live = trades.filter((t) => t.mode === 'LIVE' && !t.deleted_at);
   const ids = new Set(live.map((t) => t.id));
   return [
-    ...live.filter((t) => !older(p, t) && !!t.opened_at && t.opened_at < p.ends_at).map((t) => ({ pair: t.pair, at: t.opened_at!, override: t.override })),
+    ...live.filter((t) => !older(p, t) && !!t.opened_at && t.opened_at >= p.starts_at && t.opened_at < p.ends_at).map((t) => ({ pair: t.pair, at: t.opened_at!, override: t.override })),
     ...mt5.filter((m) => !(m.trade_id && ids.has(m.trade_id)) && m.opened_at >= p.starts_at && m.opened_at < p.ends_at).map((m) => ({ pair: m.pair, at: m.opened_at, override: false })),
   ];
 }
 
-/** MT5 holds a position that can only be this checklist's, though the import has not linked them (it links within 4 hours). */
+/** MT5 holds an open position that can only be this checklist's, though the import has not linked them (it links within 4 hours). */
 function inMt5(t: Trade, trades: Trade[], mt5: Mt5Doc[]): boolean {
   const fits = (x: { pair: string; direction: string; opened_at: string | null }) => x.pair === t.pair && x.direction === t.direction && !!x.opened_at && x.opened_at >= t.created_at;
-  const free = mt5.filter((m) => !m.trade_id && m.inbox !== 'dismissed' && fits(m)).length;
+  const free = mt5.filter((m) => !m.trade_id && !m.closed_at && m.inbox !== 'dismissed' && fits(m)).length;
   const others = trades.filter((x) => x.id !== t.id && x.mode === 'LIVE' && !x.deleted_at && fits(x) && !mt5.some((m) => m.trade_id === x.id)).length; // opened by hand: one position each
   return free > others;
 }
@@ -193,6 +194,13 @@ export function blockedEntry(ps: Pledge[], t: Trade, ctx: { missing: string[]; l
     return offPair(p.doc, t.pair) || offHours(p.doc, now);
   }) ?? null;
 }
+
+/**
+ * The target that keeps a checklist from changing between backtest and live, if any. Once opened, the mode is part of the record
+ * (switching would dodge a target, or lose the real entry time). A backtest older than the target would go live unchecked.
+ */
+export const modeLocked = (ps: Pledge[], t: Trade, to: Mode, now: string): Pledge | null =>
+  (to !== t.mode && ps.find((p) => p.doc.kind !== 'own' && isActive(p, now) && (!!t.opened_at || (to === 'LIVE' && older(p, t))))) || null;
 
 /** How many recorded trades went against the promise (calculated, never stored). */
 export function breaks(p: Pledge, trades: Trade[], mt5: Mt5Doc[]): number {

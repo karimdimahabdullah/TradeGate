@@ -28,7 +28,7 @@ ok(r.ok, `gold promise locked ${r.ok ? '' : await r.text()}`);
 r = await send('/api/promises', 'POST', first);
 ok(r.ok && (await list()).length === 1, 'the same press sent again adds nothing');
 r = await send('/api/promises', 'POST', { ...first, doc: { kind: 'pairs', pairs: ['XAUUSD', 'EURUSD'] } });
-ok(r.status === 409 && /first try did get through.*Trade only XAUUSD/.test((await r.json()).error), 'changed after a lost answer: it says what is really locked');
+ok(r.status === 409 && ((j) => /first try did get through.*Trade only XAUUSD/.test(j.error) && j.code === 'used')(await r.json()), 'changed after a lost answer: it says what is really locked');
 r = await send('/api/promises', 'POST', promise({ kind: 'pairs', pairs: ['EURUSD'] }));
 ok(r.status === 409, 'a second pairs promise is refused');
 const before = JSON.stringify(await list());
@@ -121,9 +121,8 @@ try {
   await press('+ New'); await sleep(200); await pick('Mode', 'BACKTEST'); await press('Start checklist'); await synced((x) => x.length === 5);
   await openIt(); await until('Take anyway'); await press('Take anyway'); await synced((x) => x.some((y) => y.mode === 'BACKTEST' && y.state === 'OPEN'));
   await p.evaluate(() => [...document.querySelectorAll('.sec-h')].find((b) => b.textContent.includes('Trade details')).click()); await sleep(200); await press('Edit details'); await sleep(400);
-  await p.evaluate(() => document.querySelector('.sec-h').click()); await sleep(200); await pick('Mode', 'LIVE'); await sleep(400);
-  await openIt(); await until('Your probabilistic target stopped this: Enter only when');
-  ok(!(await text()).includes('Take anyway'), 'an opened backtest switched to live does not slip past it');
+  await p.evaluate(() => document.querySelector('.sec-h').click()); await sleep(200); await pick('Mode', 'LIVE'); await until('keeps its mode while a target runs'); await sleep(1200);
+  ok((await trades()).filter((x) => x.mode === 'BACKTEST' && x.opened_at).length === 1, 'an opened backtest cannot be turned into a live trade');
   // the same position in MT5, linked to this checklist: it was really taken
   const doc = { login: '1', position_id: '77', symbol: 'XAUUSD', direction: 'long', opened_at: new Date().toISOString(), open_price: 2000, sl: null, tp: null, lots: 1, closed_at: null, close_price: null, profit: null, pair: 'XAUUSD' };
   const at = new Date().toISOString();

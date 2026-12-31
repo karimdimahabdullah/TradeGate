@@ -27,7 +27,7 @@
 .pcard-h h3 { font: 600 15px/1.3 var(--font-display); color: var(--text); }
 .pcard-h p { margin: 2px 0 0; font-size: 12px; }
 .pcard-reason { margin: -4px 0 0; font-size: 13px; color: var(--loss-text); }
-.pcard-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-2); margin: 0; }
+.pcard-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: var(--space-2); margin: 0; }
 .pcard-kpis dt { font-size: 12px; color: var(--text-3); margin-bottom: 4px; }
 .pcard-kpis dd { margin: 0; font-size: 14px; }
 
@@ -70,7 +70,7 @@
 .ptx-form .field:nth-child(4) { grid-column: 1 / -1; }
 .ptx-form .btn { grid-column: 1 / -1; justify-self: start; }
 .ptx, .ptrades { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; }
-.ptx li, .ptrades li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ptx li, .ptrades li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .ptx li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ptrades li .r { margin-left: auto; }
 
@@ -110,7 +110,7 @@
   .prop-cards { grid-template-columns: minmax(0, 1fr); }
   .pwidgets { gap: 14px; }
   .pw .pb-glass { min-height: 0; padding: var(--space-3); }
-  .pw-v { font-size: 19px; }
+  .pw-v { font-size: 19px; overflow-wrap: anywhere; }
   .pform-grid, .ppreset { grid-template-columns: minmax(0, 1fr); }
   .psim-run .field { width: 100%; }
 }
@@ -137,3 +137,4 @@
   .ptable td[data-l] { display: block; white-space: nowrap; }
   .ptable td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--text-3); }
 }
+@media (max-width: 340px) { .pwidgets { grid-template-columns: minmax(0, 1fr); } } /* closed foldables: $100,000.00 needs the full width */

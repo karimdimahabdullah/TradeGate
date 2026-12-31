@@ -35,7 +35,7 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
   const [err, setErr] = useState('');
   const [asking, setAsking] = useState(false);
   const [made, setMade] = useState<(Converted & { from: string }) | null>(null); // what the AI made of your words
-  const [id] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(() => crypto.randomUUID());
   useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); d.focus(); }, []);
   useEffect(() => { ref.current?.scrollTo(0, 0); if (check) ref.current?.focus(); }, [check]);
   useEffect(() => {
@@ -82,7 +82,10 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
       await addPledge(id, check.doc, check.length, ends);
       onLocked();
       ref.current?.close();
-    } catch (e) { setErr((e as Error).message); setBusy(false); }
+    } catch (e) {
+      setErr((e as Error).message); setBusy(false);
+      if ((e as { used?: boolean }).used) { setId(crypto.randomUUID()); setSure(false); } // the first try holds the old id
+    }
   };
   const times = (extra: string, list: string[]) => (list.includes(extra) ? list : [...list, extra].sort()); // the AI may give 09:15
   const taken = made?.docs.filter((d) => !kinds.some(([k]) => k === d.kind)) ?? [];

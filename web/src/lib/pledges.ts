@@ -41,7 +41,8 @@ export async function addPledge(id: string, doc: PledgeDoc, length: Length, expe
   }
   if (!isJson(res)) {
     if (res.status === 409) void pull(); // something is locked that this device may not show yet
-    throw new Error(res.status === 400 || res.status === 409 ? (await res.json()).error : 'Could not lock it: sign in again and retry.');
+    const j = res.status === 400 || res.status === 409 ? await res.json() : { error: 'Could not lock it: sign in again and retry.' };
+    throw Object.assign(new Error(j.error), { used: j.code === 'used' }); // used: this id already locked another target
   }
   // Kept from this answer, not from a second request that can fail: it must show and block here at once.
   const { promise } = (await res.json()) as { promise: Pledge };

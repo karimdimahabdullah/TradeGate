@@ -9,7 +9,7 @@ import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate, openRisk, riskDollars } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
 import { challengeFor, guessExitReason } from '../shared/mt5';
-import { blockedEntry, blockedPair } from '../shared/pledge';
+import { blockedEntry, blockedPair, modeLocked } from '../shared/pledge';
 import { ruleNo } from '../shared/ruleset';
 import { fmtPrice } from '../shared/prices';
 import { parseOverlayDraft, type OverlayDraft } from '../shared/settings';
@@ -321,10 +321,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     const moved = trade ? pair !== trade.pair || m !== trade.mode : !!p.pair; // before Start, switching to LIVE just picks a free pair
     const by = moved ? lockedPair(pair, m) : null;
     if (by) return setError(flashPledge(by));
+    const fixed = trade && modeLocked(pledges ?? [], trade, m, now());
+    if (fixed) return setError(`${flashPledge(fixed)} ${trade.opened_at ? 'A trade that was already opened keeps its mode while a target runs.' : 'This backtest is older than the target: start a new live checklist.'}`);
     setSetup((s) => ({ ...s, ...p }));
-    // A backtest becoming a live trade starts afresh: keeping its old start or entry time would let it slip past the promises.
-    const fresh = trade?.mode === 'BACKTEST' && m === 'LIVE' ? { created_at: now(), opened_at: null } : {};
-    if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p, ...fresh }));
+    if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p }));
   };
   const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(() => patchTrade(trade.id, f));
   // Open, Close and Log below also go through patchTrade: they build on the stored trade, so a tag tapped at the same moment is kept.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newTrade, type Mode, type Trade } from '../lib/trade';
 import type { Mt5Doc } from './mt5';
 import type { RuleSet } from './ruleset';
-import { blockedEntry, blockedPair, breaks, clash, endFor, isActive, parseConverted, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
+import { blockedEntry, blockedPair, breaks, clash, endFor, isActive, modeLocked, parseConverted, parsePledgeDoc, type Pledge, type PledgeDoc } from './pledge';
 
 const START = '2027-01-04T00:00:00.000Z'; // a Monday
 const END = '2027-07-04T00:00:00.000Z';
@@ -31,9 +31,9 @@ describe('parsePledgeDoc', () => {
     [{ kind: 'hours', days: [1], from: '17:00', to: '08:00' }], [{ kind: 'hours', days: [1], from: '25:00', to: '26:00' }],
     [{ kind: 'own', text: '  ' }], [{ kind: 'own', text: 'x'.repeat(201) }], [{ kind: 'nope' }], [null],
   ])('refuses %j', (x) => expect(() => parsePledgeDoc(x)).toThrow());
-  it.each(['make $500', 'win 60%', 'earn 1000 a month', 'reach 10R', 'profit every week', 'win at least 5 trades'])('refuses the target "%s"', (text) =>
+  it.each(['make $500', 'win 60%', 'earn 1000 a month', 'reach 10R', 'profit every week', 'win at least 5 trades', 'make 5-10% a month', 'win 5-10 trades', 'make $500 a week with low risk', 'win around 60% of my trades', 'win about 7 of 10 trades'])('refuses the target "%s"', (text) =>
     expect(() => parsePledgeDoc({ kind: 'own', text })).toThrow(/result/));
-  it.each(['risk at most 1%', 'read my journal every Sunday', 'wait for the 4H close', 'stop trading for the day when I hit 2% loss', 'make at most 2 trades a day and risk 1%', 'after a win wait 30 minutes', 'no new trade once I hit -2R', 'never move my take profit'])('allows the action "%s"', (text) =>
+  it.each(['risk at most 1%', 'read my journal every Sunday', 'wait for the 4H close', 'stop trading for the day when I hit 2% loss', 'make at most 2 trades a day and risk 1%', 'after a win wait 30 minutes', 'no new trade once I hit -2R', 'never move my take profit', 'if I win wait 30 minutes'])('allows the action "%s"', (text) =>
     expect(parsePledgeDoc({ kind: 'own', text: ` ${text} ` })).toEqual({ kind: 'own', text }));
 });
 
@@ -92,6 +92,21 @@ describe('blocking', () => {
     const taken = trade({ state: 'OPEN', opened_at: NOW }); // that position, already opened by hand from another checklist
     expect(blockedEntry([one], mine, { ...ctx, trades: [taken], mt5: [pos()] }, NOW)).toBe(one);
   });
+  it('a closed MT5 position does not switch the targets off for the next trade', () => {
+    const one = p({ kind: 'daily', max: 1 });
+    expect(blockedEntry([one], trade({ created_at: '2027-01-05T04:00:00.000Z' }), { ...ctx, mt5: [pos({ closed_at: NOW, inbox: 'pending' })] }, NOW)).toBe(one);
+  });
+  it('mode: fixed once opened, and an older backtest cannot go live', () => {
+    const own = p({ kind: 'own', text: 'x' });
+    const back = trade({ mode: 'BACKTEST' });
+    expect(modeLocked([GOLD], back, 'LIVE', NOW)).toBeNull();
+    expect(modeLocked([GOLD], { ...back, opened_at: NOW }, 'LIVE', NOW)).toBe(GOLD);
+    expect(modeLocked([GOLD], trade({ opened_at: NOW }), 'BACKTEST', NOW)).toBe(GOLD);
+    expect(modeLocked([GOLD], { ...back, created_at: '2027-01-03T20:00:00.000Z' }, 'LIVE', NOW)).toBe(GOLD);
+    expect(modeLocked([GOLD], trade({ opened_at: NOW }), 'LIVE', NOW)).toBeNull();
+    expect(modeLocked([own], { ...back, opened_at: NOW }, 'LIVE', NOW)).toBeNull();
+    expect(modeLocked([GOLD], { ...back, opened_at: NOW }, 'LIVE', END)).toBeNull();
+  });
   it('holds a checklist started just after locking, on a device whose clock is 3 minutes slow', () => {
     const rules = p({ kind: 'rules' });
     const t = trade({ created_at: '2027-01-03T23:58:00.000Z' });
@@ -141,6 +156,8 @@ describe('breaks', () => {
     expect(breaks(GOLD, [trade({ ...bad, deleted_at: NOW }), trade({ ...bad, mode: 'BACKTEST' }), trade({ ...bad, opened_at: END }), trade({ ...bad, opened_at: null })], [])).toBe(0);
     expect(breaks(GOLD, [], [pos({ pair: 'EURUSD', opened_at: '2027-01-03T00:00:00.000Z' })])).toBe(0);
   });
+  it('leaves out a trade opened before the promise but logged after it', () =>
+    expect(breaks(GOLD, [trade({ pair: 'EURUSD', state: 'LOGGED', opened_at: '2027-01-03T10:00:00.000Z', created_at: NOW })], [])).toBe(0));
   it('leaves out a checklist started before the promise, with its position', () => {
     const t = trade({ pair: 'EURUSD', state: 'OPEN', opened_at: NOW, created_at: '2027-01-03T20:00:00.000Z' });
     expect(breaks(GOLD, [t], [pos({ pair: 'EURUSD', trade_id: t.id })])).toBe(0);
