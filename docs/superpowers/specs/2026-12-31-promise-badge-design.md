@@ -1,6 +1,6 @@
 # Promise badge: design
 
-Date: 2026-12-31. Status: waiting for the user's approval.
+Date: 2026-12-31. Status: approved by the user 2026-12-31 with two changes (pairs promise live only; seal icon in the overlay).
 
 ## Intent
 
@@ -31,7 +31,7 @@ keeps it in view and glows. Once set, it is locked until its end date, and the a
 
 | Type | Blocked | Applies to |
 |---|---|---|
-| Only these pairs | Starting a checklist on another pair, switching a checklist to one, adding one in Settings | Live and backtest checklists |
+| Only these pairs | Starting a live checklist on another pair, switching a live checklist to one, switching a backtest on one to live, adding one in Settings | Live |
 | Only these days and hours (UTC) | Entering a trade outside them | Live |
 | At most N trades a day (UTC day, by entry time) | Entering trade N+1 | Live |
 | No entry with a required rule unticked | The override at Enter | Live |
@@ -40,7 +40,8 @@ keeps it in view and glows. Once set, it is locked until its end date, and the a
 - Days, hours, daily count and rules are checked at **Enter**, not at Start: the user starts checklists a day ahead.
 - One active promise per blocking type, so two promises can never contradict each other. At most 10 active in total.
 - Checklists started before a promise was set are not affected, except that they cannot be switched to a blocked pair.
-- Pairs already in Settings stay listed; blocked ones show a lock in the overlay. Removing pairs still works.
+- Backtests are never blocked, on any pair already in Settings. Adding a new pair stays refused (user: "EURUSD can't be added").
+- Pairs already in Settings stay listed; blocked ones show a lock in the overlay in LIVE mode. Removing pairs still works.
 - Own words that ask for money or results ("make $500", "win 60%") are refused, on the device and on the server.
   Risk wording such as "risk at most 1%" is allowed. This is a word check, so clever wording can pass.
 
@@ -69,22 +70,24 @@ Needs a connection. The server sets the start and end from its own clock.
 
     Open (top of every page)
     ╭────────────────────────────────────────────────╮
-    │ 🔒  Trade only XAUUSD                          │
+    │ ✪  Trade only XAUUSD                          │
     │     181 days left · until 30 Jun 2027          │
     │     ▓▓▓░░░░░░░░░░░░░   Kept so far             │
     │     ● ○                      + Add a promise   │
     ╰────────────────────────────────────────────────╯
 
     Folded
-    ( 🔒 XAUUSD only · 181 days  +1 )
+    ( ✪ XAUUSD only · 181 days  +1 )
 
 - Opens once per visit and stays 20 seconds; it does not fold while pointed at, focused or touched. Then it folds to a
   small pill. A click opens it again. With no promise, the pill reads "Set a promise".
-- In the overlay it is always the pill, so it never covers the checklist. A block opens it there for 6 seconds.
+- In the overlay there is no pill: a round icon button in the header, a wax seal with a tick (lucide `BadgeCheck`) with a
+  soft still glow, sized like the other header buttons. A click shows the promises; a block opens the card for 6 seconds.
+  With no promise the seal is not shown there. The card and the pill on the main pages use the same seal.
 - **Motion:** a soft glow breathes around the card and a band of light sweeps the glass while it is open. Folded, it is
   still. A block gives two glow pulses and one line saying which promise stopped it.
 - Reduced-motion setting: no movement, a steady glow. The block message is also announced to screen readers.
-- Existing finish: glass and accent colours already in the app, Funnel font, lucide lock icon, light and dark,
+- Existing finish: glass and accent colours already in the app, Funnel font, lucide seal icon, light and dark,
   280 px phones upward. No amber tint inside dark glass. CSS only, no new library.
 - A finished promise shows "Completed" with its break count for 7 days, then leaves the badge. Its record stays.
 
@@ -96,7 +99,6 @@ Needs a connection. The server sets the start and end from its own clock.
 - **Pairs setting:** the server refuses a newly added pair outside an active pairs promise.
 - **Offline:** promises are cached on the device and still block. Expiry then follows the device clock. A device that has
   not yet downloaded a promise cannot enforce it; the trade counts as a break after sync.
-- **Backup restore:** a refused pair list must not stop the rest of the restore, and is reported.
 - The lock holds against everything in the app. The owner of the Cloudflare account could still edit the database by hand.
 
 ## Checks before it goes live
