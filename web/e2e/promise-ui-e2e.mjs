@@ -80,6 +80,10 @@ try {
   await p.focus('.pb-add'); await sleep(21_000); ok(await open(), 'stays open while it has the focus');
   await p.evaluate(() => document.activeElement.blur()); await p.waitForSelector('.pb-pill', { timeout: 21_000 });
   ok(true, 'then folds to the pill'); await p.screenshot({ path: `${OUT}/folded.png` });
+  await go('/dashboard'); await p.waitForSelector('.pb-pill');
+  const edge = await p.evaluate(() => { const b = (s) => document.querySelector(s).getBoundingClientRect().toJSON(); return { pill: b('.pb-pill'), unit: b('[aria-label=Unit] .seg'), sub: b('.page-h p') }; });
+  ok(edge.pill.top > edge.sub.bottom && Math.abs(edge.pill.bottom - edge.unit.bottom) <= 1, `the pill is under the subtitle, level with the Unit box (${[edge.sub.bottom, edge.pill.top, edge.pill.bottom, edge.unit.bottom].map((x) => x?.toFixed(1))})`);
+  await p.screenshot({ path: `${OUT}/inline.png`, clip: { x: 0, y: 0, width: 1280, height: 260 } });
   await go('/journal'); await p.waitForSelector('.pb-pill'); ok(!(await open()), 'the next page starts folded');
   await p.focus('.pb-pill'); await p.keyboard.press('Enter'); await p.waitForSelector('.pb-card');
   ok(await p.evaluate(() => document.activeElement.classList.contains('pb-fold')), 'opens from the keyboard and keeps the focus');
@@ -94,11 +98,11 @@ try {
   await p.setViewport({ width: 280, height: 700, isMobile: true, hasTouch: true });
   await go('/dashboard'); await p.waitForSelector('.pb-card');
   ok((await p.$$('.pb-dots button')).length === 3, 'three on the badge: two running, one just ended; the old one is gone');
-  ok((await p.$eval('.pb-card', (e) => e.innerText)).includes('Reminder only'), 'own words are marked as a reminder');
+  ok((await p.$eval('.pb-slide.is-on', (e) => e.innerText)).includes('Reminder only'), 'own words are marked as a reminder');
   ok(await wide() <= 0, `no sideways scroll at 280 px (${await wide()})`);
   await p.screenshot({ path: `${OUT}/long-280.png` });
   ok(await p.evaluate(() => document.getAnimations().filter((a) => a.animationName?.startsWith('pb-')).length) === 0, 'reduced motion: nothing moves');
-  await p.click('.pb-dots button:last-child'); await until('Completed'); await until('Kept all the way');
+  await p.click('.pb-dots button:last-child'); await p.waitForFunction(() => /Completed[^]*Kept all the way/.test(document.querySelector('.pb-slide.is-on').innerText), { timeout: 5000 });
   ok(true, 'the one that ended reads Completed');
   await p.click('.pb-fold'); await p.waitForSelector('.pb-pill'); ok(await wide() <= 0, 'the pill fits 280 px too');
   await p.click('.pb-pill'); await p.waitForSelector('.pb-add'); await p.click('.pb-add'); await until('What do you promise?');
@@ -119,10 +123,29 @@ try {
   await p.evaluateOnNewDocument(() => localStorage.setItem('tg-theme', 'dark'));
   for (const [w, h] of [[1280, 800], [390, 800]]) {
     await p.setViewport({ width: w, height: h }); await go('/dashboard'); await p.waitForSelector('.pb-card');
-    await p.click('.pb-dots button:nth-child(2)'); await p.mouse.move(5, h - 5); await sleep(1300);
+    await p.click('.pb-dots button:nth-of-type(2)'); await p.mouse.move(5, h - 5); await sleep(1300);
     await p.screenshot({ path: `${OUT}/dark-${w}.png` });
   }
   ok(await p.evaluate(() => document.getAnimations().some((a) => a.animationName === 'pb-breathe')), 'the glow breathes');
+  // it moves on by itself, slides and pops on arrival; a click goes to that promise and stays
+  await p.evaluate(() => sessionStorage.removeItem('tg-promise-open')); await p.setViewport({ width: 700, height: 500 }); await go('/dashboard'); await p.waitForSelector('.pb-card'); await p.mouse.move(690, 490);
+  const at = () => p.$$eval('.pb-dots button', (b) => b.findIndex((x) => x.getAttribute('aria-pressed') === 'true'));
+  const shift = () => p.$eval('.pb-track', (e) => new DOMMatrix(getComputedStyle(e).transform).e / e.clientWidth);
+  ok(await at() === 0, 'it starts on the first');
+  await p.waitForFunction(() => document.querySelectorAll('.pb-dots button')[1].getAttribute('aria-pressed') === 'true', { timeout: 7000, polling: 20 });
+  await sleep(120); const mid = await shift();
+  ok(mid < 0 && mid > -1, `it moves on by itself, sliding (part way: ${mid.toFixed(2)})`);
+  ok(await p.evaluate(() => ['pb-travel', 'pb-pop', 'pb-burst'].every((n) => document.getAnimations({ subtree: true }).some((a) => a.animationName === n))), 'the marker travels, pops and bursts');
+  const bar = () => p.$eval('.pb-slide.is-on .pb-bar', (b) => { const f = b.querySelector('span i').getBoundingClientRect(), t = b.getBoundingClientRect(); return (f.right - t.left) / t.width; });
+  const early = await bar(); await sleep(60);
+  ok(early < 0.005, `the bar starts from the beginning (${early.toFixed(3)})`);
+  await sleep(500); await p.screenshot({ path: `${OUT}/burst.png`, clip: { x: 0, y: 60, width: 640, height: 300 } });
+  await sleep(1000); await p.screenshot({ path: `${OUT}/pop.png`, clip: { x: 0, y: 60, width: 640, height: 300 } });
+  await sleep(1700);
+  ok(await p.$$eval('.pb-tip > *', (e) => e.every((x) => getComputedStyle(x).opacity === '0')), 'after the pop the bar is back to normal');
+  await p.click('.pb-dots button:nth-of-type(3)'); await p.mouse.move(690, 490); await sleep(7000);
+  ok(await at() === 2 && Math.abs(await shift() + 2) < 0.01, 'a clicked dot slides to its promise and stays there');
+  ok(await p.$$eval('.pb-slide', (s) => s.filter((x) => !x.inert).length) === 1, 'only the shown one can be read or reached');
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) { ok(false, e.message); await p.screenshot({ path: `${OUT}/fail.png` }); console.log((await p.evaluate(() => document.body.innerText)).slice(0, 1500)); }
 await browser.close();

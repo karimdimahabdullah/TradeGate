@@ -75,11 +75,11 @@ export function Shell({ title, subtitle, actions, children }: { title: string; s
         </div>
       </aside>
       <main className="page">
-        <PromiseBadge />
         <header className="page-h">
           <div>
             <h1>{title}</h1>
             {subtitle && <p className="muted">{subtitle}</p>}
+            <PromiseBadge />
           </div>
           <div className="page-actions">{actions}<AlertBell /></div>
         </header>

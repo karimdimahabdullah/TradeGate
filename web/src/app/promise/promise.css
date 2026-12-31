@@ -1,6 +1,6 @@
 /* Promise badge. The glow and the light only animate opacity and transform, so phones keep up. No accent colour inside the
    glass: amber behind dark glass turns olive, so the colour stays on the rim and around the card. */
-.pb { margin-bottom: var(--space-4); }
+.pb { margin-top: 14px; }
 .pb-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 36px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid var(--card-line);
   background: var(--card); box-shadow: var(--shine), var(--shadow-sm); font-size: 13px; font-weight: 500; }
 .pb-pill .icon { width: 18px; height: 18px; color: var(--accent-text); }
@@ -17,33 +17,54 @@
   background: color-mix(in srgb, var(--accent) 35%, transparent); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .pb-rim::before { content: ''; position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; translate: -50% -50%;
   background: conic-gradient(transparent 0 62%, var(--accent) 80%, #fff 88%, transparent 92%); }
-.pb-glass { position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; padding: 16px; overflow: hidden; border-radius: inherit;
+.pb-glass { position: relative; isolation: isolate; padding: 16px; overflow: hidden; border-radius: inherit;
   background: linear-gradient(135deg, var(--glass), var(--card)), var(--bg); box-shadow: var(--shine); }
 .pb-glass::after { content: ''; position: absolute; z-index: -1; /* behind the text, or it washes it out */ inset: -40% auto -40% 0; width: 34%; pointer-events: none; opacity: 0;
   background: linear-gradient(90deg, transparent, var(--pb-light), transparent); }
-.pb-card { --pb-light: rgb(37 99 235 / 0.17); }
+.pb-card { --pb-light: rgb(37 99 235 / 0.17); --pb-gold: #f0a91b; }
 [data-theme='dark'] .pb-card { --pb-light: rgb(255 255 255 / 0.13); }
+/* The promises side by side; the row slides to the one shown. The view reaches the card's edges so nothing is cut off on the way. */
+.pb-view { margin: -16px -16px 0; overflow: hidden; }
+.pb-track { display: flex; }
+.pb-slide { flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px 56px 0 16px; opacity: 0; }
+.pb-slide.is-on { opacity: 1; }
 .pb-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 45%, transparent); }
 .pb-mark .icon { width: 24px; height: 24px; }
 .pb-main p { margin: 0; }
 .pb-t { font: 600 18px/1.25 var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .pb-s { font-size: 13px; color: var(--text-2); }
 .pb-t + .pb-s { margin-top: 3px; }
-.pb-bar { height: 5px; margin: 8px 0 6px; border-radius: 999px; background: var(--clear); overflow: hidden; }
-.pb-bar span { display: block; height: 100%; min-width: 5px; border-radius: inherit; background: var(--accent); }
+.pb-bar { position: relative; height: 5px; margin: 8px 0 6px; border-radius: 999px; background: var(--clear); }
+.pb-bar span { display: block; height: 100%; border-radius: inherit; overflow: hidden; }
+.pb-bar span i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform: translateX(calc(-100% + var(--to))); }
+/* The tip rides at the end of the bar (a full-width layer moved by the same amount); everything on it is only visible while it moves */
+.pb-tip { position: absolute; inset: 0; pointer-events: none; transform: translateX(var(--to)); }
+.pb-tip > * { position: absolute; left: 0; top: 50%; opacity: 0; }
+.pb-tip em { width: 12px; height: 12px; margin: -6px -8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px 4px color-mix(in srgb, var(--accent) 60%, transparent); }
+.pb-tip b { width: 44px; height: 44px; margin: -22px; border: 2px solid var(--accent); border-radius: 50%; }
+.pb-tip i { width: 6px; height: 6px; margin: -3px; border-radius: 50%; }
+.pb-tip .is-star { width: 12px; height: 12px; margin: -6px; border-radius: 0; clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); }
 .pb-main .pb-stop { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--loss-text); }
-.pb-fold { border-color: transparent; background: none; }
-.pb-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; }
+.pb-fold { position: absolute; top: 12px; right: 12px; border-color: transparent; background: none; }
+.pb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; }
 .pb-add { margin-left: auto; }
-.pb-dots { display: flex; flex-wrap: wrap; margin-left: -8px; }
-.pb-dots button { display: grid; place-items: center; width: 26px; height: 30px; padding: 0; border: 0; background: none; }
-.pb-dots i { width: 8px; height: 8px; border-radius: 999px; background: var(--text-3); opacity: 0.5; }
-.pb-dots [aria-pressed='true'] i { width: 18px; background: var(--accent); opacity: 1; }
+.pb-dots { position: relative; display: flex; min-width: 0; margin-left: -8px; }
+.pb-dots button { flex: 0 1 26px; display: grid; place-items: center; min-width: 0; width: 26px; height: 30px; padding: 0; border: 0; background: none; }
+.pb-dots button i { width: 8px; height: 8px; border-radius: 999px; background: var(--text-3); opacity: 0.5; }
+/* The marker travels to the picked dot, pops there, and a ring with sparks (b) spreads out */
+.pb-at { position: absolute; z-index: 1; inset: 0 auto 0 0; display: grid; place-items: center; pointer-events: none; }
+.pb-at i { position: relative; width: 18px; height: 8px; border-radius: 999px; background: var(--accent); }
+.pb-at b, .pb-at b::before { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; opacity: 0; }
+.pb-at b { --s: var(--accent) 0 1.6px, transparent 2.2px;
+  background: radial-gradient(circle at 50% 7%, var(--s)), radial-gradient(circle at 80% 20%, var(--s)), radial-gradient(circle at 93% 50%, var(--s)), radial-gradient(circle at 80% 80%, var(--s)),
+    radial-gradient(circle at 50% 93%, var(--s)), radial-gradient(circle at 20% 80%, var(--s)), radial-gradient(circle at 7% 50%, var(--s)), radial-gradient(circle at 20% 20%, var(--s)); }
+.pb-at b::before { content: ''; opacity: 1; scale: 0.72; border: 1.5px solid var(--accent); }
 .pb-ov { margin: 10px 12px 2px; }
-.pb-ov .pb-glass { padding: 12px; gap: 4px 10px; }
+.pb-ov .pb-glass { padding: 12px; }
+.pb-ov .pb-view { margin: -12px -12px 0; } .pb-ov .pb-slide { gap: 10px; padding: 12px 12px 0; } .pb-ov .pb-view:has(+ .pb-fold) .pb-slide { padding-right: 50px; }
 .pb-ov .pb-mark { width: 34px; height: 34px; } .pb-ov .pb-mark .icon { width: 20px; height: 20px; }
 .pb-ov .pb-t { font-size: 15px; }
-@media (pointer: coarse) { .pb-pill { min-height: 44px; } .pb-dots button { width: 30px; height: 44px; } .pb-foot .btn { min-height: 44px; } }
+@media (pointer: coarse) { .pb-pill { min-height: 44px; } .pb-dots button { flex-basis: 30px; width: 30px; height: 44px; } .pb-foot .btn { min-height: 44px; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .pb-card { animation: pb-in 520ms cubic-bezier(0.2, 0.9, 0.3, 1); }
@@ -52,6 +73,25 @@
   .pb-glass::after { animation: pb-sweep 5.5s ease-in-out 700ms infinite; }
   .pb-card.is-flash { animation: none; }
   .pb-card.is-flash::before { animation: pb-pulse 700ms ease-in-out 2; }
+  .pb-track { transition: transform 620ms cubic-bezier(0.3, 0.9, 0.25, 1); }
+  .pb-slide { transition: opacity 420ms ease; }
+  .pb-at { transition: transform 520ms cubic-bezier(0.45, 0, 0.2, 1); }
+  .pb-at .is-moved { animation: pb-travel 520ms ease-in-out, pb-pop 460ms ease-out 520ms; }
+  .pb-at .is-moved b { animation: pb-burst 680ms ease-out 540ms; }
+  /* The bar flows from the start to today, then the pop (its delay = the flow's delay + length) */
+  .is-on .pb-bar span i { animation: pb-flow 1200ms cubic-bezier(0.35, 0, 0.2, 1) 350ms backwards; }
+  .is-on .pb-tip { animation: pb-ride 1200ms cubic-bezier(0.35, 0, 0.2, 1) 350ms backwards; }
+  .is-on .pb-tip em { animation: pb-glow 1700ms ease-out 350ms; }
+  .is-on .pb-tip b { animation: pb-ring 800ms ease-out 1480ms; }
+  .is-on .pb-tip i { animation: pb-spark 1150ms cubic-bezier(0.15, 0.8, 0.3, 1) 1480ms; }
+  @keyframes pb-flow { from { transform: translateX(-100%); } }
+  @keyframes pb-ride { from { transform: none; } }
+  @keyframes pb-glow { 0% { opacity: 0; transform: scale(0.5); } 15%, 60% { opacity: 1; transform: none; } 72% { opacity: 1; transform: scale(1.7); } 100% { opacity: 0; transform: scale(0.6); } }
+  @keyframes pb-ring { from { opacity: 1; transform: scale(0.15); } to { opacity: 0; transform: scale(1.25); } }
+  @keyframes pb-spark { 0% { opacity: 1; transform: scale(0.2); } 55% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), calc(var(--y) * 1.15 + 9px)) rotate(calc(var(--r) * 1.6)) scale(0.4); } }
+  @keyframes pb-travel { 45% { transform: scale(1.7, 0.7); } }
+  @keyframes pb-pop { 30% { transform: scale(1.35, 1.7); } 65% { transform: scale(0.88, 0.85); } }
+  @keyframes pb-burst { 0% { transform: scale(0.25); opacity: 1; } 55% { opacity: 0.9; } 100% { transform: scale(1.3); opacity: 0; } }
   @keyframes pb-in { from { transform: translateY(-14px) scale(0.97); opacity: 0; } }
   @keyframes pb-breathe { from { opacity: 0.2; transform: scale(0.985); } to { opacity: 0.5; transform: scale(1.012); } }
   @keyframes pb-spin { to { transform: rotate(1turn); } }
@@ -87,4 +127,4 @@
 .pd dt { font-size: 12.5px; color: var(--text-3); } .pd dd { margin: 0 0 10px; }
 .pd-sure { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; cursor: pointer; }
 .pd-sure input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
-@media (max-width: 340px) { .pd-b { padding-inline: 14px; } .pd-h { padding-inline: 14px 10px; } .pb-glass { padding: 12px; gap: 4px 10px; } }
+@media (max-width: 340px) { .pd-b { padding-inline: 14px; } .pd-h { padding-inline: 14px 10px; } .pb-slide { gap: 10px; padding-right: 48px; } }

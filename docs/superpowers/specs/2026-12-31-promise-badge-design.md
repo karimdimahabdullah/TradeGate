@@ -113,3 +113,11 @@ Needs a connection. The server sets the start and end from its own clock.
 ## Left to the builder
 
 File names, exact glow timing and spacing, and wording of small labels.
+
+## Changed with the user while building (2026-12-31)
+
+- **Own words become rules:** the free AI fills in the matching promise and says what it can't cover; the user checks and edits it. Own words: up to 200 characters.
+- **Contradictions:** hours when the market is always closed and repeated reminders are refused; the check screen warns about pending orders and lists running promises.
+- **Several promises:** the badge moves to the next every 5 seconds with the dots; a clicked dot slides to its promise and stays. The marker pops on arrival.
+- **Progress bar:** flows from the start to today, then stars and sparks pop there (not for a broken promise).
+- **Position:** under the page title and subtitle, level with the controls on the right.

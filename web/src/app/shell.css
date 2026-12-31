@@ -28,6 +28,7 @@
 
 .page { padding: var(--space-6) var(--space-6) calc(var(--space-6) + env(safe-area-inset-bottom)); max-width: 1600px; width: 100%; }
 .page-h { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
+.page-h > :first-child { flex: 1 1 340px; min-width: 0; } /* title, subtitle, promise badge: its bottom edge lines up with the controls on the right */
 .page-h h1 { font-size: 30px; line-height: 1.15; }
 .page-h p { margin: 6px 0 0; }
 .page-actions { display: flex; align-items: flex-end; gap: var(--space-2); } /* bell lines up with labelled controls (Unit) */
@@ -58,8 +59,11 @@
 /* Phone: the actions wrap under the title; keep the alerts bell at the right edge instead of beside the page controls. */
 @media (max-width: 600px) {
   .page-actions { flex: 1 1 100%; } .page-actions .bell { margin-left: auto; }
-  .page-h:has(> .page-actions > :only-child) { flex-wrap: nowrap; align-items: flex-start; } /* only the bell: beside the title, not on a row of its own */
-  .page-actions:has(> :only-child) { flex: none; }
+  /* Title, subtitle and promise badge each get a full row; the bell alone sits beside the title, other controls go last. */
+  .page-h { gap: 0 var(--space-3); } .page-h > :first-child { display: contents; }
+  .page-h h1 { flex: 1 1 60%; min-width: 0; } .page-h :is(p, .pb) { flex: 1 1 100%; min-width: 0; order: 2; }
+  .page-actions { order: 3; margin-top: var(--space-3); }
+  .page-actions:has(> :only-child) { flex: none; order: 1; margin-top: 0; }
 }
 
 @media (max-width: 900px) {
