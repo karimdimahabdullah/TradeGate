@@ -50,11 +50,11 @@ export function parsePledgeDoc(input: unknown): PledgeDoc {
     case 'rules': return { kind: 'rules' };
     case 'own': {
       const text = typeof o.text === 'string' ? o.text.trim() : '';
-      if (!text || text.length > MAX_TEXT) throw new Error(`Write your promise in up to ${MAX_TEXT} characters.`);
-      if (isResult(text)) throw new Error('That is about money or a result, which nobody controls. Promise something you do.');
+      if (!text || text.length > MAX_TEXT) throw new Error(`Write your target in up to ${MAX_TEXT} characters.`);
+      if (isResult(text)) throw new Error('That is about money or a result, which nobody controls. Choose something you do.');
       return { kind: 'own', text };
     }
-    default: throw new Error('Unknown kind of promise.');
+    default: throw new Error('Unknown kind of target.');
   }
 }
 
@@ -65,7 +65,7 @@ export function parseConverted(reply: unknown): Converted {
   try {
     o = typeof reply === 'string' ? JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)) : (reply as typeof o);
     if (!Array.isArray(o.promises)) throw new Error();
-  } catch { throw new Error('The AI gave an answer the app could not read. Try again, or pick the kind of promise yourself.'); }
+  } catch { throw new Error('The AI gave an answer the app could not read. Try again, or pick the kind of target yourself.'); }
   const docs: PledgeDoc[] = [];
   let bad = false;
   for (const x of o.promises as unknown[]) {
@@ -75,7 +75,7 @@ export function parseConverted(reply: unknown): Converted {
       if (d.kind !== 'own' && !docs.some((y) => y.kind === d.kind)) docs.push(d);
     } catch { bad = true; }
   }
-  if (bad && !docs.length) throw new Error('The AI gave an answer the app could not use. Say it another way, or pick the kind of promise yourself.');
+  if (bad && !docs.length) throw new Error('The AI gave an answer the app could not use. Say it another way, or pick the kind of target yourself.');
   const missed = typeof o.missed === 'string' ? o.missed.trim().slice(0, 300) : '';
   return { docs, length: ['1w', '1m', '3m', '6m', '12m'].includes(o.length as string) ? (o.length as string) : '', missed: missed || (bad ? 'one part the AI could not put into a rule' : '') };
 }
@@ -96,7 +96,7 @@ export function endFor(startIso: string, length: Length): string {
   const ms = Date.parse(end);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(length) || !Number.isFinite(ms) || new Date(ms).toISOString() !== end) throw new Error('Pick an end date.');
   if (length <= startIso.slice(0, 10)) throw new Error('The end date must be after today.');
-  if (length > addMonths(startIso, 12).slice(0, 10)) throw new Error('A promise can last 12 months at most.');
+  if (length > addMonths(startIso, 12).slice(0, 10)) throw new Error('A target can last 12 months at most.');
   return end;
 }
 
@@ -126,7 +126,7 @@ export function shortTitle(d: PledgeDoc): string {
 /** What the app will refuse, for the check screen. */
 export function blocksText(d: PledgeDoc): string {
   switch (d.kind) {
-    case 'pairs': return `Starting a live checklist on any pair except ${list(d.pairs)}, and adding any other pair in Settings.`;
+    case 'pairs': return `Starting a live checklist on any pair except ${list(d.pairs)}.`;
     case 'hours': return `Opening a live trade at any time except ${daysText(d.days)}, ${d.from} to ${d.to} UTC.`;
     case 'daily': return `Opening live trade number ${d.max + 1} on the same day. A day runs from 00:00 to 24:00 UTC.`;
     case 'rules': return 'Opening a live trade while any required entry rule is unticked. "Take anyway" goes away.';
@@ -137,7 +137,7 @@ export function blocksText(d: PledgeDoc): string {
 const CRYPTO = /^(BTC|ETH|SOL|XRP|LTC)/; // trades at the weekend too
 /** Why these promises together would block every live trade (or say the same thing twice), else null. `pairs` = the list in Settings. */
 export function clash(next: PledgeDoc, running: PledgeDoc[], pairs: string[]): string | null {
-  if (next.kind === 'own' && running.some((d) => d.kind === 'own' && d.text.toLowerCase() === next.text.toLowerCase())) return 'You already have this promise running.';
+  if (next.kind === 'own' && running.some((d) => d.kind === 'own' && d.text.toLowerCase() === next.text.toLowerCase())) return 'You already have this target running.';
   if (next.kind !== 'hours' && next.kind !== 'pairs') return null;
   const all = [next, ...running];
   const hours = all.find((d) => d.kind === 'hours');

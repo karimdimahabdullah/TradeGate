@@ -24,9 +24,9 @@ const wide = () => p.evaluate((w) => document.documentElement.scrollWidth - w, p
 const go = (path) => p.goto(B + path, { waitUntil: 'networkidle0' });
 try {
   await p.setViewport({ width: 1280, height: 900 });
-  await go('/dashboard'); await until('Set a promise');
+  await go('/dashboard'); await until('Set a target');
   await p.screenshot({ path: `${OUT}/empty.png` });
-  await press('Set a promise'); await until('What do you promise?');
+  await press('Set a target'); await until('What is your target?');
   // own words → the AI's suggestion, reviewed and edited
   await p.type('.pd textarea', 'only gold for 3 months, 2 trades a day, wait after a loss');
   await ai(502, { error: 'The AI is not available right now. Try again later.' });
@@ -52,7 +52,7 @@ try {
   await p.select('.pd select', 'own'); await sleep(200); await press('Turn into a rule'); await until("can't enforce this one");
   await press('Keep as a reminder'); await until("This can't be undone");
   ok((await p.$eval('.pd', (d) => d.innerText)).includes('only reminds you'), 'what it cannot enforce can stay as a reminder');
-  await p.keyboard.press('Escape'); await sleep(300); await press('Set a promise'); await until('What do you promise?');
+  await p.keyboard.press('Escape'); await sleep(300); await press('Set a target'); await until('What is your target?');
   await p.select('.pd select', 'pairs'); await sleep(200);
   await press('Check it'); await until('Pick at least one pair');
   ok(true, 'a pair must be picked first');
@@ -110,7 +110,7 @@ try {
   await p.click('.pb-dots button:last-child'); await p.waitForFunction(() => /Completed[^]*Kept all the way/.test(document.querySelector('.pb-slide.is-on').innerText), { timeout: 5000 });
   ok(true, 'the one that ended reads Completed');
   await p.click('.pb-fold'); await p.waitForSelector('.pb-pill'); ok(await wide() <= 0, 'the pill fits 280 px too');
-  await p.click('.pb-pill'); await p.waitForSelector('.pb-add'); await p.click('.pb-add'); await until('What do you promise?');
+  await p.click('.pb-pill'); await p.waitForSelector('.pb-add'); await p.click('.pb-add'); await until('What is your target?');
   ok(!(await p.$$eval('.pd select option', (o) => o.map((x) => x.value))).includes('pairs'), 'a second pairs promise is not offered');
   await p.select('.pd select', 'hours'); await sleep(200);
   ok(await p.$eval('.pd', (d) => d.scrollWidth <= d.clientWidth), 'the dialog fits 280 px'); await p.screenshot({ path: `${OUT}/dialog-280.png` });

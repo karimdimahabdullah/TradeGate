@@ -121,3 +121,6 @@ File names, exact glow timing and spacing, and wording of small labels.
 - **Several promises:** the badge moves to the next every 5 seconds with the dots; a clicked dot slides to its promise and stays. The marker pops on arrival.
 - **Progress bar:** flows from the start to today, then stars and sparks pop there (not for a broken promise).
 - **Position:** under the page title and subtitle, level with the controls on the right.
+- **Name on screen:** "target" or "probabilistic target", never "promise" (code keeps its names).
+- **Backtests are fully free:** pairs can be added in Settings at any time; a pairs target only blocks live checklists.
+- **Glow:** the badge glows strongly; prop, account, journal and dashboard cards have a light, still glow in their own colour. The badge keeps moving under the mouse.

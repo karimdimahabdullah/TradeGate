@@ -91,13 +91,13 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
   return (
     <dialog ref={ref} className="pd" tabIndex={-1} aria-labelledby="pd-h" onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault(); }}>
       <header className="pd-h">
-        <h2 id="pd-h">{check ? 'Check your promise' : 'Set a promise'}</h2>
+        <h2 id="pd-h">{check ? 'Check your target' : 'Set a target'}</h2>
         <button className="btn btn-icon" aria-label="Close" disabled={busy} onClick={() => ref.current?.close()}><X className="icon" aria-hidden /></button>
       </header>
       {!check ? (
         <form className="pd-b" onSubmit={(e) => { e.preventDefault(); next(); }}>
           <p className="muted">Something you do, not money or a result. Once locked, it can't be changed or removed until it ends.</p>
-          <label className="field"><span>What do you promise?</span>
+          <label className="field"><span>What is your target?</span>
             <select value={kind} onChange={(e) => { setKind(e.target.value as PledgeDoc['kind']); setErr(''); }}>{kinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </label>
           {made && (
@@ -107,11 +107,11 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
                 ? <p><strong>Is this what you meant?</strong> Check it below and change anything that is not right.</p>
                 : <p><strong>{made.docs.length ? 'Nothing new to lock.' : 'The app can\'t enforce this one.'}</strong> You can still keep your words as a reminder.</p>}
               {made.docs.length - taken.length > 1 && (
-                <div className="pd-picks" role="group" aria-label="Your words hold several promises">
+                <div className="pd-picks" role="group" aria-label="Your words hold several targets">
                   {made.docs.filter((d) => !taken.includes(d)).map((d) => <button type="button" key={d.kind} className="btn btn-sm" aria-pressed={d.kind === kind} onClick={() => fill(d)}>{title(d)}</button>)}
                 </div>
               )}
-              {made.docs.length - taken.length > 1 && <p>These are separate promises. Lock one, then add the next.</p>}
+              {made.docs.length - taken.length > 1 && <p>These are separate targets. Lock one, then add the next.</p>}
               {taken.map((d) => <p key={d.kind}>Already locked, one of this kind at a time: {title(d)}.</p>)}
               {made.missed && <p className="pd-missed"><TriangleAlert className="icon" aria-hidden /><span><strong>Not covered:</strong> {made.missed}</span></p>}
             </div>
@@ -126,7 +126,7 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
           </>}
           {kind === 'daily' && <label className="field"><span>Trades a day</span><input inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value)} /></label>}
           {kind === 'own' && <>
-            <label className="field"><span>Your promise</span><textarea rows={3} maxLength={MAX_TEXT} value={text} placeholder="e.g. Only gold for 6 months, and never more than 2 trades a day" onChange={(e) => setText(e.target.value)} /></label>
+            <label className="field"><span>Your target</span><textarea rows={3} maxLength={MAX_TEXT} value={text} placeholder="e.g. Only gold for 6 months, and never more than 2 trades a day" onChange={(e) => setText(e.target.value)} /></label>
             <button type="button" className="btn pd-ai" disabled={asking || !text.trim()} onClick={() => void convert()}><Sparkles className="icon" aria-hidden />{asking ? 'Reading your words…' : 'Turn into a rule the app enforces'}</button>
             <p className="muted pd-small">Free AI. It only suggests: you check and change it before anything is locked. Without this step, your words are a reminder and block nothing.</p>
           </>}
@@ -142,7 +142,7 @@ export function PromiseDialog({ active, onClose, onLocked }: { active: Pledge[];
           <dl>
             <dt>Ends</dt><dd><strong>{fmtDay(check.ends)}, {check.ends.slice(11, 16)} UTC</strong></dd>
             <dt>The app will block</dt><dd>{blocksText(check.doc)}</dd>
-            {check.doc.kind !== 'own' && <><dt>Never blocked</dt><dd>Backtests, closing and logging your trades, and anything MT5 sends. A trade taken in MT5 against this probabilistic target is still recorded and shows as broken.</dd></>}
+            {check.doc.kind !== 'own' && <><dt>Never blocked</dt><dd>Backtests on any pair, closing and logging your trades, and anything MT5 sends. A trade taken in MT5 against this probabilistic target is still recorded and shows as broken.</dd></>}
             {caution(check.doc) && <><dt>Good to know</dt><dd>{caution(check.doc)}</dd></>}
             {active.length > 0 && <><dt>Already locked: does the new one fit with these?</dt><dd>{active.map((p) => <div key={p.id}>{title(p.doc)}, until {fmtDay(p.ends_at)}</div>)}</dd></>}
           </dl>

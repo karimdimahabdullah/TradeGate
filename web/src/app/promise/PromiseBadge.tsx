@@ -67,7 +67,7 @@ export function PromiseBadge() {
   const list = shown(all, now);
   const show = (on: boolean, key = false) => { setByKey(key); setOpen(on); setHeld(false); setFocused(false); setUntil(on ? Date.now() + OPEN_MS : 0); };
   const dialog = adding && <PromiseDialog active={all.filter((p) => isActive(p, new Date().toISOString()))} onClose={() => setAdding(false)} onLocked={() => show(true)} />;
-  if (!list.length) return <div className="pb"><button className="pb-pill" onClick={() => setAdding(true)}><BadgeCheck className="icon" aria-hidden />Set a promise</button>{dialog}</div>;
+  if (!list.length) return <div className="pb"><button className="pb-pill" onClick={() => setAdding(true)}><BadgeCheck className="icon" aria-hidden />Set a target</button>{dialog}</div>;
   return (
     <div className="pb">
       {open || flash ? (
@@ -76,7 +76,7 @@ export function PromiseBadge() {
           <Card list={list} now={now} flash={flash} auto={!focused && !adding && !flash} focusFold={byKey} onFold={(key) => show(false, key)} onAdd={list.filter((p) => isActive(p, new Date(now).toISOString())).length < MAX_ACTIVE ? () => setAdding(true) : undefined} />
         </div>
       ) : (
-        <button className="pb-pill is-set" autoFocus={byKey} aria-expanded={false} aria-label={`Your promises: ${title(list[0].doc)}${list.length > 1 ? ` and ${list.length - 1} more` : ''}`} onClick={(e) => show(true, e.detail === 0)}>
+        <button className="pb-pill is-set" autoFocus={byKey} aria-expanded={false} aria-label={`Your targets: ${title(list[0].doc)}${list.length > 1 ? ` and ${list.length - 1} more` : ''}`} onClick={(e) => show(true, e.detail === 0)}>
           <BadgeCheck className="icon" aria-hidden /><span className="pb-short">{shortTitle(list[0].doc)}</span>
           <span className="muted">{isActive(list[0], new Date(now).toISOString()) ? daysLeft(list[0], now) : 'completed'}</span>
           {list.length > 1 && <span className="pb-more">+{list.length - 1}</span>}
@@ -96,7 +96,7 @@ export function usePromiseSeal(all: Pledge[] | undefined) {
   if (!list.length) return { seal: null, card: null };
   return {
     seal: (
-      <button className="btn btn-sm pb-seal" aria-expanded={open || !!flash} aria-label="Your promises" title={list.map((p) => title(p.doc)).join('\n')} onClick={() => setOpen(!open)}>
+      <button className="btn btn-sm pb-seal" aria-expanded={open || !!flash} aria-label="Your targets" title={list.map((p) => title(p.doc)).join('\n')} onClick={() => setOpen(!open)}>
         <BadgeCheck className="icon" aria-hidden />
       </button>
     ),
@@ -124,7 +124,7 @@ function Card({ list, now, flash, auto, focusFold, onFold, onAdd }: { list: Pled
   const mt5 = useLive(() => db.mt5.where('opened_at').aboveOrEqual(since).toArray(), [since]);
   const n = list.length;
   return (
-    <section className={`glow pb-card${flash ? ' is-flash' : ''}`} aria-label="Your promises">
+    <section className={`glow pb-card${flash ? ' is-flash' : ''}`} aria-label="Your targets">
       <span className="pb-rim" aria-hidden />
       <div className="pb-glass">
         <div className="pb-view">
@@ -136,12 +136,12 @@ function Card({ list, now, flash, auto, focusFold, onFold, onAdd }: { list: Pled
         {(n > 1 || onAdd) && (
           <div className="pb-foot">
             {n > 1 && (
-              <div className="pb-dots" role="group" aria-label="Choose a promise">
+              <div className="pb-dots" role="group" aria-label="Choose a target">
                 <span className="pb-at" aria-hidden style={{ width: `${100 / n}%`, transform: `translateX(${100 * i}%)` }}><i key={i} className={moved ? 'is-moved' : ''}><b /></i></span>
                 {list.map((x, k) => <button key={x.id} aria-pressed={k === i} aria-label={title(x.doc)} title={title(x.doc)} onClick={() => { setChosen(true); if (k !== i) go(x.id); }}><i /></button>)}
               </div>
             )}
-            {onAdd && <button className="btn btn-sm pb-add" onClick={onAdd}><Plus className="icon" aria-hidden />Add a promise</button>}
+            {onAdd && <button className="btn btn-sm pb-add" onClick={onAdd}><Plus className="icon" aria-hidden />Add a target</button>}
           </div>
         )}
       </div>

@@ -4,10 +4,8 @@ import { useEffect, useState } from 'react';
 import { downloadBackup, exportCsv, exportJson, restoreBackup } from '../lib/backup';
 import { db } from '../lib/db';
 import { useLive } from '../lib/live';
-import { flashPledge, usePledges } from '../lib/pledges';
 import { savePairs, saveTags, usePairs, useTags } from '../lib/settings';
 import { setTheme, useTheme } from '../lib/theme';
-import { blockedPair } from '../shared/pledge';
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { Mt5Panel } from './mt5/Mt5';
 import { AlertsPanel } from './alerts/Alerts';
@@ -15,7 +13,6 @@ import { Shell } from './Shell';
 
 export function SettingsPage() {
   const pairs = usePairs();
-  const pledges = usePledges();
   const theme = useTheme();
   // Until your saved list has arrived, usePairs() shows the built-in one: saving that would replace yours everywhere.
   const loaded = !!useLive(() => db.meta.get('settings:pairs'), []);
@@ -32,8 +29,6 @@ export function SettingsPage() {
     const s = input.trim().toUpperCase();
     if (!s) return;
     if (pairs.includes(s)) return setMsg({ ok: false, text: `${s} is already in your list.` });
-    const by = blockedPair(pledges ?? [], s, 'LIVE', new Date().toISOString());
-    if (by) return setMsg({ ok: false, text: flashPledge(by) });
     void save([...pairs, s], `${s} added. It is now in the overlay and your journal.`, () => setInput(''));
   };
   const save = async (list: string[], done: string, after?: () => void) => {

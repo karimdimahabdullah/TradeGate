@@ -35,8 +35,8 @@ const before = JSON.stringify(await list());
 for (const m of ['PUT', 'DELETE', 'PATCH']) for (const path of ['/api/promises', `/api/promises/${first.id}`]) await send(path, m, { ...first, doc: { kind: 'rules' } });
 ok(JSON.stringify(await list()) === before, 'no request changes or removes it');
 r = await send('/api/settings/pairs', 'PUT', { value: ['XAUUSD', 'EURUSD', 'GBPUSD'] });
-ok(r.status === 400 && /Trade only XAUUSD/.test((await r.json()).error), 'the server refuses a new pair and names the promise');
-ok((await send('/api/settings/pairs', 'PUT', { value: ['XAUUSD', 'EURUSD'] })).ok, 'the pairs you already had stay fine');
+ok(r.ok, 'any pair can still be added (for backtests)');
+await send('/api/settings/pairs', 'PUT', { value: ['XAUUSD', 'EURUSD'] });
 for (let i = 0; i < 9; i++) await send('/api/promises', 'POST', promise({ kind: 'own', text: `Reminder ${i}` }));
 r = await send('/api/promises', 'POST', promise({ kind: 'own', text: 'One more' }));
 ok(r.status === 409 && (await list()).length === 10, 'at most 10 at once');
@@ -140,8 +140,13 @@ try {
   sql("DELETE FROM promises"); await send('/api/promises', 'POST', promise(gold));
   await p.setViewport({ width: 1280, height: 900 });
   await p.goto(`${B}/settings`, { waitUntil: 'networkidle0' }); await until('Trade only XAUUSD');
-  await p.type('input[placeholder="e.g. GBPUSD"]', 'gbpusd'); await p.keyboard.press('Enter'); await until(STOP);
-  ok(!(await get('/api/settings/pairs')).value.includes('GBPUSD'), 'Settings cannot add another pair');
+  await p.type('input[placeholder="e.g. GBPUSD"]', 'gbpusd'); await p.keyboard.press('Enter'); await until('GBPUSD added');
+  await p.setViewport({ width: 340, height: 700 }); await p.goto(`${B}/overlay`, { waitUntil: 'networkidle0' }); await press('+ New'); await sleep(200);
+  await pick('Pair', 'GBPUSD'); await until(STOP);
+  ok((await summary()).startsWith('XAUUSD'), 'a pair added during the target is still blocked live');
+  await pick('Mode', 'BACKTEST'); await pick('Pair', 'GBPUSD'); await press('Start checklist');
+  t = await synced((x) => x.some((y) => y.pair === 'GBPUSD'));
+  ok(t.some((x) => x.pair === 'GBPUSD' && x.mode === 'BACKTEST'), 'and can be backtested');
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) { ok(false, e.message); await p.screenshot({ path: `${OUT}/fail.png` }); console.log((await text()).slice(0, 1500)); }
 await browser.close();

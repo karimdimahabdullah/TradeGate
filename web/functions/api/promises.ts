@@ -49,7 +49,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (res.meta.changes === 0) {
     const twin = await env.DB.prepare(`SELECT ${COLS} FROM promises WHERE id = ?`).bind(p.id).first<Row>(); // pressed twice at once
     if (twin) return again(fromRow(twin), p);
-    return Response.json({ error: `You already have a promise of this kind running, or ${MAX_ACTIVE} promises in all.` }, { status: 409 });
+    return Response.json({ error: `You already have a target of this kind running, or ${MAX_ACTIVE} targets in all.` }, { status: 409 });
   }
   return Response.json({ promise: p });
 };
