@@ -39,11 +39,26 @@ try {
   ok(saved.name === 'Gold Hunter' && saved.photo.length < 100_000, `saved (${Math.round(saved.photo.length / 1024)} KB)`);
   await p.screenshot({ path: `${OUT}/settings.png` });
   ok(await p.$eval('.me', (m) => m.textContent) === 'Gold Hunter' && await color(p, '.me img') === 'red', 'the menu shows both');
+  const foot = () => p.evaluate(() => { // centre of each picture and where each label starts
+    const mid = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return Math.round((r.left + r.width / 2) * 2) / 2; };
+    const label = (e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); const r = document.createRange(); r.selectNodeContents(w.nextNode()); return Math.round(r.getBoundingClientRect().left); };
+    const rows = ['.me', '.theme-btn', '.pill'].map((s) => document.querySelector(`.side-foot ${s}`));
+    return { mids: ['.side nav .icon', '.me .avatar', '.theme-sw', '.pill .icon'].map((s) => mid(s.startsWith('.side') ? s : `.side-foot ${s}`)), labels: rows.map(label), tops: rows.map((e) => e.getBoundingClientRect().top) };
+  });
+  const same = (a) => Math.max(...a) - Math.min(...a) <= 1;
+  await p.mouse.move(900, 500); await sleep(400); const shut = await foot();
+  ok(same(shut.mids), `closed menu: photo, switch and status sit under the menu icons (${shut.mids})`);
+  await p.mouse.move(30, 300); await sleep(500); const wide = await foot();
+  ok(same(wide.mids) && same(wide.labels), `open menu: the same line, and the labels start together (${wide.labels})`);
+  ok(wide.tops[0] < wide.tops[1] && wide.tops[1] < wide.tops[2], 'profile, then the switch, then the status');
+  await p.screenshot({ path: `${OUT}/menu.png`, clip: { x: 0, y: 640, width: 300, height: 260 } }); await p.mouse.move(900, 500);
   for (const [w, h] of [[390, 800], [280, 653]]) {
     const q = await device(w, h); await q.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' }); await q.waitForSelector('.me img');
     const m = await q.$eval('.me', (e) => { const r = e.getBoundingClientRect(); return { right: r.right, top: r.top, w: r.width, h: r.height }; });
     const row = await q.$eval('.side .logo', (e) => e.getBoundingClientRect().bottom);
     ok(m.right <= w && m.w >= 44 && m.h >= 44 && m.top < row && await q.evaluate((w) => document.documentElement.scrollWidth <= w, w), `another device, ${w} px: the photo sits beside the logo and fits`);
+    const xs = await q.evaluate(() => ['.pill', '.theme-btn', '.me'].map((s) => Math.round(document.querySelector(`.side-foot ${s}`).getBoundingClientRect().left)));
+    ok(xs[0] < xs[1] && xs[1] < xs[2], `${w} px: status, switch, photo from left to right, as before (${xs})`);
     await q.screenshot({ path: `${OUT}/phone-${w}.png` });
     if (w === 280) { await q.goto(`${B}/settings`, { waitUntil: 'networkidle0' }); ok(await q.evaluate((w) => document.documentElement.scrollWidth <= w, w), 'the profile fits 280 px'); }
   }

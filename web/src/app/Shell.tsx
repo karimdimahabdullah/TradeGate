@@ -71,9 +71,9 @@ export function Shell({ title, subtitle, actions, children }: { title: string; s
           </a>
         </nav>
         <div className="side-foot">
-          <SyncPill />
-          <ThemeToggle />
           <MeLink />
+          <ThemeToggle />
+          <SyncPill />
         </div>
       </aside>
       <main className="page">

@@ -74,6 +74,7 @@
   .nav-label { display: none; }
   .nav-item { width: auto; white-space: nowrap; }
   .side-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; padding: 0; border: 0; }
+  .side-foot > [role='status'] { order: -2; } .side-foot > .theme-btn { order: -1; } /* top bar: status, switch, photo (the user's pick) */
   .side-foot .nav-item span { display: none; }
   .side-foot .nav-item.theme-btn { width: 46px; margin: 0; }
   .page { padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
@@ -110,7 +111,12 @@
   /* Closed rail: labels are visually hidden but still read by screen readers (each icon keeps its name). */
   .side:not(:hover):not(:focus-within) :is(.logo > span:not(.logo-mark), .nav-item span) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .side:not(:hover):not(:focus-within) .side-foot .pill { margin-left: var(--space-2); padding: 4px; font-size: 0; gap: 0; } /* sync state stays as its icon */
+  /* Photo, switch and sync state: centred under the menu icons (20 px in), every label starting at 53 px */
+  .side-foot .nav-item.me { width: calc(100% + 6px); margin-inline: -3px; padding: 0; }
+  .side-foot .me .avatar { margin-inline: 9px; }
+  .side-foot .pill { min-height: 38px; margin-left: 7px; padding: 0; gap: 20px; border: 0; background: none; white-space: nowrap; }
+  .side-foot .pill .icon { box-sizing: border-box; width: 26px; height: 26px; padding: 5px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 8px; background: color-mix(in srgb, currentColor 10%, transparent); }
+  .side:not(:hover):not(:focus-within) .side-foot .pill { font-size: 0; gap: 0; } /* sync state stays as its icon */
   .side:not(:hover):not(:focus-within) .nav-label { opacity: 0; } /* keeps its height: icons must not move under the mouse as the menu opens */
   .side .nav-item, .side .logo, .nav-label { white-space: nowrap; }
   @media (prefers-reduced-motion: no-preference) { .side { transition: width 160ms ease, box-shadow 160ms ease; } }
