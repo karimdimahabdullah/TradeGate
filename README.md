@@ -152,7 +152,8 @@ If you added a migration in `web/migrations/`, apply it **before** deploying:
 | Before **2027-12-06**, then yearly | Renew `tradegate.cc.cd` at dnshe.com (free) | The address stops working. Your data is safe: use `https://tradegate-7bv.pages.dev` until it is fixed |
 | Once | Copy the folder `C:\Users\<you>\.tradegate` (Android signing key + password) to a safe private place, never into git | With the key lost, the Android app can never be updated, only uninstalled and replaced |
 | When Settings warns (400 MB) | Delete old screenshots or move to a paid plan (free database: 500 MB) | New saves stay on the device and stop syncing |
-| When **Fix English** stops answering | Cloudflare retired the models: put current names in `functions/api/english.ts` (`npx wrangler ai models list`) | Only that button stops; everything else works |
+| When **Fix English** or **Turn into a rule** stops answering | Cloudflare retired the models: put current names in `functions/lib/ai.ts` (`npx wrangler ai models list`) | Only those two buttons stop; everything else works |
+| Once | Cloudflare Zero Trust → Access → Service credentials → Service Tokens: check that **TradeGate MT5** is Non-expiring | If it has an end date, MT5 import stops that day; trades already saved are safe |
 | About twice a year | `npm update` in `web/`, run all tests, deploy | Nothing breaks by itself, but later updates get harder |
 
 Load test: `TRADES=3000 POSITIONS=6000 node e2e/years-e2e.mjs` against a local server (~10 years of trading). It prints timings, not PASS/FAIL.
