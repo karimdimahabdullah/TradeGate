@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from './rules.json';
 import { validateRuleSet } from './ruleset';
 import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
-import { applyEntry, autoChallenge, challengeFor, eaOutdated, autoClose, detectFirm, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
+import { applyEntry, autoChallenge, challengeFor, eaOutdated, autoClose, detectFirm, entryOf, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, runningFill, type Mt5Doc, type Mt5Position } from './mt5';
 
 const rs = validateRuleSet(rulesFile);
 const ALL = ['E0', 'E1', 'E3', 'E4', 'E10', 'E6', 'E7', 'E8', 'E9'];
@@ -120,6 +120,25 @@ describe('applyEntry', () => {
   });
   test('closed / logged trades are never changed', () => {
     expect(applyEntry({ ...ticked(), state: 'LOGGED' }, pos(), rs)).toBeNull();
+  });
+});
+
+describe('opening by hand while MT5 already runs the position', () => {
+  const t = newTrade({ id: 't', mode: 'LIVE', pair: 'XAUUSD', direction: 'short', now: '2026-12-28T15:03:15.000Z', account_id: 'c1' }, rs);
+  const doc = (o: Partial<Mt5Doc> = {}) => ({ ...pos({ direction: 'short', open_price: 3581.21, sl: 3600, opened_at: '2026-12-29T14:36:50.000Z' }), id: 'm1', pair: 'XAUUSD', trade_id: null, inbox: 'open', created_at: '', updated_at: '', deleted_at: null, ...o }) as Mt5Doc;
+  const acc = () => 'c1';
+  test('finds it only when it is the one that fits', () => {
+    expect(runningFill(t, [doc()], acc)?.id).toBe('m1');
+    expect(runningFill(t, [doc(), doc({ id: 'm2' })], acc)).toBeUndefined();
+    for (const o of [{ trade_id: 'x' }, { inbox: 'pending' }, { direction: 'long' }, { pair: 'EURUSD' }, { opened_at: '2026-12-28T14:00:00.000Z' }, { opened_at: '2027-01-06T00:00:00.000Z' }] as Partial<Mt5Doc>[]) expect(runningFill(t, [doc(o)], acc)).toBeUndefined();
+    expect(runningFill(t, [doc()], () => null)).toBeUndefined();
+    expect(runningFill({ ...t, mode: 'BACKTEST' }, [doc()], acc)).toBeUndefined();
+  });
+  test('a price typed a little off becomes the fill of 29 Dec; a far one stays yours', () => {
+    expect(entryOf(3581.8, doc())).toBe(3581.21);
+    expect(entryOf(3590, doc())).toBe(3581.21);
+    expect(entryOf(3650, doc())).toBe(3650);
+    expect(entryOf(3581.8, undefined)).toBe(3581.8);
   });
 });
 

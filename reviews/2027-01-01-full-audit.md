@@ -4,7 +4,7 @@ Scope: web app, server functions, Windows shell, Android app. Five groups, as th
 Method: reading the code; 501 unit tests and 32 browser suites on throwaway databases; a scan of 6 pages in light/dark on phone and computer size;
 the checklist tapped on the owner's Tecno KL4. Not covered: the MT5 EA's source, screen-reader testing by ear, a test on a real iPhone.
 
-**Verdict: up to standard.** Two serious faults (ticks not saving) were found and fixed. Nothing serious is open.
+**Verdict: up to standard.** Three serious faults (two that lost ticks, one that could fill in another trade's prices) were found and fixed. Nothing serious is open.
 
 ## Found and fixed
 | # | Problem | Group | Severity | Update |
@@ -16,7 +16,9 @@ the checklist tapped on the owner's Tecno KL4. Not covered: the MT5 EA's source,
 | 5 | Trade and backtest panels let the Tab key leave; the backtest panel did not take focus | Accessibility | Medium | 2 |
 | 6 | Faint text in the backup reminder (contrast 3.4, needs 4.5) | Accessibility | Low | 2 |
 | 7 | Heading levels skipped on Prop; no main heading on the checklist | Accessibility | Low | 2 |
-| 8 | Prop simulator worked out every trade's date again for every start day | Speed | Low | 2 |
+| 8 | Prop simulator worked out every trade's date again for every start day (2,500 trades: 5.5 s, now about 1 s) | Speed | Low | 2 |
+| 9 | Switching from an MT5-linked trade to another checklist filled the new form with the previous trade's prices | Correctness | Serious | 3 |
+| 10 | A trade opened by hand with a mistyped price (over about $0.70 off) kept it instead of MT5's fill | Correctness | Medium | 3 |
 
 ## Checked, no problem found
 - Security: every API call re-checks the sign-in; cross-site writes refused; all input validated; uploads identified by content; strict content policy;

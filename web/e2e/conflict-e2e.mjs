@@ -62,6 +62,27 @@ try {
   await p.setViewport({ width: 380, height: 900 });
   await scenario('A (edit, then MT5)', false, '9101');
   await scenario('B (MT5, then edit)', true, '9102');
+  // C: the trade of 29 Dec 2026. An unfinished checklist from the day before, MT5 in the trade for 93 minutes, opened by hand with a price $0.59 off.
+  const id = crypto.randomUUID(), dayAgo = new Date(Date.now() - 25 * 3_600_000).toISOString();
+  await fetch(`${B}/api/trades/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, mode: 'LIVE', pair: 'XAUUSD', direction: 'short', state: 'DRAFT', rules_version: 4, entry_ticked: ['E0'], override: false, broken_rules: [],
+    entry_price: null, sl: null, tp: null, risk_pct: 0.7, opened_at: null, exit_price: null, closed_at: null, exit_reason: null, exit_ticked: [], result_r: null, pnl: null, notes: null, screenshot_url: null, created_at: dayAgo, updated_at: dayAgo, logged_at: null, deleted_at: null, account_id: null, lots: null }) });
+  const sell = { position_id: '9103', symbol: 'XAUUSD', direction: 'sell', opened_at: nowS() - 93 * 60, open_price: 3581.21, sl: 3600, tp: null, lots: 0.01, closed_at: null, close_price: null, profit: null };
+  await post({ login: LOGIN, positions: [sell] });
+  ok((await serverTrades()).find((x) => x.id === id)?.entry_price == null, 'C: an unfinished day-old checklist is not filled by itself');
+  await p.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });
+  await until(() => document.querySelector('.tabs')); await p.evaluate(() => [...document.querySelectorAll('.tabs button')].find((b) => b.textContent.includes('draft'))?.click());
+  await until(() => document.body.innerText.includes('XAUUSD · short'));
+  await p.evaluate(() => [...document.querySelectorAll('.sec-h')].find((b) => b.textContent.startsWith('Trade details')).click());
+  await until(() => document.body.innerText.includes('MT5 filled this at 3581.21'));
+  const box = (i) => p.evaluate((i) => document.querySelectorAll('.grid2 input')[i].value, i);
+  ok(await box(0) === '3581.21' && await box(1) === '3600', `C: MT5's price and stop are filled in (${await box(0)} / ${await box(1)})`);
+  const input = (await p.$$('.grid2 input'))[0]; await input.click({ clickCount: 3 }); await input.type('3581.8');
+  await btn('Open trade'); await wait(400); await btn('Take anyway');
+  await until(() => document.body.innerText.includes('Close trade')); await wait(2500);
+  await post({ login: LOGIN, positions: [{ ...sell, sl: 3573.32, closed_at: nowS(), close_price: 3517.39, profit: 64.03 }] });
+  const done = (await serverTrades()).find((x) => x.id === id);
+  ok(done.entry_price === 3581.21 && done.sl === 3600 && done.pnl === 64.03 && done.result_r?.toFixed(2) === '3.40' && done.state === 'CLOSED',
+    `C: typed 3581.8, stored MT5's 3581.21, first stop 3600, +3.40R, $64.03 (got ${done.entry_price}, ${done.sl}, ${done.result_r?.toFixed(2)}, ${done.pnl}, ${done.state})`);
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) {
   ok(false, `crashed: ${e.message}`);

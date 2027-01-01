@@ -16,8 +16,10 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefin
 const SHOW = 30;
 
 /** The MT5 position linked to a trade (for the overlay's exit prefill). */
-export const useMt5For = (tradeId: string | undefined) =>
-  useLive(() => (tradeId ? db.mt5.where('trade_id').equals(tradeId).first() : Promise.resolve(undefined)), [tradeId]);
+export const useMt5For = (tradeId: string | undefined) => {
+  const d = useLive(() => (tradeId ? db.mt5.where('trade_id').equals(tradeId).first() : Promise.resolve(undefined)), [tradeId]);
+  return d?.trade_id === tradeId ? d : undefined; // just switched trades: still the previous one's, whose prices must not fill this form
+};
 
 export type Mt5Live = { balance: number; equity: number | null; at: string };
 /** Live MT5 balance/equity the EA last sent for an account (online only; null when unknown), and its Inbox count. */

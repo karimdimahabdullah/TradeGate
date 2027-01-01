@@ -174,6 +174,22 @@ export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'clos
 }
 
 /**
+ * The running MT5 position a checklist you are about to open by hand belongs to: same pair, direction and account, not linked yet.
+ * It must have opened after you started the checklist (up to 7 days; 15 min of slack), or it is an earlier trade still running beside
+ * a new plan. Only when there is exactly one: with two it could be the wrong one.
+ */
+export function runningFill(t: Trade, docs: Mt5Doc[], accountOf: (login: string) => string | null): Mt5Doc | undefined {
+  if (t.mode !== 'LIVE') return undefined;
+  const age = (d: Mt5Doc) => Date.parse(d.opened_at) - Date.parse(t.created_at);
+  const fits = docs.filter((d) => age(d) >= -15 * MIN && age(d) <= 7 * 1440 * MIN && d.inbox === 'open' && !d.trade_id && !d.closed_at && d.pair === t.pair && d.direction === t.direction && accountOf(d.login) === (t.account_id ?? null));
+  return fits.length === 1 ? fits[0] : undefined;
+}
+
+/** The entry to store: MT5's own price when you typed about the same one (0.5%, about $18 on gold at 3500), else yours. */
+export const entryOf = (typed: number, fill: Pick<Mt5Position, 'open_price'> | undefined) =>
+  (fill && Math.abs(typed - fill.open_price) <= fill.open_price * 0.005 ? fill.open_price : typed);
+
+/**
  * MT5 entry → the matched checklist trade. Before entry: opened with MT5's price/SL/TP/lots/time (unticked required rules are
  * recorded as an override: the trade was taken, so it is never dropped). Already open: exact price, lots and time.
  * Returns null when nothing changes (closed/logged trades, or no SL in MT5 so R can't be set).

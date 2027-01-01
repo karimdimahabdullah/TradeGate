@@ -8,7 +8,7 @@ import { flashPledge, usePledges } from '../lib/pledges';
 import { ago, useQuotes } from '../lib/prices';
 import { autoPnl, evaluate, openRisk, riskDollars } from '../lib/prop';
 import { useMt5Current, useMt5For } from '../app/mt5/Mt5';
-import { challengeFor, guessExitReason } from '../shared/mt5';
+import { challengeFor, entryOf, guessExitReason, runningFill } from '../shared/mt5';
 import { blockedEntry, blockedPair, modeLocked } from '../shared/pledge';
 import { ruleNo } from '../shared/ruleset';
 import { fmtPrice } from '../shared/prices';
@@ -256,19 +256,22 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   useEffect(() => { if (trade && formOf.current?.id === trade.id) formOf.current.state = trade.state; }, [trade?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   // MT5 import: the linked position fills the details (before entry) and the exit (after MT5 closed it).
   const mt5 = useMt5For(trade?.id);
+  // Not linked yet, but MT5 already runs it (an order filled while the checklist was unfinished): its numbers fill the form too.
+  const fill = trade && !mt5 && (trade.state === 'DRAFT' || trade.state === 'TRADEABLE') ? runningFill(trade, mt5Q ?? [], (login) => challengeFor(challenges, login)?.id ?? null) : undefined;
   useEffect(() => {
-    if (!mt5 || !trade) return;
+    const from = mt5 ?? fill;
+    if (!from || !trade) return;
     const s = (v: number | null) => (v == null ? '' : String(v));
     if (trade.state === 'DRAFT' || trade.state === 'TRADEABLE') {
-      rawSetDet((d) => ({ ...d, entry: d.entry || s(mt5.open_price), sl: d.sl || s(mt5.sl), tp: d.tp || s(mt5.tp), lots: d.lots || s(mt5.lots) }));
+      rawSetDet((d) => ({ ...d, entry: d.entry || s(from.open_price), sl: d.sl || s(from.sl), tp: d.tp || s(from.tp), lots: d.lots || s(from.lots) }));
     }
-    if (trade.state === 'OPEN' && mt5.closed_at) {
+    if (mt5 && trade.state === 'OPEN' && mt5.closed_at) {
       rawSetEx((x) => ({
         ...x, price: x.price || s(mt5.close_price), pnl: x.pnl || s(mt5.profit), reason: x.reason || guessExitReason(mt5, trade.sl) || '',
         time: x.time || toLocalInput(mt5.closed_at!), orig: x.orig ?? mt5.closed_at, // exact MT5 close time unless edited
       }));
     }
-  }, [mt5?.updated_at, trade?.id, trade?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mt5?.updated_at, fill?.id, trade?.id, trade?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setExpanded(null), [trade?.id]);
   // Moving forward (open, close) returns to the default step; stepping back sets its own step.
   const prevState = useRef(trade?.state);
@@ -345,7 +348,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   };
   const doOpen = (override: boolean) => run(async () => {
     if (!trade || !rs) return;
-    const d = { entry_price: num(det.entry, 'Entry', true)!, sl: num(det.sl, 'Stop loss', true)!, tp: num(det.tp, 'Take profit'), risk_pct: num(det.risk, 'Risk %'), lots: num(det.lots, 'Lots') };
+    const d = { entry_price: entryOf(num(det.entry, 'Entry', true)!, fill), sl: num(det.sl, 'Stop loss', true)!, tp: num(det.tp, 'Take profit'), risk_pct: num(det.risk, 'Risk %'), lots: num(det.lots, 'Lots') };
     if (d.lots != null && d.lots <= 0) throw new Error('Lots must be above 0');
     // Challenge trades always get a dollar result: from lots (exact) or, failing that, R × risk %.
     if (account && d.lots == null && d.risk_pct == null) throw new Error('Enter Lots or Risk % for a challenge trade (used for its dollar result)');
@@ -631,6 +634,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
         {sec('details', 'Trade details', trade && !preOpen ? `${trade.entry_price} / SL ${trade.sl}${trade.tp != null ? ` / TP ${trade.tp}` : ''}` : '', editable, !preOpen ? backTo('entry', 'details') : (
           <>
             {mt5 && <p className="ov-mt5" role="status">MT5 position #{mt5.position_id} · {mt5.lots} lots at {mt5.open_price}{mt5.sl == null ? ' · add the SL you used' : ''}</p>}
+            {fill && <p className="ov-mt5" role="status">MT5 filled this at <strong className="num">{fill.open_price}</strong> ({fill.lots} lots). {!det.entry.trim() || entryOf(toNumber(det.entry), fill) === fill.open_price ? 'That exact price is saved as your entry.' : 'Your entry is far from it: check the price.'}</p>}
             {marketLine}
             <div className="grid2">
               <Field label="Entry" value={det.entry} onChange={(entry) => setDet({ ...det, entry })} inputRef={entryInput} />
