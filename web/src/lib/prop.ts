@@ -191,12 +191,13 @@ export function simulate(r: ChallengeRules, trades: Trade[], windowDays: number)
   const hist = trades.filter((t) => t.mode === 'LIVE' && closed(t));
   const byR = (t: Trade) => (t.result_r != null && t.risk_pct != null ? (t.result_r * t.risk_pct * r.start_balance) / 100 : null);
   const full = replay(r, hist, byR);
-  const starts = [...new Set(hist.map((t) => tradingDay(t.closed_at!, r.day_boundary)))].sort();
+  const days = hist.map((t) => tradingDay(t.closed_at!, r.day_boundary)); // worked out once: slow per trade, and every start below needs them all
+  const starts = [...new Set(days)].sort();
   const plus = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   // Rolling test: start a fresh challenge on each trading day in history and see if it passes within windowDays.
   const passed = starts.filter((s) => {
     const end = plus(s, windowDays);
-    const inWin = hist.filter((t) => { const d = tradingDay(t.closed_at!, r.day_boundary); return d >= s && d < end; });
+    const inWin = hist.filter((_, i) => days[i] >= s && days[i] < end);
     return replay(r, inWin, byR).status === 'PASSED';
   }).length;
   return { full, windows: starts.length, passRate: starts.length ? (passed / starts.length) * 100 : 0 };

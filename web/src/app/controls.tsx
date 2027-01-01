@@ -1,5 +1,5 @@
 import { Lock, Search, SpellCheck } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type Ref, type RefObject } from 'react';
 import { isJson } from '../lib/settings';
 import { undoDelete, undoStore } from '../lib/sync';
 import { fmtR } from '../lib/format';
@@ -11,6 +11,24 @@ import { outcome, type Filters } from '../lib/metrics';
  * While `open`, one extra history entry exists; Back pops it and we close. Closed another way (X, Escape, tap outside):
  * we remove our entry ourselves so the history stays clean.
  */
+/** A side panel over the page: focus moves into it, Tab stays inside, and focus goes back to what opened it. */
+export function useModalFocus(panel: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const stops = () => [...panel.current!.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [contenteditable="true"], [tabindex="0"]')]
+      .filter((e) => !e.matches(':disabled') && e.checkVisibility());
+    stops()[0]?.focus();
+    const tab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || document.querySelector('dialog[open]')) return; // a picker on top keeps its own focus
+      const all = stops(), at = document.activeElement;
+      const out = !panel.current!.contains(at);
+      if (e.shiftKey ? out || at === all[0] : out || at === all.at(-1)) { e.preventDefault(); all.at(e.shiftKey ? -1 : 0)?.focus(); }
+    };
+    addEventListener('keydown', tab);
+    return () => { removeEventListener('keydown', tab); opener?.focus?.(); };
+  }, []); // once per opening
+}
+
 export function useBackCloses(open: boolean, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose; // latest callback, without re-running the effect

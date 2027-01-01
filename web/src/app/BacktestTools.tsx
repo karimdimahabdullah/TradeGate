@@ -9,7 +9,7 @@ import { saveTrade } from '../lib/sync';
 import { EXIT_REASONS, RR_RULE, type Direction } from '../lib/trade';
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { RichText } from './RichText';
-import { Field, FixEnglish, Seg, useBackCloses } from './controls';
+import { Field, FixEnglish, Seg, useBackCloses, useModalFocus } from './controls';
 
 /** Buttons + drawers for adding BACKTEST trades by hand or from a CSV file. */
 export function BacktestActions({ rs }: { rs: RuleSet }) {
@@ -26,6 +26,8 @@ export function BacktestActions({ rs }: { rs: RuleSet }) {
 
 function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useBackCloses(true, onClose);
+  const panel = useRef<HTMLElement>(null);
+  useModalFocus(panel);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', esc);
@@ -33,7 +35,7 @@ function Drawer({ title, onClose, children }: { title: string; onClose: () => vo
   }, [onClose]);
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <aside className="drawer drawer-wide" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <aside ref={panel} className="drawer drawer-wide" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header className="drawer-h">
           <h2>{title}</h2>
           <button className="btn btn-icon" aria-label="Close" onClick={onClose}><X className="icon" /></button>

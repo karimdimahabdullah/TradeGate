@@ -49,6 +49,7 @@
 .box .icon { width: 14px; height: 14px; opacity: 0; scale: 0.6; stroke-dasharray: 23; stroke-dashoffset: 23; } /* 23 = length of the tick's line */
 .rule[aria-checked='true'] .box .icon { opacity: 1; scale: 1; stroke-dashoffset: 0; }
 .rule[aria-checked='true'] .box { background: var(--gain-fill); border-color: var(--gain-fill); } /* white tick ≥ 3:1 in both themes */
+.star { display: none; }
 .rule-l { flex: 1; font-size: 13px; line-height: 1.35; }
 .rule kbd { color: var(--text-3); }
 
@@ -80,6 +81,15 @@
   .rule[aria-checked='true'] .box .icon { transition: stroke-dashoffset 220ms ease-out, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); } /* the tick draws itself with a small pop; unticking is instant */
   .logged-flash .icon { stroke-dasharray: 23; animation: tick-draw 300ms ease-out 60ms both; }
   @keyframes tick-draw { from { stroke-dashoffset: 23; } }
+  /* Ticking a rule or marking it Followed: it grows and settles back, stars fly out. Transform and opacity only, so nothing else moves. */
+  .pop { position: relative; z-index: 1; animation: rule-pop 420ms ease-out; }
+  @keyframes rule-pop { 35% { transform: scale(1.035); } 70% { transform: scale(0.995); } }
+  .pop .box { position: relative; }
+  .pop .star { display: block; position: absolute; inset: 0; pointer-events: none; }
+  .pop .star::before { content: ''; position: absolute; left: calc(50% - 5px); top: calc(50% - 5px); width: 10px; height: 10px; background: #f5b301;
+    clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 36%); animation: star 620ms ease-out both; }
+  .pop .star:nth-of-type(even)::before { scale: 0.7; }
+  @keyframes star { from { transform: translateY(-6px) scale(0.3); opacity: 1; } 60% { opacity: 1; } to { transform: translateY(-34px) scale(1) rotate(90deg); opacity: 0; } }
   .badge.just-met { animation: just-met 900ms ease-out; }
   @keyframes just-met { from { box-shadow: 0 0 0 0 var(--gain); } to { box-shadow: 0 0 0 12px transparent; } }
 }

@@ -117,7 +117,7 @@ function BackupReminder() {
   if (!text || !first || gone) return null;
   return (
     <p className="backup-nudge" role="note">
-      {text} <a href="/settings#data-h">Download a full backup</a> <span className="backup-hint">It stays in the alerts bell.</span>
+      {text} <a href="/settings#data-h">Download a full backup</a> It stays in the alerts bell.
     </p>
   );
 }

@@ -113,7 +113,7 @@ function AccountCard({ c, e, onOpen }: { c: Challenge; e: Evaluation; onOpen: ()
         <span className="pb-mark" aria-hidden><Trophy className="icon" /></span>
         <div>
           {/* the title link covers the whole card (::after), so the card stays one click while its contents stay readable */}
-          <h3><a className="pcard-link" href={`/prop?c=${c.id}`} onClick={(ev) => { ev.preventDefault(); onOpen(); }}>{c.firm} — {c.name}</a></h3>
+          <h2><a className="pcard-link" href={`/prop?c=${c.id}`} onClick={(ev) => { ev.preventDefault(); onOpen(); }}>{c.firm} — {c.name}</a></h2>
           <p className="muted">{c.phase} · {money(r.start_balance)} · {DD_LABEL[r.dd_type]}</p>
         </div>
         <StatusBadge s={e.status} />

@@ -12,7 +12,7 @@ import { enabledRules, entryRulesOf, EXIT_REASONS, isTagged, isViolation, ruleTe
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
-import { FilterDates, FilterSelects, SampleBoxes, Seg, Select, useBackCloses } from './controls';
+import { FilterDates, FilterSelects, SampleBoxes, Seg, Select, useBackCloses, useModalFocus } from './controls';
 import { Placeholder, Shell } from './Shell';
 import { Formatted } from './RichText';
 import './trades.css';
@@ -178,19 +178,17 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
   const [armDelete, setArmDelete] = useState(false);
   const [tags, setTags] = useState<TagPatch>({});
   const points = excursion(t, useMt5For(t.id));
-  const closeBtn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useModalFocus(panel);
   useBackCloses(true, onClose);
   const account = useLive(() => (t.account_id ? db.challenges.get(t.account_id) : Promise.resolve(undefined)), [t.account_id]);
 
-  // Focus Close once when the drawer opens, and give focus back to what opened it when it closes (not on every sync re-render).
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    closeBtn.current?.focus();
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     addEventListener('keydown', esc);
-    return () => { removeEventListener('keydown', esc); opener?.focus?.(); };
+    return () => removeEventListener('keydown', esc);
   }, []);
 
   const remove = async () => {
@@ -210,13 +208,13 @@ function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onC
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-h" onClick={(e) => e.stopPropagation()}>
+      <aside ref={panel} className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-h" onClick={(e) => e.stopPropagation()}>
         <header className="drawer-h">
           <div>
             <h2 id="drawer-h">{t.pair} {t.direction} · <span className={(t.result_r ?? 0) >= 0 ? 'ok' : 'bad'}>{fmtR(t.result_r)}</span></h2>
             <p className="muted">{t.mode} · opened {date(t.opened_at)} · rules v{t.rules_version} · read-only record</p>
           </div>
-          <button ref={closeBtn} className="btn btn-icon" aria-label="Close" onClick={onClose}><X className="icon" /></button>
+          <button className="btn btn-icon" aria-label="Close" onClick={onClose}><X className="icon" /></button>
         </header>
 
         <div className="drawer-b">

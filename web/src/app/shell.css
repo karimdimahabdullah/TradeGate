@@ -121,7 +121,6 @@
   .side .nav-item, .side .logo, .nav-label { white-space: nowrap; }
   @media (prefers-reduced-motion: no-preference) { .side { transition: width 160ms ease, box-shadow 160ms ease; } }
 }
-.backup-hint { opacity: 0.8; }
 
 /* Trade filters (dashboard, trade log) */
 .filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-4); }

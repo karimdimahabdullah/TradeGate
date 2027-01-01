@@ -128,6 +128,35 @@ try {
   if (process.argv[2]) await p.screenshot({ path: `${process.argv[2]}/rule-card-desktop.png` });
   await p.mouse.move(5, 5); await wait(500);
   ok(await previews() === '', 'desktop checklist: the preview goes away with the mouse');
+  // Ticking throws stars once and leaves the row where it was; unticking does not.
+  const stars = () => p.evaluate(() => document.querySelectorAll('.rule.pop .star').length);
+  await (await p.$$('.rules .rule'))[1].click(); const thrown = await stars(); await wait(1000);
+  ok(thrown === 8 && await stars() === 0 && await spots() === was, `desktop checklist: a tick throws ${thrown} stars, then everything is back in place`);
+  await (await p.$$('.rules .rule'))[1].click(); ok(await stars() === 0, 'desktop checklist: unticking throws none');
+
+  // Exit rules: stars for Followed only.
+  await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Enter'); await wait(400); await p.keyboard.type('2000'); await p.keyboard.press('Tab'); await p.keyboard.type('1990'); await p.keyboard.press('Enter'); await wait(500);
+  await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Take anyway'))?.click()); await p.waitForSelector('.xrule .t-followed');
+  const exitStars = async (sel) => { await p.evaluate((s) => document.querySelector(s).click(), sel); await wait(60); return p.evaluate(() => document.querySelectorAll('.xrule .star').length); };
+  const got = [await exitStars('.xrule .t-followed')]; await wait(1000); got.push(await exitStars('.xrule .t-broken'), await exitStars('.xrule .t-na'));
+  await p.evaluate(() => { document.querySelectorAll('.xrule .t-followed')[1].click(); }); await wait(60); await p.evaluate(() => document.getAnimations().filter((x) => ['star', 'rule-pop'].includes(x.animationName)).forEach((x) => { x.pause(); x.currentTime = 220; }));
+  if (process.argv[2]) await p.screenshot({ path: `${process.argv[2]}/stars-exit.png` });
+  ok(got.join() === '8,0,0', `exit rules: stars for Followed, none for Broken or N/A (${got})`);
+
+  // Side panels keep the keyboard inside, and give it back when they close.
+  for (const [what, open] of [['trade', '.log tbody tr button, .log tbody tr'], ['backtest', 'Add backtest trade']]) {
+    await p.goto(`${B}/trades`, { waitUntil: 'networkidle0' }); await until(() => document.querySelector('.log tbody tr'));
+    if (what === 'backtest') { await p.evaluate(() => [...document.querySelectorAll('.page-actions .seg button')].find((b) => b.textContent === 'BACKTEST').click()); await p.waitForSelector('::-p-text(Add backtest trade)');
+      await p.evaluate((t) => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent === t); b.focus(); b.click(); }, open); }
+    else await p.evaluate(() => { const b = document.querySelector('button.sq'); b.focus(); b.click(); });
+    await p.waitForSelector('.drawer'); await wait(200);
+    const inside = () => p.evaluate(() => !!document.activeElement.closest('.drawer'));
+    let held = await inside();
+    for (let i = 0; i < 45; i++) { await p.keyboard.press('Tab'); held &&= await inside(); }
+    await p.keyboard.down('Shift'); for (let i = 0; i < 45; i++) { await p.keyboard.press('Tab'); held &&= await inside(); } await p.keyboard.up('Shift');
+    await p.keyboard.press('Escape'); await wait(400);
+    ok(held && await p.evaluate(() => !document.querySelector('.drawer') && document.activeElement.tagName === 'BUTTON'), `${what} panel: Tab stays inside, Esc closes it and focus returns`);
+  }
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) { ok(false, `crashed: ${e.message}`); }
 console.log(`\n${pass} passed, ${fail} failed`);

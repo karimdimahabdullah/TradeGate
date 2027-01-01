@@ -331,12 +331,15 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   const [tickedOn, setTickedOn] = useState(''); // the trade you are ticking now: only then does Tradeable glow, not on reopening a finished checklist
   useEffect(() => setTickedOn(''), [trade?.id]);
   const [tip, setTip] = useState(''); // trade + rule whose full wording a tap opened (touch screens only, see overlay.css)
+  const [pop, setPop] = useState(''); // the rule just ticked or marked Followed: it pops and throws stars once
+  const endPop = (e: { animationName: string }) => { if (e.animationName === 'star') setPop(''); };
   const tipKey = (id: string) => `${trade?.id}:${id}`;
   const toggle = (id: string) => {
     if (!trade || !rs || !preOpen) return;
     setTickedOn(trade.id);
     const on = trade.entry_ticked.includes(id);
     setTip(on ? '' : tipKey(id));
+    setPop(on ? '' : tipKey(id));
     // Build on the stored trade (a tap just before this one is kept), but only towards what you saw: already changed elsewhere stays.
     return run(() => patchTrade(trade.id, (t) => (t.entry_ticked.includes(id) === on ? toggleEntry(t, id, rs) : {})));
   };
@@ -413,6 +416,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
   };
   const markExit = (id: string, next: (m: ExitMark) => ExitMark) => {
     setTip(tipKey(id));
+    const was = ex.marks[id] ?? 'na';
+    setPop(was !== 'followed' && next(was) === 'followed' ? tipKey(id) : ''); // no stars for Broken or N/A
     setEx((x) => ({ ...x, marks: { ...x.marks, [id]: next(x.marks[id] ?? 'na') } }));
   };
   const pickReason = (reason: string) => setEx((x) => ({
@@ -435,8 +440,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
             <RuleTip id={r.id} text={r.text} />
             <div className="tri" role="radiogroup" aria-label={r.label} aria-describedby={`tip-${r.id}`}>
               {(['followed', 'broken', 'na'] as const).map((v) => (
-                <button key={v} role="radio" aria-checked={m === v} className={`t-${v}`} onClick={() => markExit(r.id, () => v)}>
-                  {v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
+                <button key={v} role="radio" aria-checked={m === v} className={`t-${v}${v === 'followed' && pop === tipKey(r.id) ? ' pop' : ''}`} onClick={() => markExit(r.id, () => v)} onAnimationEnd={endPop}>
+                  {v === 'followed' && pop === tipKey(r.id) && <Stars />}{v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
                 </button>
               ))}
             </div>
@@ -525,6 +530,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
   return (
     <div className="ov">
+      <h1 className="sr">Trade checklist</h1>
       <header className="ov-h">
         <a className="ov-brand" href="/dashboard" title="Performance dashboard"
           onClick={(e) => { e.preventDefault(); if (win !== window) win.close(); location.assign('/dashboard'); }}><LogoMark />TradeGate</a>
@@ -610,8 +616,8 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
               const on = !!trade?.entry_ticked.includes(r.id);
               return (
                 <li key={r.id} className={tip === tipKey(r.id) ? 'tip-open' : undefined}>
-                  <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} aria-describedby={`tip-${r.id}`}>
-                    <span className="box" aria-hidden><Check className="icon" strokeWidth={3} /></span>
+                  <button role="checkbox" aria-checked={on} className={`rule${pop === tipKey(r.id) ? ' pop' : ''}`} onClick={() => toggle(r.id)} onAnimationEnd={endPop} aria-describedby={`tip-${r.id}`}>
+                    <span className="box" aria-hidden><Check className="icon" strokeWidth={3} />{pop === tipKey(r.id) && <Stars />}</span>
                     <span className="rule-l">{ruleText(r, dir).label}</span>
                     <kbd>{ruleNo(r.id).slice(1)}</kbd>
                   </button>
@@ -724,6 +730,9 @@ function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {
     </div>
   );
 }
+
+/** Eight stars, one every 45°, flying out once (overlay.css). */
+const Stars = () => <>{[0, 1, 2, 3, 4, 5, 6, 7].map((n) => <i key={n} className="star" aria-hidden style={{ rotate: `${n * 45}deg` }} />)}</>;
 
 /** The rule's full original wording, shown as a card on hover / keyboard focus, or under the rule you tap on a touch screen (CSS in overlay.css). */
 function RuleTip({ id, text }: { id: string; text: string }) {
