@@ -53,7 +53,7 @@ try {
   await pick('Pair', 'USDJPY'); await wait(200);
   ok((await rowsShown()).every((r) => r.includes('USDJPY')) && (await text()).includes(' of 21 live trades'), 'the Pair filter shows only that pair');
   await pick('Pair', ''); await pick('Rules', 'violated'); await wait(200);
-  ok((await rowsShown()).length === 4 && (await rowsShown()).every((r) => r.includes('Broke E9')), 'the Rules filter shows the 4 violations, with the new rule number');
+  ok((await rowsShown()).length === 4 && (await rowsShown()).every((r) => r.includes('Broke E8')), 'the Rules filter shows the 4 violations, with the new rule number');
   await p.screenshot({ path: `${OUT}/trades-filters.png`, fullPage: true });
   await pick('Direction', 'short'); await wait(200);
   ok((await text()).includes('No trades match these filters'), 'no match says so');

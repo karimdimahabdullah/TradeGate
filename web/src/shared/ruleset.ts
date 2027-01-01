@@ -12,6 +12,7 @@ export interface Rule {
   enabled: boolean;
   order: number;
   version: number; // rule-set version this rule was last changed in
+  removed?: number; // rule-set version that took it off the checklist (enabled: false); kept so past trades can still name it
 }
 
 export interface RuleSet {
@@ -19,10 +20,12 @@ export interface RuleSet {
   rules: Rule[];
 }
 
-// Rule ids are stored in every trade, so they never change. v3 put a rule in front of the entry rules (stored as E0):
-// the number you see is the stored one + 1, on old trades too. Show ids with ruleNo; read typed ones with ruleId.
-export const ruleNo = (id: string) => id.replace(/^E(\d+)$/, (_, n) => `E${Number(n) + 1}`);
-export const ruleId = (no: string) => no.replace(/^E(\d+)$/, (_, n) => `E${Number(n) - 1}`);
+// Rule ids are stored in every trade, so they never change; the number you see is the rule's place on today's checklist, on
+// old trades too. Show ids with ruleNo; read typed ones with ruleId. Keep SHOWN equal to the enabled entry rules in rules.json (tested).
+const SHOWN = ['E0', 'E1', 'E3', 'E4', 'E10', 'E6', 'E7', 'E8', 'E9'];
+const REMOVED: Record<string, string> = { E2: 'E3-old', E5: 'E6-old' }; // the number each had when it was taken off (rules v4)
+export const ruleNo = (id: string) => (SHOWN.includes(id) ? `E${SHOWN.indexOf(id) + 1}` : REMOVED[id] ?? id);
+export const ruleId = (no: string) => SHOWN.find((id) => ruleNo(id) === no) ?? no;
 
 /** Validates untrusted input (bundled JSON, Settings edits, backup restore) and returns it typed. */
 export function validateRuleSet(input: unknown): RuleSet {
@@ -39,14 +42,16 @@ export function validateRuleSet(input: unknown): RuleSet {
     if (typeof r.label !== 'string' || !r.label.trim()) throw new Error(`rule ${r.id}: label required`);
     if (typeof r.required !== 'boolean' || typeof r.enabled !== 'boolean') throw new Error(`rule ${r.id}: required/enabled must be boolean`);
     if (!Number.isInteger(r.order) || !Number.isInteger(r.version)) throw new Error(`rule ${r.id}: order/version must be integers`);
+    if (r.removed !== undefined && (!Number.isInteger(r.removed) || r.enabled)) throw new Error(`rule ${r.id}: removed must be a version, on a disabled rule`);
   }
   if (!rs.rules.some((r) => r.category === 'entry' && r.enabled)) throw new Error('rule set: needs at least one enabled entry rule');
   return rs;
 }
 
-/** Rule sets from version `from` up to rs.version, each holding the rules that existed by then. */
+/** Rule sets from version `from` up to rs.version, each holding the rules that existed by then (one removed later is still on). */
 export function rulesUpTo(rs: RuleSet, from: number): RuleSet[] {
   const out: RuleSet[] = [];
-  for (let v = Math.max(1, from); v <= rs.version; v++) out.push({ ...rs, version: v, rules: rs.rules.filter((r) => r.version <= v) });
+  for (let v = Math.max(1, from); v <= rs.version; v++) out.push({ ...rs, version: v, rules: rs.rules.filter((r) => r.version <= v)
+    .map(({ removed, ...r }) => (removed === undefined ? r : removed > v ? { ...r, enabled: true } : { ...r, removed })) });
   return out;
 }

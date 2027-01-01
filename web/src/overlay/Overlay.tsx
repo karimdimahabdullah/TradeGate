@@ -324,16 +324,21 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     const fixed = trade && modeLocked(pledges ?? [], trade, m, now());
     if (fixed) return setError(`${flashPledge(fixed)} ${trade.opened_at ? 'A trade that was already opened keeps its mode while a target runs.' : 'This backtest is older than the target: start a new live checklist.'}`);
     setSetup((s) => ({ ...s, ...p }));
-    if (trade && preOpen) void run(() => saveTrade({ ...trade, ...p }));
+    if (trade && preOpen) void run(() => patchTrade(trade.id, () => p));
   };
   const setTags = (f: (t: TagPatch) => TagPatch) => trade && run(() => patchTrade(trade.id, f));
   // Open, Close and Log below also go through patchTrade: they build on the stored trade, so a tag tapped at the same moment is kept.
   const [tickedOn, setTickedOn] = useState(''); // the trade you are ticking now: only then does Tradeable glow, not on reopening a finished checklist
   useEffect(() => setTickedOn(''), [trade?.id]);
+  const [tip, setTip] = useState(''); // trade + rule whose full wording a tap opened (touch screens only, see overlay.css)
+  const tipKey = (id: string) => `${trade?.id}:${id}`;
   const toggle = (id: string) => {
     if (!trade || !rs || !preOpen) return;
     setTickedOn(trade.id);
-    return run(() => saveTrade(toggleEntry(trade, id, rs)));
+    const on = trade.entry_ticked.includes(id);
+    setTip(on ? '' : tipKey(id));
+    // Build on the stored trade (a tap just before this one is kept), but only towards what you saw: already changed elsewhere stays.
+    return run(() => patchTrade(trade.id, (t) => (t.entry_ticked.includes(id) === on ? toggleEntry(t, id, rs) : {})));
   };
   const doOpen = (override: boolean) => run(async () => {
     if (!trade || !rs) return;
@@ -347,7 +352,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     const by = blockedEntry(pledges, trade, { missing, linked: !!mt5, trades: allTradesQ, mt5: mt5Q }, now());
     if (by) {
       setConfirmOverride(null);
-      // Say which rule: a reward below 2:1 unticks E8 by itself, so the list above can look complete.
+      // Say which rule: a reward below 2:1 unticks the RR rule by itself, so the list above can look complete.
       throw new Error(flashPledge(by) + (by.doc.kind === 'rules' ? ` Not ticked: ${missing.map(ruleNo).join(', ')}${missing.includes(RR_RULE) && ratio != null && ratio < 2 ? ' (reward below 2:1)' : ''}.` : ''));
     }
     try {
@@ -406,7 +411,10 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       setSelId(null);
     });
   };
-  const cycleExit = (id: string) => setEx((x) => ({ ...x, marks: { ...x.marks, [id]: NEXT_MARK[x.marks[id] ?? 'na'] } }));
+  const markExit = (id: string, next: (m: ExitMark) => ExitMark) => {
+    setTip(tipKey(id));
+    setEx((x) => ({ ...x, marks: { ...x.marks, [id]: next(x.marks[id] ?? 'na') } }));
+  };
   const pickReason = (reason: string) => setEx((x) => ({
     ...x, reason,
     price: x.price || (reason === 'SL hit' && trade?.sl != null ? String(trade.sl) : reason === 'TP hit' && trade?.tp != null ? String(trade.tp) : ''),
@@ -422,12 +430,12 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       {exitRules.map((r, i) => {
         const m = ex.marks[r.id] ?? 'na';
         return (
-          <li key={r.id} className="xrule">
+          <li key={r.id} className={`xrule${tip === tipKey(r.id) ? ' tip-open' : ''}`}>
             <span className="rule-l"><kbd>{i + 1}</kbd> {r.label}</span>
             <RuleTip id={r.id} text={r.text} />
             <div className="tri" role="radiogroup" aria-label={r.label} aria-describedby={`tip-${r.id}`}>
               {(['followed', 'broken', 'na'] as const).map((v) => (
-                <button key={v} role="radio" aria-checked={m === v} className={`t-${v}`} onClick={() => setEx((x) => ({ ...x, marks: { ...x.marks, [r.id]: v } }))}>
+                <button key={v} role="radio" aria-checked={m === v} className={`t-${v}`} onClick={() => markExit(r.id, () => v)}>
                   {v === 'followed' ? 'Followed' : v === 'broken' ? 'Broken' : 'N/A'}
                 </button>
               ))}
@@ -448,8 +456,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
       e.preventDefault();
       if (typing) return void el.blur?.(); // Esc in a field only leaves the field: never arms/deletes the trade
       // Esc on a rule (its full-wording card is showing) only dismisses the card: leave the rule, never arm the delete.
-      if (is('.rules button')) return void el.blur?.();
+      if (is('.rules button')) { setTip(''); return void el.blur?.(); }
       if (confirmOverride) setConfirmOverride(null);
+      else if (win.document.querySelector('.tip-open .rule-tip')?.checkVisibility({ visibilityProperty: true })) setTip(''); // open on a touch screen: Esc closes it first
       else reset();
       return;
     }
@@ -467,8 +476,9 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey || !/^[0-9]$/.test(e.key)) return;
     const i = (Number(e.key) + 9) % 10;
-    if (preOpen && entryRules[i]) void toggle(entryRules[i].id);
-    else if ((trade?.state === 'OPEN' || needsMarks) && exitRules[i]) cycleExit(exitRules[i].id);
+    const rule = entryRules.find((r) => ruleNo(r.id) === `E${i + 1}`); // by number, not place: an older checklist can lack one
+    if (preOpen) { if (rule) void toggle(rule.id); }
+    else if ((trade?.state === 'OPEN' || needsMarks) && exitRules[i]) markExit(exitRules[i].id, (m) => NEXT_MARK[m]);
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyRef.current(e);
@@ -596,14 +606,14 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
 
         {sec('entry', 'Entry rules', trade ? (missing.length ? `${entryRules.length - missing.length}/${entryRules.length}` : <span className={`badge ok${tickedOn === trade.id ? ' just-met' : ''}`}><Check className="icon" aria-hidden />Tradeable</span>) : '', editable, !preOpen ? backTo('entry', 'entry rules') : (
           <ul className="rules">
-            {entryRules.map((r, i) => {
+            {entryRules.map((r) => {
               const on = !!trade?.entry_ticked.includes(r.id);
               return (
-                <li key={r.id}>
+                <li key={r.id} className={tip === tipKey(r.id) ? 'tip-open' : undefined}>
                   <button role="checkbox" aria-checked={on} className="rule" onClick={() => toggle(r.id)} aria-describedby={`tip-${r.id}`}>
                     <span className="box" aria-hidden><Check className="icon" strokeWidth={3} /></span>
                     <span className="rule-l">{ruleText(r, dir).label}</span>
-                    <kbd>{i + 1}</kbd>
+                    <kbd>{ruleNo(r.id).slice(1)}</kbd>
                   </button>
                   <RuleTip id={r.id} text={ruleText(r, dir).text} />
                 </li>
@@ -624,7 +634,7 @@ function OverlayPanel({ win, pip }: { win: Window; pip: { label: string; onClick
               {account && <Field label="Lots" value={det.lots} onChange={(lots) => setDet({ ...det, lots })} />}
             </div>
             <p className={`hint${ratio != null && ratio < 2 ? ' bad' : ''}`}>
-              RR {ratio != null && Number.isFinite(ratio) ? `${ratio.toFixed(2)} : 1` : '–'}{ratio != null && ratio < 2 ? ' (below 2:1, so E8 counts as broken)' : ''}
+              RR {ratio != null && Number.isFinite(ratio) ? `${ratio.toFixed(2)} : 1` : '–'}{ratio != null && ratio < 2 ? ` (below 2:1, so ${ruleNo(RR_RULE)} counts as broken)` : ''}
             </p>
             {riskCheck && (riskCheck.over
               ? <p className="banner err" role="alert">Too much risk: a stop-out costs {money(riskCheck.risk)}{riskCheck.open > 0 && ` plus ${money(riskCheck.open)} on open trades`}, but only {money(riskCheck.left)} is left before {riskCheck.limit}. It would fail {account!.name}.</p>
@@ -715,7 +725,7 @@ function Strip({ trades, mode }: { trades: Trade[]; mode: Mode }) {
   );
 }
 
-/** The rule's full original wording, shown as a card on hover / keyboard focus (CSS in overlay.css). */
+/** The rule's full original wording, shown as a card on hover / keyboard focus, or under the rule you tap on a touch screen (CSS in overlay.css). */
 function RuleTip({ id, text }: { id: string; text: string }) {
   return <span className="rule-tip" role="tooltip" id={`tip-${id}`}><span className="rule-tip-h">{ruleNo(id)} · full rule</span>{text}</span>;
 }

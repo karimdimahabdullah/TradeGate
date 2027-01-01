@@ -112,7 +112,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     // A link, once made, is kept. Positions you dismissed or already logged by hand are never re-matched.
     let tradeId = prev?.trade_id ?? null;
     if (!tradeId && prev?.inbox !== 'dismissed' && prev?.inbox !== 'logged') {
-      const m = findMatch({ ...p, pair }, [...trades.values()], accountId, linked);
+      const m = findMatch({ ...p, pair }, [...trades.values()], accountId, linked, rs);
       if (m) { tradeId = m.id; linked.add(m.id); }
     }
     const t = tradeId ? trades.get(tradeId) : undefined;

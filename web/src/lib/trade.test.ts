@@ -2,12 +2,12 @@ import { describe, expect, test } from 'vitest';
 import rulesFile from '../shared/rules.json';
 import { ruleId, ruleNo, validateRuleSet } from '../shared/ruleset';
 import {
-  closeTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, reopen, rr, ruleText, toggleEntry,
+  closeTrade, heldOverWeekend, isTradeable, isViolation, logTrade, missingEntry, newTrade, openTrade, entryRulesOf, reopen, rr, ruleText, toggleEntry,
   type Trade,
 } from './trade';
 
 const rs = validateRuleSet(rulesFile);
-const ALL_ENTRY = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
+const ALL_ENTRY = ['E0', 'E1', 'E3', 'E4', 'E10', 'E6', 'E7', 'E8', 'E9'];
 const T0 = '2026-12-07T10:00:00.000Z'; // Monday
 
 const draft = (): Trade => newTrade({ id: 'a', mode: 'LIVE', pair: 'XAUUSD', direction: 'long', now: T0 }, rs);
@@ -38,10 +38,17 @@ describe('entry checklist', () => {
     expect(missingEntry(draft(), rs)).toContain('E0');
   });
 
-  test('the new first rule is shown as E1, the old E1–E9 as E2–E10, exit rules unchanged', () => {
-    expect(['E0', 'E1', 'E9', 'X7'].map(ruleNo)).toEqual(['E1', 'E2', 'E10', 'X7']);
-    expect(['E1', 'E2', 'E10', 'X7'].map(ruleId)).toEqual(['E0', 'E1', 'E9', 'X7']);
-    expect(rs.rules.filter((r) => r.category === 'entry').map((r) => r.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  test('stored ids are shown by their place on the checklist, removed ones as old, exit rules unchanged', () => {
+    expect(['E0', 'E1', 'E3', 'E10', 'E2', 'E5', 'X7'].map(ruleNo)).toEqual(['E1', 'E2', 'E3', 'E5', 'E3-old', 'E6-old', 'X7']);
+    expect(['E1', 'E2', 'E3', 'E5', 'X7'].map(ruleId)).toEqual(['E0', 'E1', 'E3', 'E10', 'X7']);
+    expect(rs.rules.filter((r) => r.category === 'entry').map((r) => r.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  test('a removed rule is asked of no checklist, also one started before, but stays listed on the trades that ticked or broke it', () => {
+    const old = { ...draft(), rules_version: 3, entry_ticked: ['E0', 'E2'], broken_rules: ['E5'] };
+    expect(missingEntry(old, rs)).toEqual(['E1', 'E3', 'E4', 'E6', 'E7', 'E8', 'E9']);
+    expect(entryRulesOf(old, rs).map((r) => r.id)).toEqual(['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9']);
+    expect(entryRulesOf(draft(), rs).map((r) => r.id)).toEqual(ALL_ENTRY);
   });
 
   test('disabled rules are not required', () => {
@@ -77,9 +84,9 @@ describe('openTrade', () => {
   });
 
   test('override records the unticked required rules as broken = violation', () => {
-    const t = openTrade(ticked(ALL_ENTRY.filter((id) => id !== 'E2' && id !== 'E8')), details, rs, T0, { override: true });
+    const t = openTrade(ticked(ALL_ENTRY.filter((id) => id !== 'E1' && id !== 'E8')), details, rs, T0, { override: true });
     expect(t.override).toBe(true);
-    expect(t.broken_rules).toEqual(['E2', 'E8']);
+    expect(t.broken_rules).toEqual(['E1', 'E8']);
     expect(isViolation(t)).toBe(true);
   });
 

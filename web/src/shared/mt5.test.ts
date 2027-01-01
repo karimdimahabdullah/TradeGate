@@ -5,7 +5,7 @@ import { newTrade, toggleEntry, openTrade, type Trade } from '../lib/trade';
 import { applyEntry, autoChallenge, challengeFor, eaOutdated, autoClose, detectFirm, findMatch, guessExitReason, newestLogin, noChecklistTrade, normalizeSymbol, parseImport, type Mt5Position } from './mt5';
 
 const rs = validateRuleSet(rulesFile);
-const ALL = ['E0', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9'];
+const ALL = ['E0', 'E1', 'E3', 'E4', 'E10', 'E6', 'E7', 'E8', 'E9'];
 const PAIRS = ['XAUUSD', 'BTCUSD', 'EURUSD', 'USDJPY'];
 const pos = (o: Partial<Mt5Position> = {}): Mt5Position => ({
   login: '1234567', position_id: '987', symbol: 'XAUUSD', direction: 'long', opened_at: '2026-12-08T10:00:00.000Z', open_price: 2000,
@@ -66,6 +66,12 @@ describe('findMatch', () => {
     expect(findMatch(p, [near], null, new Set())?.id).toBe(near.id);
     expect(findMatch(p, [hand(p.open_price * 1.0006)], null, new Set())).toBeUndefined();
     expect(findMatch({ ...p, closed_at: '2026-12-08T10:20:00.000Z' }, [near], null, new Set())).toBeUndefined(); // MT5 was already out
+  });
+  test('a checklist that only lacked a rule removed since is ready: it matches a fill 10 hours later', () => {
+    const t = draft('2026-12-08T00:00:00.000Z', { rules_version: 3, entry_ticked: ALL.filter((id) => id !== 'E10') }); // all of v3 but E2 and E5
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [t], null, new Set())).toBeUndefined();
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [t], null, new Set(), rs)?.id).toBe(t.id);
+    expect(findMatch({ pair: 'XAUUSD', ...pos() }, [{ ...t, entry_ticked: ['E0'] }], null, new Set(), rs)).toBeUndefined();
   });
   test('a still-open MT5 position never matches a finished (closed/logged) trade', () => {
     const logged = draft('2026-12-08T09:00:00.000Z', { state: 'LOGGED', opened_at: '2026-12-08T09:58:00.000Z', closed_at: '2026-12-08T09:59:00.000Z' });

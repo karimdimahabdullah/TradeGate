@@ -1,5 +1,5 @@
 import type Dexie from 'dexie';
-import { db } from './db';
+import { db, write } from './db';
 import type { Week } from '../shared/journal';
 import type { Challenge } from '../shared/prop';
 import type { Mt5Doc } from '../shared/mt5';
@@ -91,7 +91,7 @@ const bump = (prev: string | undefined) => {
 
 /** Local-first journal save: Dexie + outbox in one transaction, then a best-effort push. */
 export async function saveWeek(w: Week): Promise<Week> {
-  const saved = await db.transaction('rw', db.weeks, db.weekOutbox, async () => {
+  const saved = await write([db.weeks, db.weekOutbox], async () => {
     const next = { ...w, updated_at: bump((await db.weeks.get(w.id))?.updated_at) };
     await db.weeks.put(next);
     await db.weekOutbox.put({ id: w.id });
@@ -104,7 +104,7 @@ export async function saveWeek(w: Week): Promise<Week> {
 
 /** Local-first prop-challenge save (same LWW scheme as journal weeks). */
 export async function saveChallenge(c: Challenge): Promise<Challenge> {
-  const saved = await db.transaction('rw', db.challenges, db.challengeOutbox, async () => {
+  const saved = await write([db.challenges, db.challengeOutbox], async () => {
     const next = { ...c, updated_at: bump((await db.challenges.get(c.id))?.updated_at) };
     await db.challenges.put(next);
     await db.challengeOutbox.put({ id: c.id });
@@ -117,7 +117,7 @@ export async function saveChallenge(c: Challenge): Promise<Challenge> {
 
 /** Inbox action on an imported MT5 position (attach / logged / dismissed): local first, then synced. */
 export async function saveMt5(d: Mt5Doc): Promise<Mt5Doc> {
-  const saved = await db.transaction('rw', db.mt5, db.mt5Outbox, async () => {
+  const saved = await write([db.mt5, db.mt5Outbox], async () => {
     const next = { ...d, updated_at: bump((await db.mt5.get(d.id))?.updated_at) };
     await db.mt5.put(next);
     await db.mt5Outbox.put({ id: d.id });
@@ -133,7 +133,7 @@ export async function markSeen(notes: Note[]) {
   const unread = notes.filter((n) => !n.read_at);
   if (!unread.length) return;
   const now = new Date().toISOString();
-  await db.transaction('rw', db.notes, db.noteOutbox, async () => {
+  await write([db.notes, db.noteOutbox], async () => {
     for (const n of unread) {
       await db.notes.put({ ...n, read_at: now, updated_at: bump((await db.notes.get(n.id))?.updated_at) });
       await db.noteOutbox.put({ id: n.id });
@@ -167,13 +167,13 @@ async function pushDocs<T extends { id: string; updated_at: string }>(k: DocKind
     if (r.kind === 'offline' || r.kind === 'auth') { setStatus({ state: r.kind, pending: await pendingCount() }); return 'stop'; }
     // The server purged it (seen alerts after 90 days): drop it here too, or "Sync error" shows forever.
     if (isGone(r) && (k.kind === 'note' || k.kind === 'mt5')) {
-      await db.transaction('rw', k.table, k.outbox, async () => { await table.delete(id); await k.outbox.delete(id); });
+      await write([k.table, k.outbox], async () => { await table.delete(id); await k.outbox.delete(id); });
       retry.ok(`${k.kind}:${id}`);
       continue;
     }
     if (r.kind === 'error') { retry.failed(`${k.kind}:${id}`); onError(`${k.label(d)} save failed (${r.message})`); continue; }
     retry.ok(`${k.kind}:${id}`);
-    await db.transaction('rw', k.table, k.outbox, db.conflicts, async () => {
+    await write([k.table, k.outbox, db.conflicts], async () => {
       const cur = await table.get(id);
       if (r.kind === 'conflict') {
         await db.conflicts.add({ at: new Date().toISOString(), kind: k.kind, local: (cur ?? d) as never, server: r.server as never });
@@ -200,7 +200,7 @@ async function pullDocs<T extends { id: string; updated_at: string }>(k: DocKind
     if (!res.ok) throw new ServerError(`Download failed (${k.kind}: server answered HTTP ${res.status})`);
     const body = (await res.json()) as Record<string, unknown> & { cursor: string };
     const list = body[k.listKey] as T[];
-    await db.transaction('rw', k.table, k.outbox, db.meta, async () => {
+    await write([k.table, k.outbox, db.meta], async () => {
       for (const d of list) {
         if (acceptServer(await table.get(d.id), d, !!(await k.outbox.get(d.id)))) await table.put(d);
       }
@@ -213,7 +213,7 @@ async function pullDocs<T extends { id: string; updated_at: string }>(k: DocKind
 
 /** Stores a (compressed) screenshot locally and queues its upload. */
 export async function queueImage(id: string, blob: Blob, weekId: string) {
-  await db.transaction('rw', db.images, db.imageOutbox, async () => {
+  await write([db.images, db.imageOutbox], async () => {
     await db.images.put({ id, blob, week_id: weekId });
     await db.imageOutbox.put({ id });
   });
@@ -228,7 +228,7 @@ export const patchTrade = (id: string, f: (t: Trade) => Partial<Trade>) =>
   store(id, (cur) => { if (!cur) throw new Error('This trade is no longer on this device.'); return { ...cur, ...f(cur) }; });
 
 async function store(id: string, make: (cur: Trade | undefined) => Trade): Promise<Trade> {
-  const saved = await db.transaction('rw', db.trades, db.outbox, async () => {
+  const saved = await write([db.trades, db.outbox], async () => {
     const prev = await db.trades.get(id);
     const t = make(prev);
     let now = new Date().toISOString();
@@ -303,7 +303,7 @@ async function runOnce() {
     if (r.kind === 'error') { retry.failed(`trade:${id}`); lastError = r.message; continue; }
     retry.ok(`trade:${id}`);
     let lost: string[] = [];
-    await db.transaction('rw', db.trades, db.outbox, db.conflicts, async () => {
+    await write([db.trades, db.outbox, db.conflicts], async () => {
       const cur = await db.trades.get(id);
       if (r.kind === 'conflict') {
         // The server copy changed since this edit started (MT5 fill, or an edit on another device). Merge field by
@@ -360,7 +360,7 @@ async function pull(): Promise<boolean> {
     if (authLost(res)) { pullAuthLost = true; return false; }
     if (!res.ok) throw new ServerError(`Download failed (trades: server answered HTTP ${res.status})`);
     const { trades, cursor } = (await res.json()) as { trades: Trade[]; cursor: string; more: boolean };
-    await db.transaction('rw', db.trades, db.outbox, db.meta, async () => {
+    await write([db.trades, db.outbox, db.meta], async () => {
       for (const s of trades) {
         if (acceptServer(await db.trades.get(s.id), s, !!(await db.outbox.get(s.id)))) await db.trades.put(s);
       }

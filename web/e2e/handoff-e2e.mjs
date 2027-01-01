@@ -83,7 +83,7 @@ try {
 
   await b.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });
   await until(b, () => document.querySelector('.rules'));
-  ok(await b.evaluate(() => document.querySelectorAll('.rule[aria-checked="true"]').length) === 10, 'device B shows the same trade with all 10 ticks');
+  ok(await b.evaluate(() => document.querySelectorAll('.rule[aria-checked="true"]').length) === 9, 'device B shows the same trade with all 9 ticks');
   await sec(b, 'Trade details');
   await until(b, () => [...document.querySelectorAll('label.field span')].some((s) => s.textContent === 'Entry'));
   await until(b, () => [...document.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent === 'Entry')?.querySelector('input').value === '1234.5')

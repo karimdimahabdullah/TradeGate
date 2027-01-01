@@ -152,7 +152,7 @@ export function clash(next: PledgeDoc, running: PledgeDoc[], pairs: string[]): s
 export const caution = (d: PledgeDoc): string | null =>
   d.kind === 'hours' ? 'A pending order that fills in MT5 outside these hours counts as broken. Cancel it before they end.'
     : d.kind === 'daily' ? `If you leave more than ${d.max} pending ${d.max === 1 ? 'order' : 'orders'} in MT5, each extra one that fills counts as broken.`
-      : d.kind === 'rules' ? 'With a reward below 2:1, rule E8 counts as unticked, so that trade is blocked too.' : null;
+      : d.kind === 'rules' ? 'With a reward below 2:1, rule E7 counts as unticked, so that trade is blocked too.' : null;
 
 const offPair = (d: PledgeDoc, pair: string) => d.kind === 'pairs' && !d.pairs.includes(pair);
 const offHours = (d: PledgeDoc, at: string) =>

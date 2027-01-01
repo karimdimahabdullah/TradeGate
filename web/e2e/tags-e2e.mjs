@@ -60,8 +60,8 @@ try {
   await send('POST', '/api/import/mt5', { login: '551', positions: [{ ...pos, position_id: '9003', opened_at: Math.floor(Date.now() / 1000) - 3600, closed_at: null, close_price: null, profit: null }] });
   await p.setViewport({ width: 340, height: 700 });
   await p.goto(`${B}/overlay`, { waitUntil: 'networkidle0' });
-  await until('Start checklist'); await tap('Gold 5K'); await tap('Start checklist'); await until('0/10');
-  await p.evaluate(() => document.activeElement?.blur()); for (const k of '1234567890') { await p.keyboard.press(k); await wait(120); }
+  await until('Start checklist'); await tap('Gold 5K'); await tap('Start checklist'); await until('0/9');
+  await p.evaluate(() => document.activeElement?.blur()); for (const k of '123456789') { await p.keyboard.press(k); await wait(120); }
   await p.keyboard.press('Enter'); await until('Take profit'); await wait(200);
   for (const v of ['4000', '3990', '4030', '', '0.1']) { await p.keyboard.type(v); await p.keyboard.press('Tab'); }
   await until('Risk $100.00');

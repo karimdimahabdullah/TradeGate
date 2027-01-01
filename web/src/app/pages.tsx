@@ -99,7 +99,7 @@ export function SettingsPage() {
             <table className="rules-table">
               <thead><tr><th>ID</th><th>Rule</th><th>Type</th><th>Required</th></tr></thead>
               <tbody>
-                {rules.rules.map((r) => (
+                {rules.rules.filter((r) => r.enabled).map((r) => (
                   <tr key={r.id}>
                     <td className="num">{ruleNo(r.id)}</td>
                     <td title={r.text}>{r.label}</td>

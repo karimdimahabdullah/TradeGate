@@ -93,7 +93,7 @@ try {
   await shot('calendar-dark');
 
   const d = await browser.newPage();
-  await d.setViewport({ width: 1280, height: 800 });
+  await d.setViewport({ width: 1280, height: 900 }); // room under the field for a six-row month (January 2027)
   await d.goto(`${B}/dashboard`, { waitUntil: 'networkidle0' });
   d.on('pageerror', (e) => errors.push(e.message));
   await (await d.waitForSelector(from)).click(); await wait(400);

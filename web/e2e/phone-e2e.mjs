@@ -85,6 +85,49 @@ try {
   const pnl = modes.find(([l]) => /P&L/.test(l));
   // The owner's keypad (Gboard, Tecno Pop 8) has a minus key, so P&L keeps the number pad (checked 2026-12-08).
   ok(!pnl || pnl[1] === 'decimal', `overlay: P&L field opens the number pad (inputmode "${pnl ? pnl[1] : '(not on screen)'}")`);
+
+  // Checklist: tapping a rule opens its full wording under it, without covering the next rule; unticking closes it.
+  const press = (t) => p.evaluate((t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t))?.click(), t);
+  await press('+ New'); await wait(300);
+  await p.evaluate(() => [...document.querySelectorAll('[aria-label="Pair"] [role=radio]')].find((b) => b.textContent === 'XAUUSD').click());
+  await press('Start checklist');
+  await until(() => document.querySelectorAll('.rules .rule').length === 9);
+  const cards = () => p.evaluate(() => [...document.querySelectorAll('.rules > li')].flatMap((li, i) => {
+    const c = li.querySelector('.rule-tip').getBoundingClientRect();
+    const covers = (r) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top;
+    return c.height ? [{ i, text: li.querySelector('.rule-tip').textContent, under: c.top >= li.firstElementChild.getBoundingClientRect().bottom, clear: ![...document.querySelectorAll('.rules .rule')].some((e) => covers(e.getBoundingClientRect())) }] : [];
+  }));
+  ok((await cards()).length === 0, 'checklist: no rule card before you tap');
+  for (const i of [0, 8, 4]) {
+    const rule = (await p.$$('.rules .rule'))[i];
+    await rule.evaluate((e) => e.scrollIntoView({ block: 'center' })); await rule.tap(); await wait(400);
+    const c = await cards();
+    ok(c.length === 1 && c[0].i === i && c[0].under && c[0].clear && await rule.evaluate((e) => e.ariaChecked === 'true'), `checklist: tapping rule ${i + 1} ticks it and shows only its card, next rule not covered (${JSON.stringify(c).slice(0, 120)})`);
+  }
+  ok((await cards())[0].text.includes('E5 ·') && (await cards())[0].text.includes('I do not take the trade'), 'checklist: rule 5 is the extended-move rule');
+  if (process.argv[2]) await p.screenshot({ path: `${process.argv[2]}/rule-card.png` });
+  await (await p.$$('.rules .rule'))[4].tap(); await wait(400);
+  ok((await cards()).length === 0, 'checklist: unticking closes the card');
+  ok(await overflowX() <= 0, `checklist: no sideways scroll (${await overflowX()} px)`);
+  // Quick taps: the second one comes before the screen has redrawn the first. Both must stay ticked.
+  const ticked = () => p.evaluate(() => [...document.querySelectorAll('.rules .rule')].flatMap((e, i) => (e.ariaChecked === 'true' ? [i + 1] : [])).join());
+  const before = await ticked();
+  await p.evaluate(() => { const r = document.querySelectorAll('.rules .rule'); r[5].click(); r[6].click(); r[7].click(); }); await wait(600);
+  ok(before === '1,9' && await ticked() === '1,6,7,8,9', `checklist: three quick taps all stay ticked (${before} → ${await ticked()})`);
+  // Desktop: two columns; hovering previews the full wording, ticking opens nothing and moves nothing.
+  await p.setViewport({ width: 1280, height: 900 }); await p.reload({ waitUntil: 'networkidle0' });
+  await until(() => document.querySelectorAll('.rules .rule').length === 9);
+  ok(await p.evaluate(() => new Set([...document.querySelectorAll('.rules > li')].map((li) => li.getBoundingClientRect().left)).size === 2), 'desktop checklist: rules in two columns');
+  const spots = () => p.evaluate(() => [...document.querySelectorAll('.rules .rule')].map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height].map(Math.round); }).join());
+  const previews = () => p.evaluate(() => [...document.querySelectorAll('.rules > li')].flatMap((li, i) => (li.querySelector('.rule-tip').checkVisibility({ visibilityProperty: true, opacityProperty: true }) ? [i + 1] : [])).join());
+  const was = await spots();
+  await p.mouse.move(5, 5); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('5'); await wait(600);
+  ok(await ticked() === '1,5,6,7,8,9' && await previews() === '' && await spots() === was, `desktop checklist: key 5 ticks E5, opens nothing and moves nothing (${await ticked()})`);
+  await (await p.$$('.rules .rule'))[2].hover(); await wait(700);
+  ok(await previews() === '3' && await spots() === was, `desktop checklist: hovering previews that rule only (${await previews()})`);
+  if (process.argv[2]) await p.screenshot({ path: `${process.argv[2]}/rule-card-desktop.png` });
+  await p.mouse.move(5, 5); await wait(500);
+  ok(await previews() === '', 'desktop checklist: the preview goes away with the mouse');
   ok(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 } catch (e) { ok(false, `crashed: ${e.message}`); }
 console.log(`\n${pass} passed, ${fail} failed`);

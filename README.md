@@ -17,7 +17,7 @@ Live app: **https://tradegate.cc.cd** (login: email one-time PIN, owner email on
 
 | Page | What it does |
 |---|---|
-| Checklist overlay (`/overlay`) | Pair/mode → entry rules E1–E10 → trade details → exit rules (Followed / Broken / N/A) → log. Rule violations never block logging; they are recorded. E4 shows the buy or sell wording for the chosen direction. Works offline. **← App** or the logo returns to the main app. Until a trade is logged, any finished step can be reopened with **Edit**; logged trades are read-only. **Continue on another device:** ticks and steps travel with the trade; trade details or exit fields typed but not yet submitted are kept as a draft on the server (`/api/settings/overlay_draft`, 0.6 s after you stop typing), and the overlay on your other device picks it up when it opens, comes back to the front, or every 30 s. |
+| Checklist overlay (`/overlay`) | Pair/mode → entry rules E1–E9 → trade details → exit rules (Followed / Broken / N/A) → log. Rule violations never block logging; they are recorded. E3 shows the buy or sell wording for the chosen direction. Works offline. **← App** or the logo returns to the main app. Until a trade is logged, any finished step can be reopened with **Edit**; logged trades are read-only. **Continue on another device:** ticks and steps travel with the trade; trade details or exit fields typed but not yet submitted are kept as a draft on the server (`/api/settings/overlay_draft`, 0.6 s after you stop typing), and the overlay on your other device picks it up when it opens, comes back to the front, or every 30 s. |
 | Live price | LIVE trades show the current market price for reference (gold-api.com for XAU/XAG/BTC, Yahoo for FX, refreshed every 30 s, last price kept offline). No range is enforced: stop orders can be placed anywhere. |
 | Delete | Delete asks once more (**Delete this trade?**), then shows **Undo** for 10 s; the delete reaches the server and Notion only after that. Deleted trades can be restored for 3 days (Trades page). |
 | Dashboard | Net R, win rate, avg win/loss, profit factor, expectancy (95% CI), SQN, equity curve, rolling 20-trade charts, profit calendar (**Today** jumps to this month), rule adherence, breakdowns by pair/direction/session/weekday, LIVE vs BACKTEST side by side (never added together). |
@@ -33,7 +33,7 @@ Live app: **https://tradegate.cc.cd** (login: email one-time PIN, owner email on
 **Backtest trades:** Trades → **BACKTEST** → **Add backtest trade** (quick form) or **Import CSV / Excel** (a .csv or an
 .xlsx, preview before saving). Header row: `pair, direction, opened_at, entry, sl, tp, risk_pct, closed_at, exit_price,
 exit_reason, broken_rules, notes`. Times without a zone are read as Accra time (UTC); `broken_rules` is a list like
-`E8;X5`; prices may use thousands commas; rows already imported (same pair, side, times and prices) are skipped.
+`E7;X5`; prices may use thousands commas; rows already imported (same pair, side, times and prices) are skipped.
 **Excel log:** `python web/tools/backtest-log.py web/src/shared/rules.json TradeGate-backtest-log.xlsx` builds a
 workbook with a **Trades** sheet (dropdowns, auto R), an **AI instructions** sheet (a spec an AI follows when it fills
 the log for you) and a **Guide** with the rule IDs. It copies the rule IDs at build time: rebuild it after a rules change.
@@ -130,7 +130,7 @@ From `web/` (PowerShell):
 
 ```powershell
 npm test                 # unit tests
-npm run build; powershell -File e2e\run.ps1   # browser tests (31 suites, ~15 min), each on a throwaway local database
+npm run build; powershell -File e2e\run.ps1   # browser tests (32 suites, ~15 min), each on a throwaway local database
 npm run deploy           # type-check, build, upload to Cloudflare Pages
 ```
 

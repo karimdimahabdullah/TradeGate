@@ -35,15 +35,15 @@ await step('trade 1 (keyboard, win)', async () => {
   await click('XAUUSD');
   await blur();
   await key('Enter');
-  await page.waitForFunction(() => document.body.innerText.includes('0/10'));
-  for (const k of '1234567890') await key(k);
-  ok((await text()).includes('Tradeable'), 'number keys 1-9 and 0 tick all entry rules → Tradeable');
+  await page.waitForFunction(() => document.body.innerText.includes('0/9'));
+  for (const k of '123456789') await key(k);
+  ok((await text()).includes('Tradeable'), 'number keys 1-9 tick all entry rules → Tradeable');
   ok(await page.evaluate(() => !!document.querySelector('.badge.just-met')), 'Tradeable glows when the last rule is ticked');
   await wait(400);
   ok(await page.evaluate(() => [...document.querySelectorAll('.rule .box .icon')].every((i) => getComputedStyle(i).opacity === '1' && parseFloat(getComputedStyle(i).strokeDashoffset) === 0)), 'every tick is fully drawn');
-  await key('0');
+  await key('9');
   ok(await page.evaluate(() => getComputedStyle([...document.querySelectorAll('.rule .box .icon')].at(-1)).opacity) === '0', 'unticking hides the tick');
-  await key('0');
+  await key('9');
   await wait(400);
   await shot('2-entry-tradeable');
   await page.reload({ waitUntil: 'networkidle0' });
@@ -105,8 +105,8 @@ await step('trade 1 (keyboard, win)', async () => {
 
 await step('trade 2 (override, violation)', async () => {
   await key('Enter');
-  await page.waitForFunction(() => document.body.innerText.includes('0/10'));
-  for (const k of '1234567') await key(k); // skip E8, E9, E10
+  await page.waitForFunction(() => document.body.innerText.includes('0/9'));
+  for (const k of '123459') await key(k); // skip E6, E7, E8
   await key('Enter');
   await wait(200);
   await page.keyboard.type('1.1'); await key('Tab'); await page.keyboard.type('1.105');
@@ -118,7 +118,7 @@ await step('trade 2 (override, violation)', async () => {
   await page.focus('input[inputmode="decimal"]');
   await key('Enter');
   const t = await text();
-  ok(t.includes('Not tradeable') && ['E8', 'E9', 'E10'].every((x) => t.includes(x)), 'override confirm lists E8, E9, E10');
+  ok(t.includes('Not tradeable') && ['E6', 'E7', 'E8'].every((x) => t.includes(x)), 'override confirm lists E6, E7, E8');
   await shot('6-override');
   await key('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('Close trade'));
@@ -129,7 +129,7 @@ await step('trade 2 (override, violation)', async () => {
   await key('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('Log trade'));
   const t2 = await text();
-  ok(t2.includes('-1.00R') && t2.includes('Violation: E8, E9, E10, X1'), 'short SL hit = -1.00R, violation E8, E9, E10, X1');
+  ok(t2.includes('-1.00R') && t2.includes('Violation: E6, E7, E8, X1'), 'short SL hit = -1.00R, violation E6, E7, E8, X1');
   await key('Enter');
   await page.waitForFunction(() => document.body.innerText.includes('2/20'));
   ok(await page.$('.sq.viol') != null, 'strip box is red (violation)');
@@ -140,8 +140,8 @@ await step('offline', async () => {
   await page.waitForFunction(() => navigator.serviceWorker.controller != null, { timeout: 10000 });
   await page.setOfflineMode(true);
   await key('Enter');
-  await page.waitForFunction(() => document.body.innerText.includes('0/10'));
-  for (const k of '1234567890') await key(k);
+  await page.waitForFunction(() => document.body.innerText.includes('0/9'));
+  for (const k of '123456789') await key(k);
   await key('Enter');
   await wait(200);
   await page.keyboard.type('150'); await key('Tab'); await page.keyboard.type('149');

@@ -5,9 +5,9 @@ import { validateRuleSet, type RuleSet } from './ruleset';
 const clone = (): RuleSet => structuredClone(rulesFile) as RuleSet;
 
 describe('validateRuleSet', () => {
-  test('accepts the rules parsed from the user file (10 entry, 7 exit incl. v3)', () => {
+  test('accepts the rules parsed from the user file (9 entry, 7 exit incl. v4)', () => {
     const rs = validateRuleSet(rulesFile);
-    expect(rs.rules.filter((r) => r.category === 'entry')).toHaveLength(10);
+    expect(rs.rules.filter((r) => r.category === 'entry' && r.enabled)).toHaveLength(9);
     expect(rs.rules.filter((r) => r.category === 'exit')).toHaveLength(7);
   });
 

@@ -17,7 +17,7 @@ describe('tradesToCsv', () => {
     expect(lines[0]).toBe('id,mode,block,pair,direction,opened_at,closed_at,entry_price,sl,tp,exit_price,risk_pct,result_r,pnl,exit_reason,rules_followed,broken_rules,rules_version,notes,screenshot_url,logged_at,setup,mood,mistakes');
     expect(csv).toContain('"held, then ""trailed""\nnext line"');
     expect(csv).toContain(',BACKTEST,1,');
-    expect(csv).toContain(',no,E9;X1,');
+    expect(csv).toContain(',no,E8;X1,');
     expect(csv).not.toContain(ID(3));
   });
   test('formula-looking cells are neutralised for spreadsheets', () => {

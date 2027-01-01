@@ -8,7 +8,7 @@ import { deleteTrade, saveTrade } from '../lib/sync';
 import { Mt5Inbox, useMt5For } from './mt5/Mt5';
 import { TagPicker, type TagPatch } from './Tags';
 import { SeenMark, useUnseen } from './alerts/Alerts';
-import { enabledRules, entryRulesFor, EXIT_REASONS, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
+import { enabledRules, entryRulesOf, EXIT_REASONS, isTagged, isViolation, ruleText, type Mode, type Trade } from '../lib/trade';
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { CLEARED_BEFORE, RESTORE_DAYS } from '../shared/settings';
 import { BacktestActions } from './BacktestTools';
@@ -174,7 +174,7 @@ function Stats({ s }: { s: Summary }) {
  *  and tags once, for a trade logged without any (e.g. straight from the MT5 Inbox). */
 function TradeDrawer({ trade: t, rs, onClose }: { trade: Trade; rs: RuleSet; onClose: () => void }) {
   const exitRules = enabledRules(rs, 'exit').filter((r) => r.version <= t.rules_version || t.exit_ticked.includes(r.id) || t.broken_rules.includes(r.id));
-  const entryRules = entryRulesFor(t, rs); // rules added after this trade are not listed as missed
+  const entryRules = entryRulesOf(t, rs); // rules added after this trade are not listed as missed
   const [armDelete, setArmDelete] = useState(false);
   const [tags, setTags] = useState<TagPatch>({});
   const points = excursion(t, useMt5For(t.id));

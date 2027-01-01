@@ -65,6 +65,11 @@ export const enabledRules = (rs: RuleSet, cat: 'entry' | 'exit') =>
 /** The entry rules a trade is checked against: a rule added after its checklist was started never counts against it. */
 export const entryRulesFor = (t: Pick<Trade, 'rules_version'>, rs: RuleSet) => enabledRules(rs, 'entry').filter((r) => r.version <= t.rules_version);
 
+/** The entry rules to list for a past trade: as above, plus the ones since removed that it ticked or broke. */
+export const entryRulesOf = (t: Pick<Trade, 'rules_version' | 'entry_ticked' | 'broken_rules'>, rs: RuleSet) =>
+  rs.rules.filter((r) => r.category === 'entry' && ((r.enabled && r.version <= t.rules_version) || t.entry_ticked.includes(r.id) || t.broken_rules.includes(r.id)))
+    .sort((a, b) => a.order - b.order);
+
 export const missingEntry = (t: Trade, rs: RuleSet): string[] =>
   entryRulesFor(t, rs).filter((r) => r.required && !t.entry_ticked.includes(r.id)).map((r) => r.id);
 
@@ -88,7 +93,7 @@ export function rr(entry: number, sl: number, tp: number | null): number | null 
   return Math.abs(tp - entry) / Math.abs(entry - sl);
 }
 
-export const RR_RULE = 'E7'; // stored id, shown as E8 (see ruleNo): "Not near a significant level; RR ≥ 2:1" — auto-unticked when RR < 2
+export const RR_RULE = 'E7'; // stored id (shown number: ruleNo): "Not near a significant level; RR ≥ 2:1" — auto-unticked when RR < 2
 
 export function openTrade(
   t: Trade,

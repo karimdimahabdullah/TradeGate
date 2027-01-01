@@ -6,9 +6,11 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.comments import Comment
 
-# Entry rules are stored from E0 but shown from E1 (ruleNo in src/shared/ruleset.ts).
-rule_no = lambda id: f'E{int(id[1:]) + 1}' if id[0] == 'E' else id
-rules = json.load(open(sys.argv[1], encoding='utf-8'))['rules']
+rule_set = json.load(open(sys.argv[1], encoding='utf-8'))
+rules = [r for r in rule_set['rules'] if r['enabled']]
+# The number shown is the rule's place on the checklist, not its stored id (ruleNo in src/shared/ruleset.ts).
+entry_ids = [r['id'] for r in sorted(rules, key=lambda r: r['order']) if r['category'] == 'entry']
+rule_no = lambda id: f'E{entry_ids.index(id) + 1}' if id in entry_ids else id
 out = sys.argv[2]
 F = 'Arial'
 head_fill = PatternFill('solid', fgColor='1F3A5F'); in_fill = PatternFill('solid', fgColor='FFF9DB'); auto_fill = PatternFill('solid', fgColor='EEF2F7')
@@ -29,7 +31,7 @@ cols = [
  ('closed_at', 18, 'Exit date and time, Accra time (UTC): YYYY-MM-DD HH:MM.'),
  ('exit_price', 12, 'Price where you were stopped out / closed.'),
  ('exit_reason', 22, 'Pick from the list.'),
- ('broken_rules', 16, 'Rule IDs you broke, separated by ; e.g. E8;X1. Empty = all rules followed. IDs on the Guide sheet.'),
+ ('broken_rules', 16, 'Rule IDs you broke, separated by ; e.g. E7;X1. Empty = all rules followed. IDs on the Guide sheet.'),
  ('notes', 40, 'Anything you want to remember about the trade. Optional.'),
  ('result_r', 11, 'AUTO, do not type here. (exit − entry) ÷ (entry − SL). Not imported: TradeGate computes R itself.'),
 ]
@@ -101,7 +103,7 @@ r += 1
 put(r, 'Exit reasons', bold=True, size=12); r += 1
 for x in reasons: put(r, x); r += 1
 r += 1
-put(r, 'Rule IDs for broken_rules (TradeGate rule set v3)', bold=True, size=12); r += 1
+put(r, f'Rule IDs for broken_rules (TradeGate rule set v{rule_set["version"]})', bold=True, size=12); r += 1
 put(r, 'ID', 'Rule', 'Full wording', bold=True); r += 1
 for rule in sorted(rules, key=lambda x: (x['category'] != 'entry', x['order'])):
     put(r, rule_no(rule['id']) + (' (required)' if rule['required'] else ''), rule['label'], rule['text']); r += 1
@@ -144,7 +146,7 @@ spec = [
   ('H  closed_at', 'REQUIRED. Exit date and time, same format and time zone as opened_at. Must be the same as or later than opened_at.'),
   ('I  exit_price', 'REQUIRED. The price the trade actually closed at (where the stop or target was hit, or the manual close price).'),
   ('J  exit_reason', 'REQUIRED. Exactly one of these six values, written as shown: SL hit | TP hit | trailed stop | manual structure break | economic event | Friday close. See section C.'),
-  ('K  broken_rules', 'OPTIONAL. IDs of the trading rules the user BROKE on this trade, separated by semicolons with no spaces: E8;X1. Leave EMPTY when every rule was followed or nothing is known. Use only IDs listed on the Guide sheet. See section D.'),
+  ('K  broken_rules', 'OPTIONAL. IDs of the trading rules the user BROKE on this trade, separated by semicolons with no spaces: E7;X1. Leave EMPTY when every rule was followed or nothing is known. Use only IDs listed on the Guide sheet. See section D.'),
   ('L  notes', 'OPTIONAL. Short plain-text note in the user\'s words (setup, lesson). No line breaks.'),
   ('M  result_r', 'DO NOT WRITE. Calculated automatically.'),
 ]
@@ -164,7 +166,7 @@ r += 1
 r = line(r, 'D', 'CHOOSING broken_rules', bold=True, fill=sec)
 for t in [
   'Only list a rule when the user says (or the trade clearly shows) that the rule was NOT followed. Do not guess.',
-  'Example: user says "took it without a 2:1 reward" → E8. "Held over the weekend" → X5 (TradeGate also adds X5 by itself when the dates cross Friday 22:00 UTC).',
+  'Example: user says "took it without a 2:1 reward" → E7. "Held over the weekend" → X5 (TradeGate also adds X5 by itself when the dates cross Friday 22:00 UTC).',
   'A trade stopped out at the initial stop before trailing is NOT a broken rule: leave broken_rules empty (rule X6 covers it).',
   'Full list of rule IDs with their meaning: Guide sheet, section "Rule IDs".',
 ]: r = line(r, '', '', t)

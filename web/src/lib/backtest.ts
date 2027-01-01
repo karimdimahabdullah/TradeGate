@@ -1,5 +1,5 @@
 // Backtest fast entry + CSV import. Every trade goes through the same open → close → log functions as the
-// overlay, so rules (E8 RR, X5 weekend), R and violations are computed identically.
+// overlay, so rules (RR below 2:1, X5 weekend), R and violations are computed identically.
 import { ruleId, ruleNo, type RuleSet } from '../shared/ruleset';
 import { toNumber } from './format';
 import {

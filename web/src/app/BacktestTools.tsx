@@ -6,7 +6,7 @@ import { readXlsx } from '../lib/xlsx';
 import { fmtR, num } from '../lib/format';
 import { usePairs } from '../lib/settings';
 import { saveTrade } from '../lib/sync';
-import { EXIT_REASONS, type Direction } from '../lib/trade';
+import { EXIT_REASONS, RR_RULE, type Direction } from '../lib/trade';
 import { ruleNo, type RuleSet } from '../shared/ruleset';
 import { RichText } from './RichText';
 import { Field, FixEnglish, Seg, useBackCloses } from './controls';
@@ -100,7 +100,7 @@ function QuickEntry({ rs }: { rs: RuleSet }) {
               onClick={() => setBroken((b) => (b.includes(r.id) ? b.filter((x) => x !== r.id) : [...b, r.id]))}>{ruleNo(r.id)}</button>
           ))}
         </div>
-        <p className="muted small">RR below 2:1 breaks E8 and holding past Friday 22:00 UTC breaks X5 automatically, same as the overlay.</p>
+        <p className="muted small">RR below 2:1 breaks {ruleNo(RR_RULE)} and holding past Friday 22:00 UTC breaks X5 automatically, same as the overlay.</p>
       </fieldset>
       <div className="field"><span>Notes</span><RichText label="Notes" rows={2} value={f.notes} onChange={set('notes')} placeholder="Why you took it, how it went…" /></div>
       <FixEnglish value={f.notes} onChange={set('notes')} />
@@ -160,7 +160,7 @@ function CsvImport({ rs }: { rs: RuleSet }) {
       {done && <p className="form-msg ok" role="status">{done}</p>}
       {rows && (
         <>
-          {rows.some((r) => /E\d/i.test(r.raw.broken_rules ?? '')) && <p className="banner warn" role="note">Entry rules were renumbered on 31 Dec 2026. If this file was filled in before that, add 1 to every E number first (old E7 = E8 now); X numbers are the same.</p>}
+          {rows.some((r) => /E\d/i.test(r.raw.broken_rules ?? '')) && <p className="banner warn" role="note">Entry rules were renumbered on 1 Jan 2027. If this file was filled in before that, correct its E numbers first: take out E3 and E6, then E4 → E3, E5 → E4, E7 → E6, E8 → E7, E9 → E8, E10 → E9. Filled in before 31 Dec 2026? Add 1 to every E number before you do that. X numbers are the same.</p>}
           <p><strong>{valid.length}</strong> of {rows.length} rows are ready to import{dups ? ` (${dups} already imported, skipped)` : ''}{rows.length - dups > valid.length ? '; fix the others in your file and import again' : ''}.</p>
           <div className="table-wrap">
             <table className="log preview">

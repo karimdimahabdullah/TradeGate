@@ -24,7 +24,7 @@ await Promise.all(Object.entries(PAGES).map(async ([name, ready]) => {
       if (document.documentElement.scrollWidth > w) out.push(`page is ${document.documentElement.scrollWidth} wide`);
       for (const e of document.querySelectorAll('button, a, input, select, .card, .sec, h1, h2')) {
         const r = e.getBoundingClientRect();
-        if (!r.width || e.closest('.sr, .table-wrap, .tabs, [aria-hidden="true"], .rule-tip')) continue;
+        if (!r.width || e.closest('.sr, .table-wrap, .tabs, [aria-hidden="true"]')) continue;
         if (r.right > w + 1 || r.left < -1) out.push(`${e.tagName}.${e.className} "${e.textContent.slice(0, 20)}" ${Math.round(r.left)}..${Math.round(r.right)}`);
         else if (e.matches('.btn') && !e.closest('.bell') && e.scrollWidth > e.clientWidth + 1) out.push(`cut-off text in "${e.textContent.slice(0, 24)}"`);
       }

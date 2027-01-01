@@ -1,6 +1,6 @@
 // MT5 import: validate what the TradeGateSync EA sends, map broker symbols, match MT5 positions to checklist trades.
 // Shared by the import Pages Function (entry matching) and the client (Inbox, exit prefill).
-import { enabledRules, heldOverWeekend, missingEntry, openTrade, rMultiple, type Trade } from '../lib/trade';
+import { enabledRules, heldOverWeekend, isTradeable, missingEntry, openTrade, rMultiple, type Trade } from '../lib/trade';
 import type { RuleSet } from './ruleset';
 import { PRESETS, parseRules, type Challenge, type ChallengeRules } from './prop';
 
@@ -145,7 +145,7 @@ const MIN = 60_000;
  * its open time is within 15 min, or if you opened it by hand later, while the MT5 position was running, at about its price. A finished (closed/logged) trade only matches a finished MT5 position whose open AND close
  * are within 15 min of it (history backfill), so a new entry never attaches to a trade already logged. The closest wins.
  */
-export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'closed_at' | 'open_price'> & { pair: string }, trades: Trade[], accountId: string | null, linked: Set<string>): Trade | undefined {
+export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'closed_at' | 'open_price'> & { pair: string }, trades: Trade[], accountId: string | null, linked: Set<string>, rs?: RuleSet): Trade | undefined {
   const open = Date.parse(p.opened_at);
   let best: { t: Trade; d: number } | undefined;
   for (const t of trades) {
@@ -154,7 +154,8 @@ export function findMatch(p: Pick<Mt5Position, 'direction' | 'opened_at' | 'clos
     let d: number;
     if (t.state === 'DRAFT' || t.state === 'TRADEABLE') {
       const c = Date.parse(t.created_at);
-      const ready = t.state === 'TRADEABLE' && !p.closed_at;
+      // The stored state can be older than the rules: a checklist whose last open rule was removed is ready too.
+      const ready = (t.state === 'TRADEABLE' || (!!rs && isTradeable(t, rs))) && !p.closed_at;
       if (c < open - (ready ? 7 * 24 : 4) * 60 * MIN || c > open + 15 * MIN) continue;
       d = Math.abs(open - c);
     } else {

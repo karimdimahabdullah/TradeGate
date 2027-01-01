@@ -7,7 +7,7 @@ import { parseCsv, quickTrade, rowToInput } from './backtest';
 const csv = '\ufeffpair,direction,opened_at,entry,sl,tp,risk_pct,closed_at,exit_price,exit_reason,broken_rules,notes,result_r\r\n'
   + 'XAUUSD,short,2026-12-14 23:31,3656.51,3667.84,,1,2026-12-15 00:13,3667.84,SL hit,,"Stopped at the initial stop, no trail",-1.00R\r\n'
   + 'XAUUSD,long,2026-12-08 09:00,"4,120.50",4110.5,,1,2026-12-08 15:00,4135.5,trailed stop,X1,Trailed,+1.50R\r\n'
-  + 'EURUSD,long,2026-12-09 09:00,1.0850,1.0830,1.0890,0.5,2026-12-09 12:00,1.089,TP hit,E8;X4,,+2.00R\r\n';
+  + 'EURUSD,long,2026-12-09 09:00,1.0850,1.0830,1.0890,0.5,2026-12-09 12:00,1.089,TP hit,E7;X4,,+2.00R\r\n';
 
 describe('Excel backtest log → import', () => {
   const rs = validateRuleSet(rulesFile);
